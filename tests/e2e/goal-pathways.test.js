@@ -25,7 +25,7 @@ const PATHS = [
       anchor: 'for-stamina',        heading: 'Lasting longer' },
     { goal: 'size',      from: '/size-enhancement/index.html',
       anchor: 'for-size',           heading: 'Length and girth' },
-    { goal: 'combined',  from: '/index.html',
+    { goal: 'combined',  from: '/blueprint/index.html',
       anchor: 'for-multiple-goals', heading: 'Several goals at once' },
 ];
 
@@ -231,7 +231,7 @@ describe('it does not depend on JavaScript', () => {
 
 describe('keyboard and phone widths', () => {
     test('the homepage goal choices are reachable and visibly focused by keyboard', async () => {
-        const page = await open('/index.html');
+        const page = await open('/blueprint/index.html');
         try {
             const focused = await page.evaluate(() => {
                 const cards = [...document.querySelectorAll('#why a.card.goal')];

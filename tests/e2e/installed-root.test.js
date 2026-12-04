@@ -21,7 +21,8 @@ import { startServer, VIEWPORT, launchOptions } from './harness.js';
  * standalone. That is on the manual device checklist.
  */
 
-const ROOT_MARKER = /The Blueprint \| Sexual Performance Guides, Daily Tips and Training/i;
+/* "/" is the Coach Tee storefront now; the Blueprint sales page moved to /blueprint/. */
+const ROOT_MARKER = /Coach Tee: guides, training and tools for sexual health and performance/i;
 
 /** Open a fresh browser, optionally pretending to be an installed launch. */
 async function openRoot(srv, { media = false, iosFlag = false, path = '/' } = {}) {
@@ -56,7 +57,7 @@ describe('the root page and an installed launch', () => {
     beforeAll(async () => { srv = await startServer(); }, 60_000);
     afterAll(async () => { await srv?.close(); });
 
-    test('an ORDINARY browser visit stays on the sales page', async () => {
+    test('an ORDINARY browser visit stays on the storefront', async () => {
         const { browser, page } = await openRoot(srv, {});
         try {
             expect(new URL(page.url()).pathname).toBe('/');

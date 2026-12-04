@@ -30,6 +30,8 @@ import { openApp } from './harness.js';
  */
 
 const SALES = 'The Blueprint | Sexual Performance Guides, Daily Tips and Training';
+/* "/" is now the Coach Tee storefront; the Blueprint sales page lives at /blueprint/. */
+const STORE = 'Coach Tee: guides, training and tools for sexual health and performance';
 const APP = 'THE BLUEPRINT | Session Pilot';
 
 /** Land at `entry`, let any client-side forward settle, report where we are. */
@@ -160,10 +162,16 @@ describe('a recovery link that arrives at the root is forwarded', () => {
     }, 120_000);
 });
 
-describe('ordinary navigation to the sales page is untouched', () => {
-    test('A PLAIN VISIT STAYS ON THE SALES PAGE', async () => {
+describe('ordinary navigation to the storefront and the sales page is untouched', () => {
+    test('A PLAIN VISIT STAYS ON THE STOREFRONT', async () => {
         const o = await landing('/');
         expect(o.path).toBe('/');
+        expect(o.title).toBe(STORE);
+    }, 120_000);
+
+    test('THE BLUEPRINT SALES PAGE AT /blueprint/ IS NOT FORWARDED', async () => {
+        const o = await landing('/blueprint/');
+        expect(o.path).toBe('/blueprint/');
         expect(o.title).toBe(SALES);
     }, 120_000);
 
@@ -174,18 +182,18 @@ describe('ordinary navigation to the sales page is untouched', () => {
            the defect this change fixes. */
         const o = await landing('/?discount_code=LAUNCH20');
         expect(o.path).toBe('/');
-        expect(o.title).toBe(SALES);
+        expect(o.title).toBe(STORE);
     }, 120_000);
 
     test('campaign parameters stay put', async () => {
         const o = await landing('/?utm_source=ig&utm_campaign=spring&ref=partner');
         expect(o.path).toBe('/');
-        expect(o.title).toBe(SALES);
+        expect(o.title).toBe(STORE);
     }, 120_000);
 
     test('an in-page anchor stays put', async () => {
-        const o = await landing('/#pricing');
-        expect(o.path).toBe('/');
+        const o = await landing('/blueprint/#pricing');
+        expect(o.path).toBe('/blueprint/');
         expect(o.title).toBe(SALES);
         expect(o.hash).toBe('#pricing');
     }, 120_000);

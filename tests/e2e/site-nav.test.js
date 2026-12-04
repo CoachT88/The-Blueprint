@@ -41,7 +41,7 @@ let srv, browser;
 beforeAll(async () => { srv = await startServer(); browser = await chromium.launch(launchOptions()); }, 90_000);
 afterAll(async () => { await browser?.close(); await srv?.close(); });
 
-const open = async (width, pathname = '/index.html') => {
+const open = async (width, pathname = '/blueprint/index.html') => {
     const page = await browser.newPage({ viewport: { width, height: 860 } });
     await page.goto(`${srv.origin}${pathname}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForTimeout(250);
@@ -392,7 +392,7 @@ describe('every page at every width, not just the home page', () => {
        (min-height:76px, flex-wrap:wrap) and that rule was still reaching
        the shared one, laying it out on two rows. Found by sweeping the
        matrix, not by the tests. */
-    const PAGES = ['/index.html', '/learn/index.html', '/last-longer/index.html',
+    const PAGES = ['/blueprint/index.html', '/learn/index.html', '/last-longer/index.html',
         '/stronger-erections/index.html',
         '/better-sexual-performance/index.html',
         '/how-it-works/index.html', '/whats-inside/index.html', '/faq/index.html',
