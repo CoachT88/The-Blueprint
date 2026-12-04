@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="An interactive web book of 11 principles for sexual health and performance over the long run. Read it on your phone, build your own routine, and keep track of what you try, with your notes staying on your own device.">
+<meta name="theme-color" content="#020617">
+<meta property="og:title" content="The Long Game | Coach Tee">
+<meta property="og:description" content="An interactive web book of 11 principles for sexual health and performance over the long run. Read it on your phone, build your own routine, and keep track of what you try, with your notes staying on your own device.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Coach Tee">
+<meta property="og:url" content="https://theblueprint.site/long-game/">
+<meta property="og:image" content="https://theblueprint.site/img/long-game-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://theblueprint.site/long-game/">
+<title>The Long Game | Coach Tee</title>
+
+<style>
+:root{
+  --ink:#020617;--slab:#0f172a;--slab-2:#1e293b;--edge:#1f2c40;--bone:#f8fafc;--text:#cbd5e1;--muted:#94a3b8;
+  --blue:#3b82f6;--blue-lit:#60a5fa;--amber:#fbbf24;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --pad:clamp(20px,5vw,40px);--wide:1060px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.62;-webkit-font-smoothing:antialiased}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--blue-lit)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--blue-lit);outline-offset:3px}
+h1,h2,h3{color:var(--bone);font-weight:900;letter-spacing:-.02em;line-height:1.1;margin:0}
+.wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
+.intro{padding-top:clamp(36px,7vw,72px);padding-bottom:clamp(24px,4vw,40px)}
+.intro h1{font-size:clamp(34px,7vw,56px);font-style:italic}
+.intro p{margin:16px 0 0;max-width:62ch;font-size:clamp(17px,2.2vw,19px);color:var(--text)}
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.card{background:var(--slab);border:1px solid var(--edge);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;height:100%}
+.card-art{display:block;background:var(--slab-2);aspect-ratio:4/3;overflow:hidden}
+.card-art img{width:100%;height:100%;object-fit:cover;object-position:top center}
+.card-body{padding:18px 18px 20px;display:flex;flex-direction:column;gap:10px;flex:1}
+.card h2{font-size:22px}
+.card h2 a{color:var(--bone);text-decoration:none}
+.card h2 a:hover{text-decoration:underline}
+.card p{margin:0;color:var(--text);font-size:16px}
+.card-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:8px}
+.price{color:var(--bone);font-weight:800;font-size:20px}
+.price small{display:block;color:var(--muted);font-weight:500;font-size:13px}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:12px;background:var(--blue);color:var(--bone);font-weight:800;text-decoration:none}
+.pbtn:hover{background:var(--blue-lit);color:var(--ink)}
+.pbtn-ghost{background:transparent;border:2px solid var(--blue);color:var(--blue-lit)}
+.pbtn-ghost:hover{background:var(--blue);color:var(--bone)}
+.prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
+@media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:18px;overflow:hidden}
+.prod h1{font-size:clamp(30px,5vw,44px);font-style:italic}
+.prod .sub{margin:10px 0 0;color:var(--bone);font-size:clamp(17px,2.4vw,20px);font-weight:600;max-width:40ch}
+.prod .desc p{margin:14px 0 0;max-width:60ch}
+.prod .buyrow{margin-top:24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.prod .note{margin:14px 0 0;color:var(--muted);font-size:14px;max-width:60ch}
+.crumb{margin:0 0 14px;font-size:14px}
+.crumb a{color:var(--muted)}
+/* STORE-SHARED-CSS:START */
+.st{border-bottom:1px solid var(--edge);background:var(--ink)}
+.st-in{max-width:var(--wide);margin:0 auto;padding:12px var(--pad);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.st-brand{display:flex;align-items:center;gap:10px;color:var(--bone);font-weight:900;font-style:italic;letter-spacing:-.01em;text-decoration:none;font-size:19px}
+.st-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--blue);color:var(--bone);font-size:14px;font-style:italic}
+.st-links{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;font-size:15px}
+.st-links a{color:var(--muted);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.st-links a:hover{color:var(--bone)}
+.st-links a.st-buy{background:var(--blue);color:var(--bone);font-weight:700;padding:0 18px;border-radius:10px}
+.st-links a.st-buy:hover{background:var(--blue-lit);color:var(--ink)}
+.st-foot{border-top:1px solid var(--edge);margin-top:56px;padding:30px 0 44px;font-size:14px;color:var(--muted)}
+.st-foot-in{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
+.st-foot nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 14px}
+.st-foot a{color:var(--text)}
+.st-foot p{margin:0 0 10px;max-width:70ch}
+.rv{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
+.rv h2{font-size:clamp(24px,4vw,32px);color:var(--bone);margin:0 0 6px;letter-spacing:-.02em}
+.rv-sub{color:var(--muted);font-size:15px;margin:0 0 18px;max-width:70ch}
+.rv-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.rv-item{background:var(--slab);border:1px solid var(--edge);border-radius:14px;padding:18px}
+.rv-stars{color:var(--amber);letter-spacing:2px;font-size:18px}
+.rv-text{margin:8px 0 10px;color:var(--text);white-space:pre-line}
+.rv-by{margin:0;font-size:14px;color:var(--muted)}
+.rv-invite{margin:0;font-size:15px;color:var(--muted)}
+.rv-invite a{color:var(--blue-lit)}
+/* STORE-SHARED-CSS:END */
+</style>
+</head>
+<body>
+<!-- STORE-HEADER:START -->
+<header class="st">
+  <div class="st-in">
+    <a class="st-brand" href="/"><span class="st-mark" aria-hidden="true">CT</span><span>Coach&nbsp;Tee</span></a>
+    <nav class="st-links" aria-label="Store">
+      <a href="/">All products</a>
+      <a href="/app/">Blueprint member sign in</a>
+    </nav>
+  </div>
+</header>
+<!-- STORE-HEADER:END -->
+<main>
+  <article class="wrap prod">
+    <div class="prod-art"><img src="/img/long-game-cover.jpg" width="1200" height="900" alt="The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee" decoding="async"></div>
+    <div>
+      <p class="crumb"><a href="/">All products</a></p>
+      <h1>The Long Game</h1>
+      <p class="sub">11 Principles for Lifelong Sexual Health and Performance</p>
+      <div class="desc">
+      <p>The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee. It is organised in three parts: build the foundation, read your own signals, and own the process.</p>
+      <p>It is a web book you read in your browser, with interactive tools built in: a Foundation Audit, a routine builder, a pattern finder, a load check, a tape log and a scoreboard. Whatever you enter stays in your own browser and is never sent to us.</p>
+      <p>Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29, with the access link emailed to you and a way to restore it if you change phone.</p>
+      </div>
+      <div class="buyrow">
+        <span class="price">$29<small>one-time payment</small></span>
+        <a class="pbtn pbtn-ghost" href="mailto:Therealcoachtee@gmail.com?subject=Tell%20me%20when%20The%20Long%20Game%20opens">Email me when it opens</a>
+      </div>
+      <p class="note">Checkout for The Long Game is not open yet. Use the button to email Coach Tee and be told when it is. This opens an email; nothing is collected on this site.</p>
+    </div>
+  </article>
+  <!-- STORE-REVIEWS:START -->
+  <div class="rv" id="reviews">
+  <p class="rv-invite">Used The Long Game? <a href="mailto:Therealcoachtee@gmail.com?subject=Review%3A%20The%20Long%20Game&amp;body=Product%3A%20The%20Long%20Game%0D%0A%0D%0AStar%20rating%20(1%20to%205)%3A%0D%0A%0D%0AMy%20review%3A%0D%0A%0D%0A%0D%0AName%20to%20show%20(leave%20blank%20to%20be%20shown%20as%20%22Anonymous%22)%3A%0D%0A%0D%0AI%20give%20Coach%20Tee%20permission%20to%20publish%20this%20review%20with%20the%20name%20above%20(yes%20or%20no)%3A%0D%0A%0D%0AYour%20email%20address%20is%20never%20published.">Write a review</a>. It opens an email to Coach Tee with a rating, your review and an optional display name.</p>
+</div>
+  <!-- STORE-REVIEWS:END -->
+</main>
+<footer class="st-foot">
+  <div class="st-foot-in">
+    <!-- STORE-FOOTLINKS:START --><nav aria-label="Store pages">
+      <a href="/">All products</a>
+      <a href="/faq/">FAQ and privacy</a>
+      <a href="/safety/">Safety</a>
+      <a href="/support/">Support</a>
+      <a href="/app/">Blueprint member sign in</a>
+    </nav><!-- STORE-FOOTLINKS:END -->
+    <p><b>Education and training, not medical care.</b> Nothing here diagnoses, treats or cures anything, and no product promises a particular result. If something hurts, stop. Read <a href="/safety/">Safety</a> before you start.</p>
+    <p>Questions or problems with an order: <a href="mailto:Therealcoachtee@gmail.com">Therealcoachtee@gmail.com</a></p>
+    <p>&copy; Coach Tee</p>
+  </div>
+</footer>
+</body>
+</html>

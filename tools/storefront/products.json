@@ -1,5 +1,5 @@
 {
-  "_note": "The catalogue. Only products a customer can actually buy belong here: no 'coming soon' entries. Run `node tools/build-storefront.mjs` after editing; it rewrites index.html and every generated product page, and `npm test` fails if the committed pages drift from this file.",
+  "_note": "The catalogue. A product belongs here when a customer can buy it, with one exception the owner approved: status \"preview\" shows the product and its price with NO purchase link (checkout is switched on later by giving it a buyUrl and removing the status). Run `node tools/build-storefront.mjs` after editing; it rewrites index.html and every generated product page, and `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
     "intro": "Guides, training and tools for sexual health and performance, written by Coach Tee. Pick what fits: every product has its own page, its own price and a checkout you can read before you pay.",
@@ -17,6 +17,26 @@
       "imageWidth": 780,
       "imageHeight": 1630,
       "imageAlt": "The Today screen of The Blueprint app on a phone"
+    },
+    {
+      "slug": "long-game",
+      "title": "The Long Game",
+      "subtitle": "11 Principles for Lifelong Sexual Health and Performance",
+      "kind": "external",
+      "status": "preview",
+      "blurb": "An interactive web book of 11 principles for sexual health and performance over the long run. Read it on your phone, build your own routine, and keep track of what you try, with your notes staying on your own device.",
+      "description": [
+        "The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee. It is organised in three parts: build the foundation, read your own signals, and own the process.",
+        "It is a web book you read in your browser, with interactive tools built in: a Foundation Audit, a routine builder, a pattern finder, a load check, a tape log and a scoreboard. Whatever you enter stays in your own browser and is never sent to us.",
+        "Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29, with the access link emailed to you and a way to restore it if you change phone."
+      ],
+      "price": "$29",
+      "priceNote": "one-time payment",
+      "image": "/img/long-game-cover.jpg",
+      "imageWidth": 1200,
+      "imageHeight": 900,
+      "imageAlt": "The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee",
+      "note": "Checkout for The Long Game is not open yet. Use the button to email Coach Tee and be told when it is. This opens an email; nothing is collected on this site."
     }
   ]
 }

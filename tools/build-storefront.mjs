@@ -18,6 +18,8 @@
  *
  * Adding a product: add an object to products.json, add its URL to sitemap.xml, run this, run the tests.
  *   kind "external"  a page here, with a buy button to `buyUrl` (e.g. a Ko-fi item). Checkout and delivery stay where they are.
+ *   status "preview" (external only)  shown with its price but with NO purchase link: the page offers an email to be told when
+ *                    checkout opens. Remove `status` and set `buyUrl` to switch checkout on.
  *   kind "hand"      a page written by hand at /<slug>/ (The Blueprint). The card links to it.
  *
  * REVIEWS. Customers write to the contact address from the product page (a pre-filled email). Nothing is collected by
@@ -215,10 +217,13 @@ h1,h2,h3{color:var(--bone);font-weight:900;letter-spacing:-.02em;line-height:1.1
 .price small{display:block;color:var(--muted);font-weight:500;font-size:13px}
 .pbtn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:12px;background:var(--blue);color:var(--bone);font-weight:800;text-decoration:none}
 .pbtn:hover{background:var(--blue-lit);color:var(--ink)}
+.pbtn-ghost{background:transparent;border:2px solid var(--blue);color:var(--blue-lit)}
+.pbtn-ghost:hover{background:var(--blue);color:var(--bone)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:18px;overflow:hidden}
 .prod h1{font-size:clamp(30px,5vw,44px);font-style:italic}
+.prod .sub{margin:10px 0 0;color:var(--bone);font-size:clamp(17px,2.4vw,20px);font-weight:600;max-width:40ch}
 .prod .desc p{margin:14px 0 0;max-width:60ch}
 .prod .buyrow{margin-top:24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .prod .note{margin:14px 0 0;color:var(--muted);font-size:14px;max-width:60ch}
@@ -255,8 +260,8 @@ export function renderStorefront(data, reviews) {
             <h2><a href="${href}">${esc(p.title)}</a></h2>
             <p>${esc(p.blurb)}</p>
             <div class="card-foot">
-              <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}</small></span>
-              <a class="pbtn" href="${href}" aria-label="${escAttr(`View ${p.title}, ${p.price}`)}">View</a>
+              <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}${p.status === 'preview' ? ', checkout opens soon' : ''}</small></span>
+              <a class="pbtn" href="${href}" aria-label="${escAttr(`${p.status === 'preview' ? 'Preview' : 'View'} ${p.title}, ${p.price}`)}">${p.status === 'preview' ? 'Preview' : 'View'}</a>
             </div>
           </div>
         </article>
@@ -267,7 +272,7 @@ export function renderStorefront(data, reviews) {
     title: 'Coach Tee: guides, training and tools for sexual health and performance',
     description: brand.intro,
     canonical,
-    image: products[0] && products[0].image,
+    image: '/img/og-store.jpg',
   });
   const body = `${HEADER_MARK[0]}\n${headerHtml()}\n${HEADER_MARK[1]}
 <main>
@@ -294,6 +299,11 @@ export function renderProductPage(p, reviews, brand) {
   if (p.kind !== 'external') throw new Error(`${p.slug}: only "external" products have a generated page`);
   const canonical = `${ORIGIN}/${p.slug}/`;
   const meta = head({ title: `${p.title} | Coach Tee`, description: p.blurb, canonical, image: p.image });
+  if (p.status === 'preview' && p.buyUrl) throw new Error(`${p.slug}: a preview product has no buyUrl; remove status to switch checkout on`);
+  if (p.status !== 'preview' && !p.buyUrl) throw new Error(`${p.slug}: buyUrl is required unless status is "preview"`);
+  const action = p.status === 'preview'
+    ? `<a class="pbtn pbtn-ghost" href="${escAttr(`mailto:${brand.contactEmail}?subject=${encodeURIComponent(`Tell me when ${p.title} opens`)}`)}">Email me when it opens</a>`
+    : `<a class="pbtn" id="get" href="${escAttr(p.buyUrl)}" rel="noopener noreferrer">${esc(p.buyLabel || 'Buy now')}</a>`;
   const paras = (p.description && p.description.length ? p.description : [p.blurb]).map((t) => `      <p>${esc(t)}</p>`).join('\n');
   const body = `${HEADER_MARK[0]}\n${headerHtml()}\n${HEADER_MARK[1]}
 <main>
@@ -301,13 +311,13 @@ export function renderProductPage(p, reviews, brand) {
     <div class="prod-art"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="${escAttr(p.imageAlt || p.title)}" decoding="async"></div>
     <div>
       <p class="crumb"><a href="/">All products</a></p>
-      <h1>${esc(p.title)}</h1>
+      <h1>${esc(p.title)}</h1>${p.subtitle ? `\n      <p class="sub">${esc(p.subtitle)}</p>` : ''}
       <div class="desc">
 ${paras}
       </div>
       <div class="buyrow">
         <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}</small></span>
-        <a class="pbtn" id="get" href="${escAttr(p.buyUrl)}" rel="noopener noreferrer">${esc(p.buyLabel || 'Buy now')}</a>
+        ${action}
       </div>${p.note ? `\n      <p class="note">${esc(p.note)}</p>` : ''}
     </div>
   </article>

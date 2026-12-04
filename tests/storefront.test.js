@@ -57,10 +57,11 @@ describe('the storefront page', () => {
             expect(root).toMatch(new RegExp(`<a class="pbtn" href="/${p.slug}/"`));
         }
     });
-    test('offers only what can be bought: no coming-soon cards, no inactive buttons', () => {
+    test('has no dead links or inactive buttons, and no waitlist, coming-soon or sold-out cards', () => {
         expect(root).not.toMatch(/coming soon|waitlist|notify me|sold out/i);
         expect(root).not.toMatch(/<a[^>]*href="#"/);
         expect(root).not.toMatch(/<button/i);
+        for (const m of root.matchAll(/<a class="pbtn" href="([^"]+)"/g)) expect(m[1], 'a card button must go to its own product page').toMatch(/^\/[a-z-]+\/$/);
     });
     test('has a visible Blueprint member sign-in link, and the essential footer links', () => {
         expect(root).toMatch(/<a href="\/app\/">Blueprint member sign in<\/a>/);
@@ -218,5 +219,91 @@ describe('an external product (for example a Ko-fi item) gets a generated page',
     });
     test('only "external" products are generated', () => {
         expect(() => renderProductPage(sample({ kind: 'hand' }), [], data.brand)).toThrow();
+    });
+});
+
+/* Both flagship products are on the storefront. The Long Game is shown in PREVIEW: owner-approved, price visible, no purchase link
+   until the Stripe and Resend acceptance run has passed and its checkout is switched on. */
+const jpegSize = (rel) => {
+    const b = readFileSync(path.join(ROOT, rel));
+    let i = 2;
+    while (i < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+        i += 2 + b.readUInt16BE(i + 2);
+    }
+    throw new Error(`${rel}: no JPEG size found`);
+};
+
+describe('the storefront shows both flagship products', () => {
+    const root = read('index.html');
+    const cards = [...root.matchAll(/<article class="card">([\s\S]*?)<\/article>/g)].map((m) => m[1]);
+    const card = (slug) => cards.find((c) => c.includes(`href="/${slug}/"`));
+    test('two cards, The Blueprint first and The Long Game second, each with artwork, title, blurb, price and a button', () => {
+        expect(cards).toHaveLength(2);
+        expect(cards[0]).toContain('href="/blueprint/"');
+        expect(cards[1]).toContain('href="/long-game/"');
+        expect(card('blueprint')).toContain('<a href="/blueprint/">The Blueprint</a>');
+        expect(card('blueprint')).toContain('$99');
+        expect(card('long-game')).toContain('<a href="/long-game/">The Long Game</a>');
+        expect(card('long-game')).toContain('$29');
+        for (const c of cards) {
+            expect(c).toMatch(/<img src="\/img\/[^"]+\.jpg" width="\d+" height="\d+"/);
+            expect(c).toMatch(/<p>[^<]{40,}<\/p>/);
+            expect(c).toMatch(/<a class="pbtn" href="\/[a-z-]+\/"/);
+        }
+    });
+    test('The Long Game is in preview: its card says so, and nothing on / or its page can start a payment', () => {
+        expect(card('long-game')).toContain('checkout opens soon');
+        expect(card('long-game')).toContain('>Preview</a>');
+        const page = read('long-game/index.html');
+        expect(page).not.toMatch(/id="get"|stripe|ko-fi|longgame\.theblueprint\.site|checkout\.|buy now/i);
+        expect(page).toContain('Checkout for The Long Game is not open yet');
+        expect(page).toMatch(/href="mailto:[^"?]+\?subject=Tell%20me%20when%20The%20Long%20Game%20opens"/);
+        for (const m of page.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)) throw new Error(`the preview page links off-site: ${m[1]}`);
+    });
+    test('the name is The Long Game, with its subtitle and author, on the card, the page, the meta tags and the sitemap, and never the old name', () => {
+        const page = read('long-game/index.html');
+        expect(page).toContain('<h1>The Long Game</h1>');
+        expect(page).toContain('11 Principles for Lifelong Sexual Health and Performance');
+        expect(page).toContain('<title>The Long Game | Coach Tee</title>');
+        expect(page).toContain('<link rel="canonical" href="https://theblueprint.site/long-game/">');
+        expect(page).toContain('by Coach Tee');
+        expect(read('sitemap.xml')).toContain('<loc>https://theblueprint.site/long-game/</loc>');
+        for (const f of ['index.html', 'long-game/index.html', 'tools/storefront/products.json']) {
+            expect(read(f), f).not.toMatch(/built,? not bought|\bbnb\b/i);
+        }
+    });
+    test('the page claims no outcome and quotes no figure: it says what the book is and what is in it', () => {
+        const text = read('long-game/index.html').match(/<main>[\s\S]*<\/main>/)[0].replace(/<[^>]*>/g, ' ');   // the page's visible copy; the footer's safety line is separate
+        expect(text).not.toMatch(/guarantee|cure|last (\d+ )?minutes|inches|%|clinically|proven|results/i);
+    });
+    test('preview products have no buyUrl, and a product without status needs one', () => {
+        expect(() => renderProductPage(sample({ status: 'preview' }), [], data.brand)).toThrow(/preview product has no buyUrl/);
+        expect(() => renderProductPage(sample({ buyUrl: undefined }), [], data.brand)).toThrow(/buyUrl is required/);
+        const html = renderProductPage(sample({ status: 'preview', buyUrl: undefined }), [], data.brand);
+        expect(html).toContain('Email me when it opens');
+        expect(html).not.toContain('id="get"');
+    });
+});
+
+describe('link previews and images are current', () => {
+    test('og-card.jpg, og-store.jpg and long-game-cover.jpg exist at their intended sizes', () => {
+        expect(jpegSize('img/og-card.jpg')).toEqual({ w: 1200, h: 630 });
+        expect(jpegSize('img/og-store.jpg')).toEqual({ w: 1200, h: 630 });
+        expect(jpegSize('img/long-game-cover.jpg')).toEqual({ w: 1200, h: 900 });
+    });
+    test('the generator prints the current price, not the old one, and the storefront preview names both products', () => {
+        const gen = read('tools/og-card.mjs');
+        expect(gen).not.toMatch(/\$30\b/);
+        expect(gen).toContain('$99 one-time');
+        expect(gen).toContain('The Blueprint, $99');
+        expect(gen).toContain('The Long Game, $29');
+        expect(read('index.html')).toContain('<meta property="og:image" content="https://theblueprint.site/img/og-store.jpg">');
+        expect(read('long-game/index.html')).toContain('<meta property="og:image" content="https://theblueprint.site/img/long-game-cover.jpg">');
+    });
+    test('no served page quotes the old $30 price in its meta or visible text', () => {
+        for (const f of ['index.html', 'blueprint/index.html', 'long-game/index.html']) expect(read(f), f).not.toMatch(/\$30\b/);
     });
 });
