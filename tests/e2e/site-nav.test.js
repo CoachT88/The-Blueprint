@@ -41,7 +41,8 @@ let srv, browser;
 beforeAll(async () => { srv = await startServer(); browser = await chromium.launch(launchOptions()); }, 90_000);
 afterAll(async () => { await browser?.close(); await srv?.close(); });
 
-const open = async (width, pathname = '/blueprint/index.html') => {
+/* The shared header lives on the supporting pages. "/" and "/blueprint/" carry the storefront header instead (tests/storefront.test.js), so the header mechanics are exercised on /learn/. */
+const open = async (width, pathname = '/learn/index.html') => {
     const page = await browser.newPage({ viewport: { width, height: 860 } });
     await page.goto(`${srv.origin}${pathname}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForTimeout(250);
@@ -331,9 +332,11 @@ describe('the destinations load, and the page says where you are', () => {
 });
 
 describe('purchase and sign-in still work', () => {
-    test('the CTA reaches the $99 offer, which still says $99', async () => {
+    test('the CTA reaches the $99 offer on /blueprint/, which still says $99', async () => {
+        /* The header's link is the old "/#get". The storefront at "/" forwards it, so this is also the journey of every old link. */
         const page = await open(390);
         await page.click('.sn-in .sn-buy');
+        await page.waitForURL(u => u.pathname === '/blueprint/' && u.hash === '#get', { timeout: 15_000 });
         await page.waitForTimeout(350);
         const m = await page.evaluate(() => {
             const get = document.getElementById('get');
@@ -392,7 +395,7 @@ describe('every page at every width, not just the home page', () => {
        (min-height:76px, flex-wrap:wrap) and that rule was still reaching
        the shared one, laying it out on two rows. Found by sweeping the
        matrix, not by the tests. */
-    const PAGES = ['/blueprint/index.html', '/learn/index.html', '/last-longer/index.html',
+    const PAGES = ['/learn/index.html', '/last-longer/index.html',
         '/stronger-erections/index.html',
         '/better-sexual-performance/index.html',
         '/how-it-works/index.html', '/whats-inside/index.html', '/faq/index.html',

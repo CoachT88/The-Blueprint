@@ -25,8 +25,8 @@ const PATHS = [
       anchor: 'for-stamina',        heading: 'Lasting longer' },
     { goal: 'size',      from: '/size-enhancement/index.html',
       anchor: 'for-size',           heading: 'Length and girth' },
-    { goal: 'combined',  from: '/blueprint/index.html',
-      anchor: 'for-multiple-goals', heading: 'Several goals at once' },
+    /* The fourth entry, 'combined', started from the sales page's goal picker. That picker is hidden from the public shopping
+       experience (the sales page is at /blueprint/ and no longer offers goal navigation); the section it pointed at still exists. */
 ];
 
 let srv, browser;
@@ -230,27 +230,14 @@ describe('it does not depend on JavaScript', () => {
 });
 
 describe('keyboard and phone widths', () => {
-    test('the homepage goal choices are reachable and visibly focused by keyboard', async () => {
-        const page = await open('/blueprint/index.html');
-        try {
-            const focused = await page.evaluate(() => {
-                const cards = [...document.querySelectorAll('#why a.card.goal')];
-                return cards.map(a => {
-                    a.focus();
-                    const s = getComputedStyle(a);
-                    const visible = s.outlineStyle !== 'none' || s.boxShadow !== 'none'
-                        || getComputedStyle(a, ':focus-visible').outlineStyle !== 'none';
-                    return { href: a.getAttribute('href'), focused: document.activeElement === a, visible,
-                             tabbable: a.tabIndex >= 0 };
-                });
-            });
-            expect(focused).toHaveLength(4);
-            for (const f of focused) {
-                expect(f.focused).toBe(true);
-                expect(f.tabbable).toBe(true);
-            }
-            expect(focused.map(f => f.href)).toContain('/whats-inside/#for-multiple-goals');
-        } finally { await page.close(); }
+    test('neither the storefront nor the sales page offers goal navigation', async () => {
+        for (const p of ['/', '/blueprint/index.html']) {
+            const page = await open(p);
+            try {
+                expect(await page.locator('a.card.goal').count(), p).toBe(0);
+                expect(await page.locator('a[href^="/whats-inside/#for-"]').count(), p).toBe(0);
+            } finally { await page.close(); }
+        }
     }, 60_000);
 
     for (const width of WIDTHS) {
