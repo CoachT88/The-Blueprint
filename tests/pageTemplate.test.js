@@ -27,7 +27,7 @@ const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 /** Every public page, found rather than listed, so a new one is covered. */
 function publicPages(dir = ROOT, found = []) {
     const SKIP = new Set(['node_modules', '.git', '.github', '.claude', 'app',
-        'tests', 'tools', 'docs', 'src', 'supabase', 'functions', 'icons', 'img']);
+        'tests', 'tools', 'docs', 'src', 'supabase', 'functions', 'icons', 'img', 'bnb']);
     for (const name of readdirSync(dir)) {
         if (SKIP.has(name)) continue;
         const abs = path.join(dir, name);

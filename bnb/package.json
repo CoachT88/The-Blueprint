@@ -1,0 +1,17 @@
+{
+  "name": "bnb-paywall",
+  "private": true,
+  "type": "module",
+  "description": "Built, Not Bought: Stripe Checkout, signed-cookie access and the Worker that serves the paid chapters.",
+  "scripts": {
+    "test": "vitest run",
+    "split": "node tools/split.mjs",
+    "dev:test": "wrangler dev --env test --local --port 8788",
+    "deploy:test": "wrangler deploy --env test",
+    "deploy:prod": "wrangler deploy"
+  },
+  "devDependencies": {
+    "vitest": "^2.0.0",
+    "wrangler": "^4.0.0"
+  }
+}

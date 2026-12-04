@@ -68,3 +68,7 @@ wrangler.jsonc
 vercel.json
 .assetsignore
 .gitignore
+
+# Built, Not Bought has its own Worker (bnb/wrangler.jsonc). None of it belongs
+# on theblueprint.site, and its shell is not that site's content.
+bnb

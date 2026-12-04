@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Built, Not Bought</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE everyday, a private coaching session: direct, calm, confident
+   IDEA a coach's playbook: white play sheet, black ink, red marker X's and O's
+   PICTURE each principle gets one drawn play: the offensive line, the three-play card, the 24-hour clock
+   COLOUR white sheet, black ink, coach-marker red; night is a chalkboard
+   TYPE Barlow Condensed 800 for play-call titles + Barlow for reading
+   LAYOUT one phone-width column, swipe screen to screen, contents and progress on top, Back/Next at thumb level */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121614);--ink:light-dark(#111211,#f1f2ee);--muted:light-dark(#5d605d,#a5aba6);--line:light-dark(#e3e4e0,#2b312d);--paper:light-dark(#f2f3ef,#1b201d);--red:light-dark(#d9231a,#ff4d40);--onred:#ffffff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:17px/1.6 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,.big,.num-hero{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.05;text-wrap:balance;margin:0}
+p{margin:0 0 14px}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<style>
+.app{position:relative;height:100%;max-width:560px;margin:0 auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);border-inline:1px solid var(--line)}
+.top{padding:10px 20px 10px;border-bottom:1px solid var(--line)}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px;color:var(--muted);font-weight:600}
+.tocbtn{display:flex;align-items:center;gap:8px;min-height:40px;border:0;background:none;padding:0;font-weight:700;color:var(--ink)}
+.tocbtn svg{width:20px;height:20px}
+.bar{height:5px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .25s ease}
+.deck{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.s{flex:0 0 100%;scroll-snap-align:start;overflow-y:auto;padding:28px 22px 36px}
+body:not(.unlocked) .s.paid{display:none}
+body.unlocked .s.pay{display:none}
+.tag{display:inline-block;font-size:14px;font-weight:700;color:var(--red);margin-bottom:12px}
+.s h2{font-size:clamp(34px,9vw,44px);margin-bottom:20px}
+.big{font-size:clamp(34px,9.5vw,46px);margin:8px 0 22px}
+.pull{border-left:4px solid var(--red);padding:4px 0 4px 16px;font-weight:600;font-size:19px;line-height:1.45;margin:20px 0}
+sup.r{font-size:13px;color:var(--muted);font-weight:600;vertical-align:baseline}
+.note{font-size:14px;color:var(--muted)}
+.nav{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.btn{min-height:48px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);font-weight:700;font-size:17px;padding:0 14px}
+.btn.go{background:var(--ink);color:var(--bg)}
+.btn.redb{background:var(--red);border-color:var(--red);color:var(--onred)}
+.btn:disabled{opacity:.35;cursor:default}
+.cover{display:grid;align-content:center;min-height:100%}
+.num-hero{font-size:clamp(170px,52vw,250px);color:var(--red);line-height:.8;margin:6px 0 10px}
+.cover h1{font-size:clamp(42px,11.5vw,58px);margin-bottom:16px}
+.cover .lede{font-size:18px;color:var(--muted);max-width:30em}
+.route{width:100%;height:auto;display:block;margin:6px 0 18px}
+.route path{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.route .x line{stroke:var(--red);stroke-width:3.5;stroke-linecap:round}
+.route circle{fill:none;stroke:var(--ink);stroke-width:3}
+.coach{display:grid;align-content:center;min-height:100%;background:var(--ink);color:var(--bg)}
+.coach .big{font-size:clamp(38px,10.5vw,52px)}
+.sig{font:800 26px "Barlow Condensed",sans-serif;color:var(--red)}
+.refs{padding-left:22px;font-size:15px;line-height:1.5}
+.refs li{margin-bottom:12px}
+.refs a{color:var(--ink);font-weight:600}
+</style>
+<div class="app">
+<header class="top">
+  <div class="meta">
+    <button class="tocbtn" id="tocOpen" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span id="chLabel">Principle 1</span></button>
+    <span id="count">1 of 14</span>
+  </div>
+  <div class="bar"><i id="fill"></i></div>
+</header>
+<main class="deck" id="deck" tabindex="0" aria-label="Book screens">
+
+<!-- ============ PRINCIPLE 1 ============ -->
+<section class="s cover" data-ch="1" aria-label="Principle 1 cover">
+  <span class="tag">Part One: Build</span>
+  <div class="num-hero" aria-hidden="true">1</div>
+  <h1>Build the Foundation First</h1>
+  <svg class="route" viewBox="0 0 320 70" aria-hidden="true">
+    <defs><marker id="ahc1" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+    <circle cx="20" cy="50" r="12"/>
+    <path d="M34 50 C90 50 110 14 170 14 S250 40 290 30" marker-end="url(#ahc1)"/>
+    <g class="x"><line x1="292" y1="44" x2="308" y2="60"/><line x1="308" y1="44" x2="292" y2="60"/></g>
+  </svg>
+  <p class="lede">A private session with Coach Tee. Free preview, about 5 minutes. Swipe or tap Next.</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="The Principle">
+  <span class="tag">The Principle</span>
+  <p class="big">Your erection is not a separate system. It's a report on the system you already have.</p>
+  <p class="note">Hold onto that line. Everything else in this chapter builds on it.</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="The Paradigm Shift">
+  <span class="tag">The Paradigm Shift</span>
+  <h2>Stop fixing it below the waist</h2>
+  <p>If you think of your performance as something that lives below the waist, you'll keep trying to fix it below the waist. Another exercise. Another pill. Another trick from a video you watched at 1 a.m.</p>
+  <p>I want you to look at it differently. What happens in the bedroom sits downstream of how you sleep, how you move, how you handle stress and how well your blood vessels work.</p>
+  <p class="pull">When you skip the foundation, you're asking one part of your body to outperform the rest of it.</p>
+</section>
+
+<style>
+.fig-line{width:100%;height:auto;display:block;margin:8px 0 18px}
+.fig-line .o{fill:var(--bg);stroke:var(--ink);stroke-width:3}
+.fig-line .o.empty{stroke:var(--muted);stroke-dasharray:5 4}
+.fig-line .o.weak{fill:var(--red);stroke:var(--red)}
+.fig-line .o.mid{fill:var(--paper);stroke:var(--ink)}
+.fig-line .o.strong{fill:var(--ink);stroke:var(--ink)}
+.fig-line .num{font:700 17px Barlow,sans-serif;text-anchor:middle;fill:var(--ink)}
+.fig-line .num.strong{fill:var(--bg)}
+.fig-line .num.weak{fill:var(--onred)}
+.fig-line .lab{font:600 13px Barlow,sans-serif;text-anchor:middle;fill:var(--ink)}
+.fig-line .lab.focus{fill:var(--red)}
+.fig-line .ring{fill:none;stroke:var(--red);stroke-width:2.5;stroke-dasharray:4 4}
+.fig-line .def line{stroke:var(--red);stroke-width:3.5;stroke-linecap:round}
+.fig-line .rush{stroke:var(--red);stroke-width:2;fill:none}
+.fig-line .los{stroke:var(--muted);stroke-width:2;stroke-dasharray:2 7;stroke-linecap:round}
+.fig-line .qb{fill:var(--bg);stroke:var(--ink);stroke-width:3}
+.fig-line .qbt{font:800 15px "Barlow Condensed",sans-serif;text-anchor:middle;fill:var(--ink)}
+</style>
+<section class="s" data-ch="1" aria-label="The offensive line">
+  <span class="tag">The Paradigm Shift</span>
+  <h2>A quarterback with no line</h2>
+  <svg class="fig-line" id="lineStatic" viewBox="0 0 340 200" role="img" aria-label="Five linemen labeled sleep, move, stress, numbers and intake protect a player labeled you from pressure"></svg>
+  <p>He can have the best arm in the league. It won't matter if he's on his back every play.</p>
+  <p>Your foundation is your offensive line: sleep, movement, stress, your health numbers and what you put in your body. Technique is the throw. The line decides whether you get to make it.</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Blood flow">
+  <span class="tag">The Explanation</span>
+  <h2>An erection is a blood flow event</h2>
+  <p>Your brain sends the signal, your nerves carry it, and the blood vessels in the penis relax and fill.</p>
+  <p>That process depends on the inner lining of your blood vessels, called the endothelium, doing its job.</p>
+  <p class="pull">The vessel health that supports your heart also supports your erections.</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Your heart">
+  <span class="tag">The Explanation</span>
+  <h2>Your erection talks about your heart</h2>
+  <p>In a large trial that followed thousands of men aged 55 and older, the men who developed erection problems were more likely to have a heart or blood vessel event later, even after accounting for other risk factors.<sup class="r"> [1]</sup> The researchers concluded that erection problems should prompt a check of cardiovascular risk.</p>
+  <p>A Mayo Clinic study found this warning signal was strongest in younger men.<sup class="r"> [2]</sup></p>
+  <p class="pull">Read that again. Your erection quality can be an early message about your heart. That's not a reason to panic. It's a reason to pay attention.</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Sleep">
+  <span class="tag">The Explanation</span>
+  <h2>Sleep is part of the line</h2>
+  <p>In a small study, ten healthy young men slept five hours a night for one week. Their daytime testosterone dropped by 10 to 15 percent.<sup class="r"> [3]</sup></p>
+  <p>Ten men is a small sample, so treat this as a signal, not the final word. Still, it matches what you probably already know: when you're running on empty, everything is harder.</p>
+  <p>Adults are advised to get at least seven hours a night.<sup class="r"> [4]</sup></p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Movement">
+  <span class="tag">The Explanation</span>
+  <h2>Movement shows up in the research</h2>
+  <p>A 2023 review of 11 randomized trials found that regular aerobic exercise improved erectile function scores, and the men who started with more difficulty saw the biggest gains.<sup class="r"> [5]</sup></p>
+  <p>For men whose erection problems were tied to inactivity, excess weight, high blood pressure or heart disease, another review pointed to about 40 minutes of moderate to vigorous aerobic exercise, four times a week.<sup class="r"> [6]</sup></p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Stress">
+  <span class="tag">The Explanation</span>
+  <h2>You can't live on high alert</h2>
+  <p>Arousal works best when your body feels safe enough to relax. Live in constant pressure and your body leans toward fight-or-flight, which works against the relaxation an erection needs.</p>
+  <p class="pull">You can't be on high alert all day and expect to flip a switch at night.</p>
+  <p>Let me be clear about something. Erection problems and early ejaculation rarely come from one cause. Hormones, medications, nerve issues, anxiety and relationship stress can all play a part. A strong foundation won't solve every one of those. But it's the first place to look, because it touches everything else.</p>
+</section>
+
+<style>
+.sticky{position:sticky;top:-28px;background:var(--bg);padding-top:4px;z-index:1;border-bottom:1px solid var(--line);margin:0 -22px 8px;padding-inline:22px}
+.sticky .fig-line{margin:0 0 6px;max-height:190px}
+.status{font-size:15px;font-weight:600;margin:0 0 10px;min-height:1.5em}
+.status b{color:var(--red)}
+.row{padding:14px 0;border-bottom:1px solid var(--line)}
+.row h3{font:800 22px/1.1 "Barlow Condensed",sans-serif;margin:0}
+.row p{margin:2px 0 10px;font-size:16px;color:var(--muted)}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.seg button{min-height:46px;border:2px solid var(--line);border-radius:9px;background:var(--bg);font-weight:700;font-size:17px}
+.seg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.seg button[aria-pressed=true].lo{background:var(--red);border-color:var(--red);color:var(--onred)}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:4px}
+.reset{margin-top:14px;background:none;border:0;color:var(--muted);text-decoration:underline;font-size:15px;min-height:44px;padding:0}
+</style>
+<section class="s" id="audit" data-ch="1" aria-label="The Foundation Audit">
+  <div class="sticky">
+    <span class="tag">The Application</span>
+    <svg class="fig-line" id="lineLive" viewBox="0 0 340 200" role="img" aria-label="Your offensive line, colored by your audit scores"></svg>
+    <p class="status" id="status" aria-live="polite"></p>
+  </div>
+  <h2 style="margin:10px 0 8px">The Foundation Audit</h2>
+  <p>You don't need to rebuild your life this week. You need to know where your foundation stands. Score each line from 1 (weak) to 5 (strong). Be honest. Nobody sees this but you.</p>
+  <div id="rows"></div>
+  <button class="reset" id="reset" type="button">Clear my scores</button>
+</section>
+
+<style>
+.result{border:2px solid var(--ink);border-radius:14px;padding:18px;margin:6px 0 20px}
+.result .area{font:800 clamp(40px,11vw,54px)/1 "Barlow Condensed",sans-serif;color:var(--red);margin:4px 0 2px}
+.result .sc{font-weight:700;margin-bottom:12px}
+.result h3{font:800 20px/1.2 "Barlow Condensed",sans-serif;margin:14px 0 4px}
+.result.empty{border-style:dashed;border-color:var(--muted)}
+.doc{background:var(--paper);border-radius:12px;padding:16px 18px;font-size:16px}
+</style>
+<section class="s" data-ch="1" aria-label="Your first move">
+  <span class="tag">The Application</span>
+  <h2>Find your lowest score</h2>
+  <p>That's your starting point. Not all five. One.</p>
+  <div class="result" id="result"></div>
+  <div class="doc">
+    <p style="margin-bottom:8px"><b>When the move is your doctor.</b> If your lowest score is health numbers, your next move isn't an exercise. It's booking a physical.</p>
+    <p style="margin:0">And if your erections have changed suddenly, or they've been declining steadily, tell your doctor. That isn't weakness. That's a player getting his knee checked before it turns into a season-ending injury.</p>
+  </div>
+</section>
+
+<section class="s coach" data-ch="1" aria-label="The Coach's Note">
+  <span class="tag">The Coach's Note</span>
+  <p class="big">You can't out-technique a weak foundation.</p>
+  <p style="font-size:19px">Build the base, and everything you add on top finally has something to stand on.</p>
+  <p class="sig">Coach Tee</p>
+</section>
+
+<section class="s" data-ch="1" aria-label="Principle 1 sources">
+  <span class="tag">Sources</span>
+  <h2>What this chapter stands on</h2>
+  <ol class="refs">
+    <li><a href="https://pubmed.ncbi.nlm.nih.gov/16414947">Erectile dysfunction and subsequent cardiovascular disease</a>. Thompson IM, et al. JAMA, 2005.</li>
+    <li><a href="https://pubmed.ncbi.nlm.nih.gov/19181643/">A population-based, longitudinal study of erectile dysfunction and future coronary artery disease</a>. Inman BA, et al. Mayo Clinic Proceedings, 2009.</li>
+    <li><a href="https://pubmed.ncbi.nlm.nih.gov/21632481/">Effect of 1 week of sleep restriction on testosterone levels in young healthy men</a>. Leproult R, Van Cauter E. JAMA, 2011.</li>
+    <li><a href="https://www.cdc.gov/sleep/data-and-statistics/adults.html">FastStats: Sleep in Adults</a>. CDC.</li>
+    <li><a href="https://pubmed.ncbi.nlm.nih.gov/37814532/">Effects of aerobic exercise on erectile function: a systematic review and meta-analysis</a>. Journal of Sexual Medicine, 2023.</li>
+    <li><a href="https://pubmed.ncbi.nlm.nih.gov/29661646/">Physical activity to improve erectile function: a systematic review of intervention studies</a>. Gerbild H, et al. Sexual Medicine, 2018.</li>
+  </ol>
+  <p class="note">This book is for education. It isn't medical advice and doesn't replace a visit with your doctor.</p>
+</section>
+
+<!-- ============ PAYWALL ============ -->
+<style>
+.pay h2{margin-bottom:12px}
+.weakline{font-size:18px;font-weight:600;margin-bottom:18px}
+.weakline b{color:var(--red)}
+.parts{list-style:none;padding:0;margin:0 0 20px;border-top:1px solid var(--line)}
+.parts li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:16px}
+.parts li.done{color:var(--muted)}
+.parts li.hl{font-weight:700}
+.parts li.hl svg{color:var(--red)}
+.parts .ph{font:800 18px "Barlow Condensed",sans-serif;padding:14px 0 4px;border-bottom:0;display:block;color:var(--red)}
+.parts svg{width:18px;height:18px}
+.price{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 6px}
+.price .amt{font:800 64px/1 "Barlow Condensed",sans-serif}
+.incl{padding-left:20px;margin:6px 0 18px;font-size:16px}
+.pay .btn{width:100%;min-height:56px;font-size:18px}
+.msg{font-size:15px;font-weight:600;min-height:1.4em;margin:10px 0 0}
+.msg.bad{color:var(--red)}
+.linkbtn{display:block;margin:6px 0 0;min-height:44px;padding:0;background:none;border:0;color:var(--ink);font-size:16px;font-weight:600;text-decoration:underline}
+.restore{margin:6px 0 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.restore[hidden]{display:none}
+.restore label{display:block;font-size:15px;font-weight:700;margin-bottom:6px}
+.restore input{width:100%;min-height:48px;border-radius:10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font:inherit;padding:0 12px;margin-bottom:10px}
+.restore input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.restore .btn{min-height:48px;font-size:17px}
+</style>
+<section class="s pay" data-ch="pay" aria-label="Unlock the full playbook">
+  <span class="tag">Preview complete</span>
+  <h2>That was one principle. There are ten more.</h2>
+  <p class="weakline" id="weakline"></p>
+  <ul class="parts" id="parts"></ul>
+  <div class="price"><span class="amt">$29</span><span>one time</span></div>
+  <ul class="incl">
+    <li>All 11 principles, about 30 minutes of reading</li>
+    <li>A built-in tool for every principle, from the Foundation Audit to the Review the Tape log</li>
+    <li>The One-Page Playbook to save on your phone</li>
+    <li>Lifetime access, plus every future update</li>
+  </ul>
+  <button class="btn redb" id="buy" type="button">Unlock the full playbook for $29</button>
+  <p class="note" style="margin-top:10px">One payment, secure checkout by Stripe. We only ask for your email, and we send your access link there.</p>
+  <p class="msg" id="payMsg" role="status" aria-live="polite"></p>
+  <button class="linkbtn" id="restoreOpen" type="button" aria-expanded="false" aria-controls="restoreForm">Already bought? Restore my access</button>
+  <form id="restoreForm" class="restore" hidden novalidate>
+    <label for="restoreEmail">The email you bought with</label>
+    <input id="restoreEmail" name="email" type="email" inputmode="email" autocomplete="email" required>
+    <button class="btn go" id="restoreSend" type="submit">Email me a fresh link</button>
+    <p class="msg" id="restoreMsg" role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+</main>
+
+
+<nav class="nav">
+  <button class="btn" id="prev" type="button">Back</button>
+  <button class="btn go" id="next" type="button">Next</button>
+</nav>
+
+<style>
+.toc{position:absolute;inset:0;background:var(--bg);z-index:5;display:none;grid-template-rows:auto minmax(0,1fr);}
+.toc.open{display:grid}
+.toc .th{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+.toc .th b{font:800 26px "Barlow Condensed",sans-serif}
+.toc .body{overflow-y:auto;padding:4px 20px 28px}
+.toc .ph{font:800 18px "Barlow Condensed",sans-serif;color:var(--red);margin:18px 0 4px}
+.toc ul{list-style:none;padding:0;margin:0}
+.toc li button{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;min-height:52px;border:0;border-bottom:1px solid var(--line);background:none;padding:6px 0;font-size:16px;font-weight:600}
+.toc li button:disabled{color:var(--muted);cursor:default}
+.toc li .n{font:800 22px "Barlow Condensed",sans-serif;color:var(--red)}
+.toc li button:disabled .n{color:var(--muted)}
+.toc li .st{font-size:13px;color:var(--muted);white-space:nowrap}
+.toc .x{min-height:44px;min-width:44px;border:0;background:none;font-size:15px;font-weight:700;text-decoration:underline}
+.toc .restorelink{margin-top:22px;background:none;border:0;color:var(--muted);text-decoration:underline;font-size:15px;min-height:44px;padding:0}
+</style>
+<div class="toc" id="toc" role="dialog" aria-modal="true" aria-label="Contents">
+  <div class="th"><b>Built, Not Bought</b><button class="x" id="tocClose" type="button">Close</button></div>
+  <div class="body" id="tocBody"></div>
+</div>
+</div>
+
+<script>
+{
+const AREAS=[
+ {k:'sleep',n:'Sleep',s:'Sleep',q:'Are you getting seven or more hours most nights?',move:'Pick a fixed wake-up time and protect it for seven straight days. Put your phone across the room 30 minutes before bed.',helps:[3,6],m:'wake'},
+ {k:'move',n:'Movement',s:'Move',q:'Do you get your heart rate up several times a week?',move:'Three brisk 20-minute walks this week. That is the whole assignment. We build from there.',helps:[2,3],m:'walk'},
+ {k:'stress',n:'Stress',s:'Stress',q:'Do you have any real way to come down at the end of the day?',move:'Choose one way to come down every night: a walk, a shower, five slow breaths in bed. Same one, every night, for a week.',helps:[5,7],m:'wind'},
+ {k:'nums',n:'Health numbers',s:'Numbers',q:'Do you know your blood pressure, blood sugar and cholesterol?',move:'Book a physical. Ask for your blood pressure, blood sugar and cholesterol, and write the numbers down.',helps:[4,11],m:'walk'},
+ {k:'intake',n:'Intake',s:'Intake',q:'Be honest about how much you drink, smoke or vape.',move:'Pick one: drinks, smoke or vape. Cut it in half this week. Just the one.',helps:[3,8],m:'walk'}
+];
+const PRINCIPLES=[
+ ['Part One: Build',[[1,'Build the Foundation First'],[2,'Simplicity Is a Competitive Advantage'],[3,'Train Beyond the Bedroom']]],
+ ['Part Two: Read',[[4,'Understand Before You Intervene'],[5,'Awareness Comes Before Control'],[6,'More Is Not Always Better']]],
+ ['Part Three: Own',[[7,'Play the Moment, Not the Outcome'],[8,'Stop Chasing the Magic Fix'],[9,'Review the Tape'],[10,'Performance Is Not a Scoreboard'],[11,'Ownership Is the Standard']]]
+];
+const LIVE=[1,2,3,4,5,6,7,8,9,10,11];
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let scores=store.get('bnb-audit-v1',[0,0,0,0,0]);
+if(!Array.isArray(scores)||scores.length!==5)scores=[0,0,0,0,0];
+scores=scores.map(n=>Number(n)||0);
+let unlocked=false,paid=null;
+let seen=store.get('bnb-seen',{});
+
+const deck=$('deck'),fill=$('fill'),count=$('count'),prev=$('prev'),next=$('next');
+let screens=[];
+const visible=()=>[...deck.children].filter(el=>el.tagName==='SECTION'&&getComputedStyle(el).display!=='none');
+
+const weakest=()=>{if(scores.some(s=>!s))return -1;let m=0;scores.forEach((s,i)=>{if(s<scores[m])m=i});return m};
+const cls=s=>!s?'empty':s<=2?'weak':s===3?'mid':'strong';
+
+function lineSVG(id,sc){
+  const xs=[42,106,170,234,298],w=sc?weakest():-1;
+  let h=`<defs><marker id="ah${id}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>`;
+  xs.forEach(x=>{h+=`<g class="def"><line x1="${x-7}" y1="12" x2="${x+7}" y2="26"/><line x1="${x+7}" y1="12" x2="${x-7}" y2="26"/></g><path class="rush" d="M${x} 32L${x} 56" marker-end="url(#ah${id})"/>`});
+  h+=`<line class="los" x1="10" y1="68" x2="330" y2="68"/>`;
+  xs.forEach((x,i)=>{
+    const s=sc?sc[i]:0,c=sc?cls(s):'mid';
+    if(i===w)h+=`<circle class="ring" cx="${x}" cy="96" r="27"/>`;
+    h+=`<circle class="o ${c}" cx="${x}" cy="96" r="20"/>`;
+    if(s)h+=`<text class="num ${c}" x="${x}" y="102">${s}</text>`;
+    h+=`<text class="lab${i===w?' focus':''}" x="${x}" y="140">${AREAS[i].s}</text>`;
+  });
+  h+=`<circle class="qb" cx="170" cy="176" r="18"/><text class="qbt" x="170" y="181">You</text>`;
+  $(id).innerHTML=h;
+}
+
+function rows(){
+  $('rows').innerHTML=AREAS.map((a,i)=>`<div class="row"><h3 id="h-${a.k}">${a.n}</h3><p>${a.q}</p><div class="seg" role="group" aria-labelledby="h-${a.k}">${[1,2,3,4,5].map(n=>`<button type="button" id="b-${a.k}-${n}" data-i="${i}" data-n="${n}" aria-pressed="${scores[i]===n}" class="${n<=2?'lo':''}">${n}</button>`).join('')}</div><div class="scale"><span>Weak</span><span>Strong</span></div></div>`).join('');
+}
+
+function render(){
+  lineSVG('lineLive',scores);
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(scores[+b.dataset.i]===+b.dataset.n)));
+  const done=scores.filter(Boolean).length,w=weakest();
+  $('status').innerHTML=w<0?`${done} of 5 scored. Tap a number on each line.`:`Your weak spot: <b>${AREAS[w].n}</b>. Swipe on for your first move.`;
+  const r=$('result');
+  if(w<0){
+    r.className='result empty';
+    r.innerHTML=`<p style="margin:0 0 12px">Score all five lines in the audit and your starting point shows up here.</p><button class="btn" type="button" id="toAudit" style="width:100%">Back to the audit</button>`;
+    $('toAudit').onclick=()=>go(screens.indexOf($('audit')));
+  }else{
+    const a=AREAS[w];
+    r.className='result';
+    r.innerHTML=`<div class="note">Your starting point</div><div class="area">${a.n}</div><div class="sc">You scored it ${scores[w]} of 5.</div><h3>Your first move this week</h3><p style="margin:0">${a.move}</p>`;
+  }
+  $('weakline').innerHTML=w<0?'Take the Foundation Audit and I\'ll tell you which principles to read first.':`Your weak spot is <b>${AREAS[w].n}</b>. Principles ${AREAS[w].helps[0]} and ${AREAS[w].helps[1]} were built for exactly that.`;
+  const hl=w<0?[]:AREAS[w].helps;
+  const lock='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const check='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>';
+  $('parts').innerHTML=PRINCIPLES.map(([p,list])=>`<li class="ph">${p}</li>`+list.map(([n,t])=>`<li class="${n===1?'done':hl.includes(n)?'hl':''}">${n===1?check:lock}<span>${n}. ${t}${n===1?' (read)':hl.includes(n)?' (start here)':''}</span></li>`).join('')).join('');
+}
+
+function toc(){
+  const chScreens=c=>screens.filter(s=>s.dataset.ch===String(c));
+  $('tocBody').innerHTML=PRINCIPLES.map(([p,list])=>`<div class="ph">${p}</div><ul>${list.map(([n,t])=>{
+    const live=LIVE.includes(n),open=live&&(n===1||unlocked),tot=chScreens(n).length,sn=seen[n]||0;
+    const st=!live?'In progress':!open?'Locked':sn>=tot&&tot?'Read':sn?`${sn} of ${tot}`:'Not started';
+    return `<li><button type="button" data-ch="${n}"${open?'':' disabled'}><span class="n">${n}</span><span>${t}</span><span class="st">${st}</span></button></li>`}).join('')}</ul>`).join('')+(unlocked?`<div class="ph">Quick reference</div><ul>${[['playbook','The One-Page Playbook'],['doctorList','When to Call Your Doctor']].map(([id,t])=>`<li><button type="button" data-jump="${id}"><span class="n">+</span><span>${t}</span><span class="st"></span></button></li>`).join('')}</ul>`:`<button class="restorelink" id="tocRestore" type="button">Already bought? Restore my access</button>`);
+  const tr=$('tocRestore');if(tr)tr.onclick=()=>{closeToc();showRestore(true)};
+}
+$('tocBody').addEventListener('click',e=>{const j=e.target.closest('button[data-jump]');if(j){const i=screens.indexOf($(j.dataset.jump));closeToc();if(i>=0)go(i);return}const b=e.target.closest('button[data-ch]');if(!b||b.disabled)return;const i=screens.findIndex(s=>s.dataset.ch===b.dataset.ch);closeToc();if(i>=0)go(i)});
+function openToc(){toc();$('toc').classList.add('open');$('tocClose').focus()}
+function closeToc(){$('toc').classList.remove('open');$('tocOpen').focus()}
+$('tocOpen').addEventListener('click',openToc);
+$('tocClose').addEventListener('click',closeToc);
+
+$('rows').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;scores[+b.dataset.i]=+b.dataset.n;store.set('bnb-audit-v1',scores);render();if(paid)paid.onAudit()});
+$('reset').addEventListener('click',()=>{scores=[0,0,0,0,0];store.set('bnb-audit-v1',scores);render()});
+/* ---- access: the server decides. Nothing here grants it. ---- */
+const say=(id,t,bad)=>{const el=$(id);el.textContent=t;el.classList.toggle('bad',!!bad)};
+const post=(url,body)=>fetch(url,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});
+$('buy').addEventListener('click',async()=>{
+  const b=$('buy');b.disabled=true;say('payMsg','Opening secure checkout…');
+  try{
+    const r=await post('/api/checkout');const j=await r.json();
+    if(!r.ok||!j.url)throw new Error('checkout');
+    location.assign(j.url);
+  }catch(e){say('payMsg','Checkout is not available right now. Please try again in a minute.',true);b.disabled=false}
+});
+function showRestore(go_){
+  const f=$('restoreForm'),open=go_||f.hidden;f.hidden=!open;$('restoreOpen').setAttribute('aria-expanded',String(open));
+  if(go_){const at=screens.findIndex(s=>s.dataset.ch==='pay');if(at>=0)go(at,true);requestAnimationFrame(()=>$('restoreEmail').focus())}
+  else if(open)$('restoreEmail').focus();
+}
+$('restoreOpen').addEventListener('click',()=>showRestore(false));
+$('restoreForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=$('restoreEmail').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('restoreMsg','Enter the email you bought with.',true);return}
+  const b=$('restoreSend');b.disabled=true;say('restoreMsg','Sending…');
+  try{
+    const r=await post('/api/restore',{email});
+    if(r.status===429)say('restoreMsg','Please wait a couple of minutes before asking again.',true);
+    else if(!r.ok)throw new Error('restore');
+    else say('restoreMsg','If that email has a purchase, a fresh access link is on its way. Check your inbox and spam.');
+  }catch(err){say('restoreMsg','Could not send right now. Please try again in a minute.',true)}
+  b.disabled=false;
+});
+async function loadPaid(){
+  let r;
+  try{r=await fetch('/api/book/content',{credentials:'same-origin',cache:'no-store'})}catch(e){return false}
+  if(r.status>=500){say('payMsg','The paid chapters could not be loaded right now. If you have already bought, reload in a minute.',true);return false}
+  if(!r.ok)return false;   // 401: no access on this device
+  const {html,js}=await r.json();
+  document.querySelector('section.pay').insertAdjacentHTML('afterend',html);
+  const ctx={$,store,AREAS,weakest,go,screens:()=>screens};
+  paid=new Function('ctx',js)(ctx);
+  unlocked=true;document.body.classList.add('unlocked');
+  refresh();render();
+  return true;
+}
+
+const LABEL={pay:'Unlock',p1:'Part One',p2:'Part Two',end:'The Close'};
+let idx=0;
+function go(i,instant){i=Math.max(0,Math.min(screens.length-1,i));deck.scrollTo({left:i*deck.clientWidth,behavior:instant||matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+function sync(){
+  idx=Math.max(0,Math.min(screens.length-1,Math.round(deck.scrollLeft/Math.max(1,deck.clientWidth))));
+  const cur=screens[idx];if(!cur)return;
+  const ch=cur.dataset.ch,group=screens.filter(s=>s.dataset.ch===ch),pos=group.indexOf(cur)+1;
+  $('chLabel').textContent=LABEL[ch]||('Principle '+ch);
+  count.textContent=`${pos} of ${group.length}`;
+  fill.style.width=(pos/group.length*100)+'%';
+  if(LIVE.includes(+ch)&&pos>(seen[ch]||0)){seen[ch]=pos;store.set('bnb-seen',seen)}
+  prev.disabled=idx===0;
+  const nxt=screens[idx+1];
+  next.disabled=!nxt;
+  const nc=nxt&&nxt.dataset.ch;
+  next.textContent=idx===0?'Start':!nxt?'Next':ch==='p1'?'Start Part Two':ch==='p2'?'Start Part Three':nc==='pay'?'Finish preview':nc==='p1'?'Finish Part One':nc==='p2'?'Finish Part Two':nc==='end'&&ch!=='end'?'Finish the book':(nc!==ch&&ch!=='pay')?'Next principle':'Next';
+  if(paid)paid.onScreen(cur);
+}
+function refresh(){screens=visible();sync()}
+deck.addEventListener('scrollend',()=>{if(paid)paid.onSettle(screens[idx])});
+prev.addEventListener('click',()=>go(idx-1));
+next.addEventListener('click',()=>go(idx+1));
+deck.addEventListener('scroll',()=>requestAnimationFrame(sync),{passive:true});
+document.addEventListener('keydown',e=>{
+  if($('toc').classList.contains('open')){if(e.key==='Escape')closeToc();return}
+  if(e.target.closest&&(e.target.closest('.seg')||e.target.tagName==='SELECT'))return;
+  if(e.key==='ArrowRight')go(idx+1);if(e.key==='ArrowLeft')go(idx-1)});
+const ro=new ResizeObserver(()=>{deck.scrollLeft=idx*deck.clientWidth});
+ro.observe(deck);
+lineSVG('lineStatic',null);rows();render();refresh();
+loadPaid().then(ok=>{
+  const q=new URLSearchParams(location.search);
+  if(q.has('restore')&&!ok){history.replaceState(null,'',location.pathname);showRestore(true)}
+  if(q.has('unlocked')){
+    history.replaceState(null,'',location.pathname);
+    if(ok){const at=screens.findIndex(s=>s.dataset.ch==='2');requestAnimationFrame(()=>go(at<0?0:at,true))}
+  }
+});
+}
+</script>
+</body>
+</html>

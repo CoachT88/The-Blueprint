@@ -1,0 +1,45 @@
+{
+  // Built, Not Bought. Deliberately separate from the repository root's
+  // wrangler.jsonc, which is the live theblueprint.site Worker. Deploying from
+  // this folder can never touch that Worker: different name, different KV.
+  //
+  // TOP LEVEL = PRODUCTION (live Stripe keys only). env.test = the test Worker
+  // (Stripe test keys only). Bindings and vars are NOT inherited by env.test,
+  // so the two share nothing; secrets are set per Worker with --env.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bnb",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-27",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "MODE": "live"
+    // PUBLIC_BASE_URL, MAIL_FROM, SUPPORT_EMAIL: set before deploying. See README.md.
+  },
+  "kv_namespaces": [
+    { "binding": "BNB", "id": "REPLACE_WITH_PRODUCTION_KV_ID" }
+  ],
+
+  "env": {
+    "test": {
+      "name": "bnb-test",
+      "observability": { "enabled": true },
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS",
+        "run_worker_first": ["/api/*"]
+      },
+      "vars": {
+        "MODE": "test"
+        // PUBLIC_BASE_URL: the bnb-test workers.dev URL, set after the first deploy.
+      },
+      "kv_namespaces": [
+        { "binding": "BNB", "id": "REPLACE_WITH_TEST_KV_ID" }
+      ]
+    }
+  }
+}

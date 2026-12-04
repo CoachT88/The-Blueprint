@@ -9,3 +9,7 @@ supabase/.temp/
 !.dev.vars.example
 .env*
 !.env.example
+
+# Built, Not Bought: the paid chapters are generated locally by bnb/tools/split.mjs
+# and uploaded to KV. This repository is public, so they must never be committed.
+bnb/paid/
