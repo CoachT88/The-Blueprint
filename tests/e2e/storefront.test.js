@@ -43,7 +43,7 @@ describe('/ shows The Blueprint and The Long Game', () => {
                                  btnVisible: br.width > 0 && br.height >= 44 && br.right <= innerWidth + 1, inside: r.left >= 0 && r.right <= innerWidth + 1,
                                  btnTop: br.top + scrollY, btnLeftInCard: Math.round(br.left - r.left), btnW: Math.round(br.width), cardW: Math.round(r.width),
                                  btnBg: getComputedStyle(btn).backgroundColor, btnFg: getComputedStyle(btn).color, btnRadius: parseFloat(getComputedStyle(btn).borderTopLeftRadius),
-                                 cardRadius: parseFloat(getComputedStyle(c).borderTopLeftRadius), cardBorder: getComputedStyle(c).borderTopColor };
+                                 cardRadius: parseFloat(getComputedStyle(c).borderTopLeftRadius), cardBorder: getComputedStyle(c).borderLeftColor, frame: c.dataset.frame, topBar: getComputedStyle(c).borderTopColor, topBarW: getComputedStyle(c).borderTopWidth };
                     });
                     return { cards, scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
                              bodyBg: getComputedStyle(document.body).backgroundColor, bodyFg: getComputedStyle(document.body).color,
@@ -69,6 +69,10 @@ describe('/ shows The Blueprint and The Long Game', () => {
                     expect(c.cardRadius, c.title).toBeLessThanOrEqual(4);
                     expect(c.cardBorder, c.title).toMatch(/^rgba\(242, 239, 233, 0\.2[12]\d*\)$/);
                 }
+                expect(m.cards.map((c) => c.frame)).toEqual(['play', 'tape']);
+                expect(m.cards[0].topBar).toBe('rgb(232, 106, 36)');
+                expect(m.cards[1].topBar).toBe('rgb(242, 239, 233)');
+                expect(m.cards.map((c) => c.topBarW)).toEqual(['4px', '4px']);
                 /* The two buttons are built the same: same width as their cards' content, same inset, and on desktop the same row. */
                 expect(m.cards[0].btnLeftInCard).toBe(m.cards[1].btnLeftInCard);
                 expect(Math.abs(m.cards[0].btnW - m.cards[1].btnW)).toBeLessThanOrEqual(1);
@@ -102,6 +106,9 @@ describe('/ shows The Blueprint and The Long Game', () => {
             expect(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).textTransform)).toBe('uppercase');
             expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 20, 19)');
             expect(await page.locator('main').innerText()).toContain('Email me when it opens'.toUpperCase());
+            /* The secondary action: a 2px chalk outline with chalk text on the slate board, never filled orange like a primary. */
+            const sec = await page.evaluate(() => { const b = document.querySelector('a.pbtn-ghost'), cs = getComputedStyle(b); return { bw: cs.borderTopWidth, bc: cs.borderTopColor, fg: cs.color, bg: cs.backgroundColor, r: parseFloat(cs.borderTopLeftRadius) }; });
+            expect(sec).toEqual({ bw: '2px', bc: 'rgb(242, 239, 233)', fg: 'rgb(242, 239, 233)', bg: 'rgba(0, 0, 0, 0)', r: 2 });
             expect(await page.locator('.sub').textContent()).toContain('11 Principles for Lifelong Sexual Health and Performance');
             expect(await page.locator('.price').textContent()).toContain('$29');
             expect(await page.locator('#get').count()).toBe(0);

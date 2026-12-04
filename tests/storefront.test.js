@@ -41,7 +41,7 @@ describe('the committed pages are exactly what the catalogue says', () => {
             expect(sitemap).toContain(`<loc>https://theblueprint.site/${p.slug}/</loc>`);
             expect(root).toContain(`href="/${p.slug}/"`);
         }
-        expect((root.match(/<article class="card">/g) || []).length).toBe(data.products.length);
+        expect((root.match(/<article class="card"[^>]*>/g) || []).length).toBe(data.products.length);
     });
 });
 
@@ -238,7 +238,7 @@ const jpegSize = (rel) => {
 
 describe('the storefront shows both flagship products', () => {
     const root = read('index.html');
-    const cards = [...root.matchAll(/<article class="card">([\s\S]*?)<\/article>/g)].map((m) => m[1]);
+    const cards = [...root.matchAll(/<article class="card"[^>]*>([\s\S]*?)<\/article>/g)].map((m) => m[1]);
     const card = (slug) => cards.find((c) => c.includes(`href="/${slug}/"`));
     test('two cards, The Blueprint first and The Long Game second, each with artwork, title, blurb, price and a button', () => {
         expect(cards).toHaveLength(2);
@@ -333,13 +333,14 @@ describe('film room: the visual direction', () => {
             for (const r of radii) for (const n of r.split(/\s+/)) expect(parseFloat(n), `${f}: border-radius ${r}`).toBeLessThanOrEqual(4);
         }
     });
-    test('uses condensed uppercase display type that is served from this site, with X-and-O dividers drawn in inline SVG', () => {
+    test('uses condensed uppercase display type that is served from this site, and one film-marker rule as its divider', () => {
         for (const f of pages) {
             const src = read(f);
             expect(src, f).toMatch(/--display:"Barlow Condensed"/);
             expect(src, f).toContain('url(/fonts/barlow-condensed-latin-800-normal.woff2)');
             expect(src, f).toMatch(/h1,h2,h3\{font-family:var\(--display\);[^}]*text-transform:uppercase/);
-            expect(src, f).toContain('<div class="xo" aria-hidden="true"><svg');
+            expect(src, f).toContain('<div class="rule" aria-hidden="true"></div>');
+            expect(src, f).not.toMatch(/class="xo"|<svg/);   // no stray X-O-X row, no inline SVG on these pages
             expect(src, f).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
         }
         for (const w of ['700', '800']) {
@@ -370,7 +371,7 @@ describe('film room: the visual direction', () => {
     test('both card buttons share one structure, so they line up on desktop and on a phone', () => {
         const root = read('index.html');
         const foot = (c) => c.match(/<div class="card-foot">([\s\S]*?)<\/div>\s*<\/div>/)[1].replace(/ (href|aria-label)="[^"]*"/g, '').replace(/>[^<]+</g, '><');
-        const cards = [...root.matchAll(/<article class="card">([\s\S]*?)<\/article>/g)].map((m) => m[1]);
+        const cards = [...root.matchAll(/<article class="card"[^>]*>([\s\S]*?)<\/article>/g)].map((m) => m[1]);
         expect(foot(cards[0])).toBe(foot(cards[1]));
     });
 });
@@ -411,5 +412,40 @@ describe('film room: the copy is payoff and cost of inaction', () => {
         expect(page).toMatch(/spot what drains your energy/);
         expect(page).toMatch(/daily standard/);
         expect(page).toMatch(/Keep winging it/);
+    });
+});
+
+describe('film room: polish', () => {
+    const root = read('index.html'), lg = read('long-game/index.html');
+    test('the divider is one film-marker rule (an orange tab on a dashed chalk line), not a row of X and O glyphs', () => {
+        for (const src of [root, lg]) {
+            expect((src.match(/<div class="rule"/g) || []).length).toBe(1);
+            expect(style(src).join('\n')).toMatch(/\.rule:before\{[^}]*width:72px;[^}]*border-top:4px solid var\(--blue\)/);
+        }
+    });
+    test('the two cards are framed differently: a playbook card with an orange top edge, a tape card with a chalk one, and different art', () => {
+        expect(root).toMatch(/<article class="card" data-frame="play">[\s\S]*?blueprint-cover\.jpg/);
+        expect(root).toMatch(/<article class="card" data-frame="tape">[\s\S]*?long-game-cover\.jpg/);
+        const css = style(root).join('\n');
+        expect(css).toContain('.card[data-frame=play]{border-top:4px solid var(--blue)}');
+        expect(css).toContain('.card[data-frame=tape]{border-top:4px solid var(--bone)}');
+        expect(readFileSync(path.join(ROOT, 'img/blueprint-cover.jpg')).equals(readFileSync(path.join(ROOT, 'img/long-game-cover.jpg')))).toBe(false);
+    });
+    test('the cover art keeps its smallest text large enough to read at card size, even on a 340px phone card (0.28 scale)', () => {
+        const gen = read('tools/og-card.mjs');
+        for (const cover of ['blueprint-cover.jpg', 'long-game-cover.jpg']) {
+            const block = gen.slice(gen.indexOf(`file: '${cover}'`)).split(/\n  \{ file:|\n\];/)[0];
+            const sizes = [...block.matchAll(/font-size:(\d+)px/g)].map((m) => Number(m[1]));
+            expect(sizes.length, cover).toBeGreaterThan(1);
+            expect(Math.min(...sizes) * 0.28, `${cover} has text under 13px at phone card size`).toBeGreaterThanOrEqual(13);
+        }
+    });
+    test('primary and secondary buttons are clearly different: solid orange with slate text, versus a 2px chalk outline with chalk text', () => {
+        const css = style(lg).join('\n');
+        expect(css).toMatch(/\.pbtn\{[^}]*border:1px solid var\(--blue\);background:var\(--blue\);color:var\(--ink\)/);
+        expect(css).toContain('.pbtn-ghost{border:2px solid var(--bone);background:transparent;color:var(--bone)}');
+        expect(css).toContain('.pbtn-ghost:hover{background:var(--bone);border-color:var(--bone);color:var(--ink)}');
+        expect(ratio('#F2EFE9', '#121413'), 'outline against the board').toBeGreaterThanOrEqual(7);
+        expect(lg).toMatch(/class="pbtn pbtn-ghost"/);
     });
 });

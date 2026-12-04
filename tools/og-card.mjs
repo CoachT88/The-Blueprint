@@ -102,20 +102,26 @@ const IMAGES = [
   ${PLAY}
 </div>` },
   { file: 'blueprint-cover.jpg', w: 1200, h: 900, html: `
-<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:88px 96px} h1{font-size:200px;margin-top:16px} .tag{font-size:40px;margin-top:22px}</style>
+<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:84px 96px 80px}
+  h1{font-size:236px;margin-top:0} .play{right:70px;top:74px;width:500px;height:375px;color:rgba(242,239,233,.62)} .by{font-size:50px}</style>
 <div class="frame"></div><div class="in">
-  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
-  <div><h1>The<br>Blueprint</h1><p class="tag">The playbook.</p></div>
+  <div></div>
+  <div><h1>The<br>Blue&shy;print</h1></div>
   <div class="foot"><span class="by">By Coach Tee</span></div>
   ${PLAY}
 </div>` },
   { file: 'long-game-cover.jpg', w: 1200, h: 900, html: `
-<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:88px 96px} h1{font-size:176px;margin-top:16px} .tag{font-size:36px;margin-top:22px;max-width:22ch;line-height:1.12}</style>
-<div class="frame"></div><div class="in">
-  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
-  <div><h1>The Long<br>Game</h1><p class="tag">11 Principles for Lifelong Sexual Health and Performance</p></div>
-  <div class="foot"><span class="by">By Coach Tee</span></div>
-  ${PLAY}
+<style>${CHALK_CSS} body{width:1200px;height:900px;background-color:#171a18}
+  .band{position:absolute;left:0;right:0;height:78px;background:#0e100f;border-color:rgba(242,239,233,.30);border-style:solid;border-width:0}
+  .band.top{top:0;border-bottom-width:2px} .band.bot{bottom:0;border-top-width:2px}
+  .band i{position:absolute;left:0;right:0;top:21px;height:36px;background:repeating-linear-gradient(90deg,transparent 0 22px,#2a2f2c 22px 54px,transparent 54px 76px)}
+  .in{padding:118px 96px 108px} h1{font-size:172px} .tag{font-size:50px;color:#F2EFE9;margin-top:24px;line-height:1.08;max-width:820px}
+  .ticks{display:flex;gap:0;align-items:flex-end;height:54px;width:100%;border-bottom:3px solid rgba(242,239,233,.45)} .ticks b{flex:1;border-left:3px solid rgba(242,239,233,.55);height:28px;position:relative} .ticks b:first-child{height:54px;border-color:#E86A24;border-left-width:6px}
+  .by{font-size:50px;margin-top:18px;display:block} .foot{display:block;border-top:0;padding-top:0}.foot:before{display:none}</style>
+<div class="band top"><i></i></div><div class="band bot"><i></i></div><div class="in">
+  <div></div>
+  <div><h1>The Long<br>Game</h1><p class="tag">11 principles for lifelong sexual health and performance</p></div>
+  <div class="foot"><div class="ticks"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><span class="by">By Coach Tee</span></div>
 </div>` },
 ];
 

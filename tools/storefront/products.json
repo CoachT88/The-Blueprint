@@ -18,7 +18,8 @@
       "imageWidth": 1200,
       "imageHeight": 900,
       "imageAlt": "The Blueprint, by Coach Tee",
-      "cta": "OPEN PLAYBOOK"
+      "cta": "OPEN PLAYBOOK",
+      "frame": "play"
     },
     {
       "slug": "long-game",
@@ -40,7 +41,8 @@
       "imageHeight": 900,
       "imageAlt": "The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee",
       "note": "Checkout for The Long Game is not open yet. Use the button to email Coach Tee and be told when it is. This opens an email; nothing is collected on this site.",
-      "cta": "REVIEW THE TAPE"
+      "cta": "REVIEW THE TAPE",
+      "frame": "tape"
     }
   ]
 }

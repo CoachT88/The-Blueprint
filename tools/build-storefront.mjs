@@ -210,15 +210,16 @@ a{color:var(--blue-lit)}
 a:focus-visible,button:focus-visible{outline:3px solid var(--blue-lit);outline-offset:3px}
 h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-transform:uppercase;letter-spacing:-.01em;line-height:.96;margin:0}
 .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
-.xo{display:flex;align-items:center;gap:12px;color:var(--muted)}
-.xo i{flex:1;border-top:1px dashed var(--edge)}
-.xo svg{flex:none;width:18px;height:18px}
+.rule{position:relative;border-top:1px dashed var(--edge)}
+.rule:before{content:"";position:absolute;left:0;top:-3px;width:72px;border-top:4px solid var(--blue)}
 .intro{padding-top:clamp(34px,7vw,68px);padding-bottom:clamp(22px,4vw,38px)}
 .intro h1{font-size:clamp(44px,10vw,96px);margin-top:clamp(18px,3vw,28px)}
 .intro p{margin:20px 0 0;max-width:56ch;font-size:clamp(18px,2.3vw,21px);color:var(--text)}
 .grid{list-style:none;margin:0;padding:0;display:grid;gap:22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:stretch}
 .grid>li{display:flex}
 .card{background:var(--slab);border:1px solid var(--edge);border-radius:2px;overflow:hidden;display:flex;flex-direction:column;width:100%}
+.card[data-frame=play]{border-top:4px solid var(--blue)}
+.card[data-frame=tape]{border-top:4px solid var(--bone)}
 .card-art{display:block;background:var(--slab-2);aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--edge)}
 .card-art img{width:100%;height:100%;object-fit:cover}
 .card-body{padding:20px 20px 22px;display:flex;flex-direction:column;gap:12px;flex:1}
@@ -232,8 +233,9 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
 .price small{display:block;margin-top:6px;color:var(--muted);font-family:var(--sans);font-weight:500;font-size:14px;line-height:1.3}
 .pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 20px;border-radius:2px;border:1px solid var(--blue);background:var(--blue);color:var(--ink);font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
 .pbtn:hover{background:var(--blue-lit);border-color:var(--blue-lit)}
-.pbtn-ghost{background:transparent;color:var(--blue-lit)}
-.pbtn-ghost:hover{background:var(--blue);border-color:var(--blue);color:var(--ink)}
+/* Primary: solid orange, slate text. Secondary: a 2px chalk outline, chalk text (16:1 against the board). Hover fills the secondary with chalk. */
+.pbtn-ghost{border:2px solid var(--bone);background:transparent;color:var(--bone)}
+.pbtn-ghost:hover{background:var(--bone);border-color:var(--bone);color:var(--ink)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:2px;overflow:hidden}
@@ -254,7 +256,8 @@ const CHALK_OVERRIDES = `/* The shared header, footer and review blocks are writ
 .rv h2{font-family:var(--display);text-transform:uppercase;font-weight:800;letter-spacing:-.01em}
 .rv-item{border-radius:2px}`;
 
-const XO = `<div class="xo" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l12 12M15 3L3 15"/></svg><i></i><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.5"/></svg><i></i><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l12 12M15 3L3 15"/></svg></div>`;
+/* A film marker: a short orange tab on a dashed line, the same device the cover art ends on. Decoration only. */
+const RULE = `<div class="rule" aria-hidden="true"></div>`;
 
 function pageShell({ meta, css, body, extraHead = '' }) {
   return `<!doctype html>
@@ -284,7 +287,7 @@ export function renderStorefront(data, reviews) {
     const preview = p.status === 'preview';
     const cta = p.cta || (preview ? 'Preview' : 'View');
     return `      <li>
-        <article class="card">
+        <article class="card"${p.frame ? ` data-frame="${escAttr(p.frame)}"` : ''}>
           <a class="card-art" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="" loading="lazy" decoding="async"></a>
           <div class="card-body">
             <h2><a href="${href}">${esc(p.title)}</a></h2>
@@ -308,7 +311,7 @@ export function renderStorefront(data, reviews) {
   const body = `${HEADER_MARK[0]}\n${headerHtml()}\n${HEADER_MARK[1]}
 <main>
   <section class="intro wrap">
-    ${XO}
+    ${RULE}
     <h1>${esc(brand.heading)}</h1>
     <p>${esc(brand.intro)}</p>
   </section>
@@ -343,7 +346,7 @@ export function renderProductPage(p, reviews, brand) {
     <div class="prod-art"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="${escAttr(p.imageAlt || p.title)}" decoding="async"></div>
     <div>
       <p class="crumb"><a href="/">All products</a></p>
-      ${XO}
+      ${RULE}
       <h1>${esc(p.title)}</h1>${p.subtitle ? `\n      <p class="sub">${esc(p.subtitle)}</p>` : ''}
       <div class="desc">
 ${paras}
