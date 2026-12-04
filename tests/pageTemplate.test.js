@@ -134,7 +134,7 @@ describe('every public page follows the same template rules', () => {
                 const href = m[1];
                 if (href === '/') continue;
                 if (href.endsWith('.jpg') || href.endsWith('.png')
-                    || href.endsWith('.json') || href.endsWith('.xml')) continue;
+                    || href.endsWith('.json') || href.endsWith('.xml') || href.endsWith('.woff2')) continue;
                 const target = path.join(ROOT, href, 'index.html');
                 try { statSync(target); } catch { broken.push(`${p} -> ${href}`); }
             }
