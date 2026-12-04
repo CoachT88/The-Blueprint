@@ -15,9 +15,11 @@ afterAll(async () => { await browser?.close(); await srv?.close(); });
 
 async function open(pathname, width) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    page.errors = []; page.foreign = [];
+    page.errors = []; page.foreign = []; page.notFound = [];
     page.on('pageerror', (e) => page.errors.push(String(e)));
-    page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
+    /* A browser asks for /favicon.ico on its own and the site has never had one (every page, not just these); anything else that 404s is a defect. */
+    page.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) page.notFound.push(`${r.status()} ${r.url()}`); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
     page.on('request', (r) => { if (!r.url().startsWith(srv.origin) && !/^(data|blob|about):/.test(r.url())) page.foreign.push(r.url()); });
     await page.goto(`${srv.origin}${pathname}`, { waitUntil: 'load', timeout: 60_000 });
     return page;
@@ -28,6 +30,10 @@ describe('/ shows The Blueprint and The Long Game', () => {
         test(`${tag}px: two cards with loaded artwork, a visible price and button each, no sideways scroll`, async () => {
             const page = await open('/', w);
             try {
+                /* The artwork is lazy-loaded, as it should be: bring each card into view, then wait for its image. */
+                for (const img of await page.locator('article.card img').all()) await img.scrollIntoViewIfNeeded();
+                await page.waitForFunction(() => [...document.querySelectorAll('article.card img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15_000 }).catch(() => {});
+                await page.evaluate(() => scrollTo(0, 0));
                 const m = await page.evaluate(() => {
                     const cards = [...document.querySelectorAll('article.card')].map((c) => {
                         const img = c.querySelector('img'), btn = c.querySelector('a.pbtn'), r = c.getBoundingClientRect();
@@ -48,6 +54,7 @@ describe('/ shows The Blueprint and The Long Game', () => {
                 expect(await page.locator('a[href="/app/"]', { hasText: 'Blueprint member sign in' }).first().isVisible()).toBe(true);
                 expect(page.foreign, 'a third-party request was made').toEqual([]);
                 expect(page.errors).toEqual([]);
+                expect(page.notFound).toEqual([]);
             } finally { await page.close(); }
         }, 60_000);
     }
@@ -75,6 +82,7 @@ describe('/ shows The Blueprint and The Long Game', () => {
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             expect(page.foreign).toEqual([]);
             expect(page.errors).toEqual([]);
+            expect(page.notFound).toEqual([]);
         } finally { await page.close(); }
     }, 60_000);
 
