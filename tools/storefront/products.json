@@ -1,5 +1,5 @@
 {
-  "_note": "The catalogue. A product belongs here when a customer can buy it, with one exception the owner approved: status \"preview\" shows the product and its price with NO purchase link (checkout is switched on later by giving it a buyUrl and removing the status). Run `node tools/build-storefront.mjs` after editing; it rewrites index.html and every generated product page, and `npm test` fails if the committed pages drift from this file.",
+  "_note": "The catalogue. A product belongs here when a customer can buy it. An \"external\" product is either a `buyUrl` (a Ko-fi-style item) or a `launch` block: {origin, live}. With `launch`, the product page carries the primary and secondary calls to action, which stay inert (no link) while `live` is false and link to `origin` once it is true; `origin` may never be a workers.dev sandbox host. Run `node tools/build-storefront.mjs` after editing; it rewrites index.html and every generated product page, and `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
     "intro": "Stop guessing when it counts. Pick your play, put in the work, and walk in prepared—instead of hoping your body cooperates under pressure.",
@@ -24,25 +24,30 @@
     {
       "slug": "long-game",
       "title": "The Long Game",
-      "subtitle": "11 Principles for Lifelong Sexual Health and Performance",
+      "subtitle": "11 Non-Negotiable Principles for Lifelong Sexual Health and Performance",
       "kind": "external",
-      "status": "preview",
       "blurb": "Protect your drive, look after the blood flow behind it, and build a daily standard for your sexual health that you can keep for the long run. Ignore the fundamentals now, and daily stress, bad habits, and blind spots can quietly chip away at your edge until you're forced to play catch-up.",
       "description": [
         "By Coach Tee. For the man who is tired of guessing how he will perform and wants a standard he can hold himself to.",
         "Stop guessing. Learn to spot what drains your energy and your drive before it costs you in the bedroom, from sleep and stress to everyday habits and your health numbers. Then build a daily standard you can keep for the long run.",
         "Keep winging it, and small gaps in sleep, stress and habits can wear down your reliability over time, until you are the one forced to play catch-up.",
-        "Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29."
+        "Eleven principles built to challenge conventional thinking and reshape how you approach sexual health and performance, before, during and beyond the bedroom. The goal isn't to give you more information. It's to give you a different way of thinking about the information you already have.",
+        "Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29, with lifetime access and future book updates. No subscription."
       ],
       "price": "$29",
-      "priceNote": "One-time payment",
+      "priceNote": "One-time payment · Lifetime access · No subscription",
+      "cardStatus": "Principle 1 is free to read",
       "image": "/img/long-game-cover.jpg",
       "imageWidth": 1200,
       "imageHeight": 900,
-      "imageAlt": "The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee",
-      "note": "Checkout for The Long Game is not open yet. Use the button to email Coach Tee and be told when it is. This opens an email; nothing is collected on this site.",
+      "imageAlt": "The Long Game: 11 Non-Negotiable Principles for Lifelong Sexual Health and Performance, by Coach Tee",
       "cta": "REVIEW THE TAPE",
-      "frame": "tape"
+      "frame": "tape",
+      "launch": {
+        "origin": "https://longgame.theblueprint.site",
+        "live": false
+      },
+      "note": "Experience the first principle before you decide."
     }
   ]
 }

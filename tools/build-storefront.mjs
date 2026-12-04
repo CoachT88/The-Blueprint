@@ -18,8 +18,10 @@
  *
  * Adding a product: add an object to products.json, add its URL to sitemap.xml, run this, run the tests.
  *   kind "external"  a page here, with a buy button to `buyUrl` (e.g. a Ko-fi item). Checkout and delivery stay where they are.
- *   status "preview" (external only)  shown with its price but with NO purchase link: the page offers an email to be told when
- *                    checkout opens. Remove `status` and set `buyUrl` to switch checkout on.
+ *   launch {origin, live} (external only)  the product page carries two calls to action: a primary "Unlock <title>" and a
+ *                    secondary "Read Principle 1 Free", both pointing at the product's own production site (`origin`). While `live` is
+ *                    false they render as inert buttons with no link, so no visitor is sent anywhere. Set `live` to true, in a
+ *                    reviewed change, only after the production site has been verified. `origin` may never be a workers.dev (sandbox) host.
  *   kind "hand"      a page written by hand at /<slug>/ (The Blueprint). The card links to it.
  *
  * REVIEWS. Customers write to the contact address from the product page (a pre-filled email). Nothing is collected by
@@ -236,6 +238,9 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
 /* Primary: solid orange, slate text. Secondary: a 2px chalk outline, chalk text (16:1 against the board). Hover fills the secondary with chalk. */
 .pbtn-ghost{border:2px solid var(--bone);background:transparent;color:var(--bone)}
 .pbtn-ghost:hover{background:var(--bone);border-color:var(--bone);color:var(--ink)}
+button.pbtn{appearance:none;cursor:default}
+button.pbtn[disabled]:hover{background:var(--blue);border-color:var(--blue)}
+button.pbtn-ghost[disabled]:hover{background:transparent;border-color:var(--bone);color:var(--bone)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:2px;overflow:hidden}
@@ -284,8 +289,8 @@ export function renderStorefront(data, reviews) {
   const { brand, products } = data;
   const cards = products.map((p) => {
     const href = `/${p.slug}/`;
-    const preview = p.status === 'preview';
-    const cta = p.cta || (preview ? 'Preview' : 'View');
+    const statusText = p.cardStatus || 'Available now';
+    const cta = p.cta || 'View';
     return `      <li>
         <article class="card"${p.frame ? ` data-frame="${escAttr(p.frame)}"` : ''}>
           <a class="card-art" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="" loading="lazy" decoding="async"></a>
@@ -293,9 +298,9 @@ export function renderStorefront(data, reviews) {
             <h2><a href="${href}">${esc(p.title)}</a></h2>
             <p>${esc(p.blurb)}</p>
             <div class="card-foot">
-              <p class="status">${preview ? 'Checkout opens soon' : 'Available now'}</p>
+              <p class="status">${esc(statusText)}</p>
               <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}</small></span>
-              <a class="pbtn" href="${href}" aria-label="${escAttr(`${cta}: ${p.title}, ${p.price}${preview ? ', checkout opens soon' : ''}`)}">${esc(cta)}</a>
+              <a class="pbtn" href="${href}" aria-label="${escAttr(`${cta}: ${p.title}, ${p.price}`)}">${esc(cta)}</a>
             </div>
           </div>
         </article>
@@ -330,15 +335,29 @@ ${footerHtml(brand)}`;
   });
 }
 
+/** The two calls to action for a product with a `launch` block. Inert (no link, disabled) until `live` is true. */
+function launchActions(p) {
+  const { origin, live } = p.launch;
+  const url = `${origin}/`;
+  const make = (id, cls, label) => live
+    ? `<a class="pbtn${cls}" id="${id}" href="${escAttr(url)}" rel="noopener noreferrer">${esc(label)}</a>`
+    : `<button class="pbtn${cls}" id="${id}" type="button" disabled aria-disabled="true">${esc(label)}</button>`;
+  return `${make('unlock', '', `Unlock ${p.title}`)}\n        ${make('free', ' pbtn-ghost', 'Read Principle 1 Free')}`;
+}
+
 export function renderProductPage(p, reviews, brand) {
   if (p.kind !== 'external') throw new Error(`${p.slug}: only "external" products have a generated page`);
   const canonical = `${ORIGIN}/${p.slug}/`;
   const meta = head({ title: `${p.title} | Coach Tee`, description: p.blurb, canonical, image: p.image });
-  if (p.status === 'preview' && p.buyUrl) throw new Error(`${p.slug}: a preview product has no buyUrl; remove status to switch checkout on`);
-  if (p.status !== 'preview' && !p.buyUrl) throw new Error(`${p.slug}: buyUrl is required unless status is "preview"`);
-  const action = p.status === 'preview'
-    ? `<a class="pbtn pbtn-ghost" href="${escAttr(`mailto:${brand.contactEmail}?subject=${encodeURIComponent(`Tell me when ${p.title} opens`)}`)}">Email me when it opens</a>`
-    : `<a class="pbtn" id="get" href="${escAttr(p.buyUrl)}" rel="noopener noreferrer">${esc(p.buyLabel || 'Buy now')}</a>`;
+  if (p.buyUrl && p.launch) throw new Error(`${p.slug}: use buyUrl or launch, not both`);
+  if (!p.buyUrl && !p.launch) throw new Error(`${p.slug}: buyUrl or launch is required`);
+  if (p.launch) {
+    const { origin, live } = p.launch;
+    if (!/^https:\/\/[a-z0-9.-]+$/.test(origin || '')) throw new Error(`${p.slug}: launch.origin must be a bare https origin`);
+    if (/workers\.dev$/i.test(new URL(origin).hostname)) throw new Error(`${p.slug}: launch.origin may not be a workers.dev (sandbox) host`);
+    if (typeof live !== 'boolean') throw new Error(`${p.slug}: launch.live must be true or false`);
+  }
+  const action = p.launch ? launchActions(p) : `<a class="pbtn" id="get" href="${escAttr(p.buyUrl)}" rel="noopener noreferrer">${esc(p.buyLabel || 'Buy now')}</a>`;
   const paras = (p.description && p.description.length ? p.description : [p.blurb]).map((t) => `      <p>${esc(t)}</p>`).join('\n');
   const body = `${HEADER_MARK[0]}\n${headerHtml()}\n${HEADER_MARK[1]}
 <main>

@@ -5,7 +5,7 @@ import { startServer, launchOptions } from './harness.js';
 /**
  * The storefront at "/", driven in a real browser: both flagship products render with their artwork, nothing overflows
  * sideways at phone and desktop widths, the page makes no third-party request, the member sign-in link is visible, and
- * The Long Game's preview leads to a page that cannot start a payment.
+ * The Long Game card leads to a page whose calls to action are inert until production is verified.
  */
 const WIDTHS = [['320', 320], ['390', 390], ['768', 768], ['1280', 1280]];
 
@@ -97,7 +97,7 @@ describe('/ shows The Blueprint and The Long Game', () => {
         } finally { await page.close(); }
     }, 60_000);
 
-    test('the Long Game card leads to a preview page with its title, price and subtitle, and no way to pay', async () => {
+    test('the Long Game card leads to its product page with title, price, subtitle and both calls to action, inert, with no way to pay', async () => {
         const page = await open('/', 390);
         try {
             await page.click('article.card a.pbtn[href="/long-game/"]');
@@ -105,11 +105,16 @@ describe('/ shows The Blueprint and The Long Game', () => {
             expect(await page.locator('h1').textContent()).toBe('The Long Game');
             expect(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).textTransform)).toBe('uppercase');
             expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 20, 19)');
-            expect(await page.locator('main').innerText()).toContain('Email me when it opens'.toUpperCase());
+            const main = await page.locator('main').innerText();
+            expect(main).toContain('Unlock The Long Game'.toUpperCase());
+            expect(main).toContain('Read Principle 1 Free'.toUpperCase());
+            expect(main.toLowerCase()).not.toMatch(/email me when|opens soon|not open yet|waitlist|coming soon/);
+            /* Until production is verified both are disabled buttons: no link to follow, nothing to click through. */
+            expect(await page.$$eval('main #unlock, main #free', (els) => els.map((e) => [e.tagName, e.disabled, e.hasAttribute('href')]))).toEqual([['BUTTON', true, false], ['BUTTON', true, false]]);
             /* The secondary action: a 2px chalk outline with chalk text on the slate board, never filled orange like a primary. */
-            const sec = await page.evaluate(() => { const b = document.querySelector('a.pbtn-ghost'), cs = getComputedStyle(b); return { bw: cs.borderTopWidth, bc: cs.borderTopColor, fg: cs.color, bg: cs.backgroundColor, r: parseFloat(cs.borderTopLeftRadius) }; });
+            const sec = await page.evaluate(() => { const b = document.querySelector('button.pbtn-ghost'), cs = getComputedStyle(b); return { bw: cs.borderTopWidth, bc: cs.borderTopColor, fg: cs.color, bg: cs.backgroundColor, r: parseFloat(cs.borderTopLeftRadius) }; });
             expect(sec).toEqual({ bw: '2px', bc: 'rgb(242, 239, 233)', fg: 'rgb(242, 239, 233)', bg: 'rgba(0, 0, 0, 0)', r: 2 });
-            expect(await page.locator('.sub').textContent()).toContain('11 Principles for Lifelong Sexual Health and Performance');
+            expect(await page.locator('.sub').textContent()).toContain('11 Non-Negotiable Principles for Lifelong Sexual Health and Performance');
             expect(await page.locator('.price').textContent()).toContain('$29');
             expect(await page.locator('#get').count()).toBe(0);
             const hrefs = await page.$$eval('main a', (as) => as.map((a) => a.getAttribute('href')));

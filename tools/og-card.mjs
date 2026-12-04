@@ -120,7 +120,7 @@ const IMAGES = [
   .by{font-size:50px;margin-top:18px;display:block} .foot{display:block;border-top:0;padding-top:0}.foot:before{display:none}</style>
 <div class="band top"><i></i></div><div class="band bot"><i></i></div><div class="in">
   <div></div>
-  <div><h1>The Long<br>Game</h1><p class="tag">11 principles for lifelong sexual health and performance</p></div>
+  <div><h1>The Long<br>Game</h1><p class="tag">11 Non-Negotiable principles for lifelong sexual health and performance</p></div>
   <div class="foot"><div class="ticks"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><span class="by">By Coach Tee</span></div>
 </div>` },
 ];

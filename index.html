@@ -139,6 +139,9 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
 /* Primary: solid orange, slate text. Secondary: a 2px chalk outline, chalk text (16:1 against the board). Hover fills the secondary with chalk. */
 .pbtn-ghost{border:2px solid var(--bone);background:transparent;color:var(--bone)}
 .pbtn-ghost:hover{background:var(--bone);border-color:var(--bone);color:var(--ink)}
+button.pbtn{appearance:none;cursor:default}
+button.pbtn[disabled]:hover{background:var(--blue);border-color:var(--blue)}
+button.pbtn-ghost[disabled]:hover{background:transparent;border-color:var(--bone);color:var(--bone)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:2px;overflow:hidden}
@@ -226,9 +229,9 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
             <h2><a href="/long-game/">The Long Game</a></h2>
             <p>Protect your drive, look after the blood flow behind it, and build a daily standard for your sexual health that you can keep for the long run. Ignore the fundamentals now, and daily stress, bad habits, and blind spots can quietly chip away at your edge until you're forced to play catch-up.</p>
             <div class="card-foot">
-              <p class="status">Checkout opens soon</p>
-              <span class="price">$29<small>One-time payment</small></span>
-              <a class="pbtn" href="/long-game/" aria-label="REVIEW THE TAPE: The Long Game, $29, checkout opens soon">REVIEW THE TAPE</a>
+              <p class="status">Principle 1 is free to read</p>
+              <span class="price">$29<small>One-time payment · Lifetime access · No subscription</small></span>
+              <a class="pbtn" href="/long-game/" aria-label="REVIEW THE TAPE: The Long Game, $29">REVIEW THE TAPE</a>
             </div>
           </div>
         </article>

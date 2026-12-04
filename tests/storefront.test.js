@@ -254,19 +254,38 @@ describe('the storefront shows both flagship products', () => {
             expect(c).toMatch(/<a class="pbtn" href="\/[a-z-]+\/"/);
         }
     });
-    test('The Long Game is in preview: its card says so, and nothing on / or its page can start a payment', () => {
-        expect(card('long-game')).toContain('Checkout opens soon');
+    test('The Long Game page is the finished page: two calls to action, inert until production is verified, and no pre-launch messaging anywhere', () => {
         expect(card('long-game')).toContain('>REVIEW THE TAPE</a>');
+        expect(card('long-game')).toContain('Principle 1 is free to read');
         const page = read('long-game/index.html');
-        expect(page).not.toMatch(/id="get"|stripe|ko-fi|longgame\.theblueprint\.site|checkout\.|buy now/i);
-        expect(page).toContain('Checkout for The Long Game is not open yet');
-        expect(page).toMatch(/href="mailto:[^"?]+\?subject=Tell%20me%20when%20The%20Long%20Game%20opens"/);
-        for (const m of page.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)) throw new Error(`the preview page links off-site: ${m[1]}`);
+        for (const f of ['index.html', 'long-game/index.html', 'tools/storefront/products.json']) {
+            expect(read(f), f).not.toMatch(/email me when|opens soon|not open yet|tell me when|waitlist|coming soon|notify me|pre-?launch/i);
+        }
+        expect(page).not.toMatch(/mailto:[^"]*subject=Tell/i);
+        expect(page).toContain('<button class="pbtn" id="unlock" type="button" disabled aria-disabled="true">Unlock The Long Game</button>');
+        expect(page).toContain('<button class="pbtn pbtn-ghost" id="free" type="button" disabled aria-disabled="true">Read Principle 1 Free</button>');
+        expect(page.indexOf('id="unlock"')).toBeLessThan(page.indexOf('id="free"'));
+        expect(page).not.toMatch(/id="get"|stripe|ko-fi|workers\.dev|checkout\./i);
+        for (const f of ['index.html', 'long-game/index.html']) expect(read(f), f).not.toMatch(/longgame\.theblueprint\.site|workers\.dev/i);
+        for (const m of page.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)) throw new Error(`the page links off-site while its calls to action are inert: ${m[1]}`);
+    });
+    test('the page says $29, one-time, lifetime access and no subscription, and has the free-preview line under the buttons', () => {
+        const text = visible('long-game/index.html');
+        expect(text).toContain('$29');
+        expect(text).toContain('One-time payment · Lifetime access · No subscription');
+        expect(text).toContain('one payment of $29, with lifetime access and future book updates. No subscription.');
+        expect(read('long-game/index.html')).toMatch(/<\/div>\s*<p class="note">Experience the first principle before you decide\.<\/p>/);
+    });
+    test('the page carries the book\'s positioning: a different way of thinking, not more information', () => {
+        const text = visible('long-game/index.html');
+        expect(text).toContain('challenge conventional thinking and reshape how you approach sexual health and performance, before, during and beyond the bedroom');
+        expect(text).toContain("The goal isn't to give you more information. It's to give you a different way of thinking about the information you already have.");
     });
     test('the name is The Long Game, with its subtitle and author, on the card, the page, the meta tags and the sitemap, and never the old name', () => {
         const page = read('long-game/index.html');
         expect(page).toContain('<h1>The Long Game</h1>');
-        expect(page).toContain('11 Principles for Lifelong Sexual Health and Performance');
+        expect(page).toContain('11 Non-Negotiable Principles for Lifelong Sexual Health and Performance');
+        for (const f of ['index.html', 'long-game/index.html', 'tools/storefront/products.json', 'tools/og-card.mjs']) expect(read(f), f).not.toMatch(/11 Principles/i);
         expect(page).toContain('<title>The Long Game | Coach Tee</title>');
         expect(page).toContain('<link rel="canonical" href="https://theblueprint.site/long-game/">');
         expect(page).toContain('By Coach Tee');
@@ -279,12 +298,25 @@ describe('the storefront shows both flagship products', () => {
         const text = read('long-game/index.html').match(/<main>[\s\S]*<\/main>/)[0].replace(/<[^>]*>/g, ' ');   // the page's visible copy; the footer's safety line is separate
         expect(text).not.toMatch(/guarantee|cure|last (\d+ )?minutes|inches|%|clinically|proven|results/i);
     });
-    test('preview products have no buyUrl, and a product without status needs one', () => {
-        expect(() => renderProductPage(sample({ status: 'preview' }), [], data.brand)).toThrow(/preview product has no buyUrl/);
-        expect(() => renderProductPage(sample({ buyUrl: undefined }), [], data.brand)).toThrow(/buyUrl is required/);
-        const html = renderProductPage(sample({ status: 'preview', buyUrl: undefined }), [], data.brand);
-        expect(html).toContain('Email me when it opens');
-        expect(html).not.toContain('id="get"');
+    test('a launch block gates the calls to action: inert while live is false, links to its own origin when true, never a sandbox host', () => {
+        const launch = (o) => sample({ buyUrl: undefined, launch: { origin: 'https://longgame.example.org', live: false, ...o } });
+        const off = renderProductPage(launch({}), [], data.brand);
+        expect(off).toContain('id="unlock" type="button" disabled');
+        expect(off).toContain('id="free" type="button" disabled');
+        expect(off).not.toContain('longgame.example.org');
+        const on = renderProductPage(launch({ live: true }), [], data.brand);
+        expect(on).toContain('<a class="pbtn" id="unlock" href="https://longgame.example.org/"');
+        expect(on).toContain('<a class="pbtn pbtn-ghost" id="free" href="https://longgame.example.org/"');
+        expect(() => renderProductPage(launch({ origin: 'https://coach-tee-web-book-test.armakebeatz.workers.dev' }), [], data.brand)).toThrow(/workers\.dev/);
+        expect(() => renderProductPage(launch({ origin: 'http://longgame.example.org' }), [], data.brand)).toThrow(/https origin/);
+        expect(() => renderProductPage(launch({ live: 'yes' }), [], data.brand)).toThrow(/true or false/);
+        expect(() => renderProductPage(sample({ launch: { origin: 'https://x.example.org', live: false } }), [], data.brand)).toThrow(/not both/);
+        expect(() => renderProductPage(sample({ buyUrl: undefined }), [], data.brand)).toThrow(/buyUrl or launch is required/);
+    });
+    test('the catalogue ships The Long Game gated: production origin set, live false', () => {
+        const lg = data.products.find((p) => p.slug === 'long-game');
+        expect(lg.launch).toEqual({ origin: 'https://longgame.theblueprint.site', live: false });
+        expect(lg.status).toBeUndefined();
     });
 });
 
@@ -383,7 +415,8 @@ describe('film room: the copy is payoff and cost of inaction', () => {
         expect(root).toContain('Stop guessing when it counts. Pick your play, put in the work, and walk in prepared—instead of hoping your body cooperates under pressure.');
         expect(root).toContain('OPEN PLAYBOOK');
         expect(root).toContain('REVIEW THE TAPE');
-        expect(root).toContain('Checkout opens soon');
+        expect(root).toContain('Principle 1 is free to read');
+        expect(root).not.toContain('Checkout opens soon');
         expect(read('index.html')).toMatch(/<a class="pbtn" href="\/blueprint\/"[^>]*>OPEN PLAYBOOK<\/a>/);
         expect(read('index.html')).toMatch(/<a class="pbtn" href="\/long-game\/"[^>]*>REVIEW THE TAPE<\/a>/);
     });
@@ -404,10 +437,12 @@ describe('film room: the copy is payoff and cost of inaction', () => {
             expect(text).not.toMatch(/total control|real size|command on demand|knowing you deliver|peak sexual performance|for decades|guarantee|proven|permanent/i);
         }
     });
-    test('the Long Game page keeps its free-preview note, its price and its email button, and says what it is about', () => {
+    test('the Long Game page keeps its free-preview note, its price and both calls to action, and says what it is about', () => {
         expect(page).toContain('Principle 1, with its Foundation Audit, is free to read before you buy.');
         expect(page).toContain('$29');
-        expect(page).toContain('Email me when it opens');
+        expect(page).toContain('Unlock The Long Game');
+        expect(page).toContain('Read Principle 1 Free');
+        expect(page).not.toContain('Email me when it opens');
         expect(page).toMatch(/Stop guessing/);
         expect(page).toMatch(/spot what drains your energy/);
         expect(page).toMatch(/daily standard/);

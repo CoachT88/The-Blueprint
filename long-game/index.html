@@ -60,6 +60,9 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
 /* Primary: solid orange, slate text. Secondary: a 2px chalk outline, chalk text (16:1 against the board). Hover fills the secondary with chalk. */
 .pbtn-ghost{border:2px solid var(--bone);background:transparent;color:var(--bone)}
 .pbtn-ghost:hover{background:var(--bone);border-color:var(--bone);color:var(--ink)}
+button.pbtn{appearance:none;cursor:default}
+button.pbtn[disabled]:hover{background:var(--blue);border-color:var(--blue)}
+button.pbtn-ghost[disabled]:hover{background:transparent;border-color:var(--bone);color:var(--bone)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
 .prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:2px;overflow:hidden}
@@ -120,23 +123,25 @@ h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-trans
 <!-- STORE-HEADER:END -->
 <main>
   <article class="wrap prod">
-    <div class="prod-art"><img src="/img/long-game-cover.jpg" width="1200" height="900" alt="The Long Game: 11 Principles for Lifelong Sexual Health and Performance, by Coach Tee" decoding="async"></div>
+    <div class="prod-art"><img src="/img/long-game-cover.jpg" width="1200" height="900" alt="The Long Game: 11 Non-Negotiable Principles for Lifelong Sexual Health and Performance, by Coach Tee" decoding="async"></div>
     <div>
       <p class="crumb"><a href="/">All products</a></p>
       <div class="rule" aria-hidden="true"></div>
       <h1>The Long Game</h1>
-      <p class="sub">11 Principles for Lifelong Sexual Health and Performance</p>
+      <p class="sub">11 Non-Negotiable Principles for Lifelong Sexual Health and Performance</p>
       <div class="desc">
       <p>By Coach Tee. For the man who is tired of guessing how he will perform and wants a standard he can hold himself to.</p>
       <p>Stop guessing. Learn to spot what drains your energy and your drive before it costs you in the bedroom, from sleep and stress to everyday habits and your health numbers. Then build a daily standard you can keep for the long run.</p>
       <p>Keep winging it, and small gaps in sleep, stress and habits can wear down your reliability over time, until you are the one forced to play catch-up.</p>
-      <p>Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29.</p>
+      <p>Eleven principles built to challenge conventional thinking and reshape how you approach sexual health and performance, before, during and beyond the bedroom. The goal isn't to give you more information. It's to give you a different way of thinking about the information you already have.</p>
+      <p>Principle 1, with its Foundation Audit, is free to read before you buy. The full book is one payment of $29, with lifetime access and future book updates. No subscription.</p>
       </div>
       <div class="buyrow">
-        <span class="price">$29<small>One-time payment</small></span>
-        <a class="pbtn pbtn-ghost" href="mailto:Therealcoachtee@gmail.com?subject=Tell%20me%20when%20The%20Long%20Game%20opens">Email me when it opens</a>
+        <span class="price">$29<small>One-time payment · Lifetime access · No subscription</small></span>
+        <button class="pbtn" id="unlock" type="button" disabled aria-disabled="true">Unlock The Long Game</button>
+        <button class="pbtn pbtn-ghost" id="free" type="button" disabled aria-disabled="true">Read Principle 1 Free</button>
       </div>
-      <p class="note">Checkout for The Long Game is not open yet. Use the button to email Coach Tee and be told when it is. This opens an email; nothing is collected on this site.</p>
+      <p class="note">Experience the first principle before you decide.</p>
     </div>
   </article>
   <!-- STORE-REVIEWS:START -->
