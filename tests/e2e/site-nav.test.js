@@ -41,8 +41,8 @@ let srv, browser;
 beforeAll(async () => { srv = await startServer(); browser = await chromium.launch(launchOptions()); }, 90_000);
 afterAll(async () => { await browser?.close(); await srv?.close(); });
 
-/* The shared header lives on the supporting pages. "/" and "/blueprint/" carry the storefront header instead (tests/storefront.test.js), so the header mechanics are exercised on /learn/. */
-const open = async (width, pathname = '/learn/index.html') => {
+/* The shared header lives on the supporting pages. "/" and "/blueprint/" carry the storefront header instead (tests/storefront.test.js), so the header mechanics are exercised on /how-it-works/ (a page with no menu group open by default). */
+const open = async (width, pathname = '/how-it-works/index.html') => {
     const page = await browser.newPage({ viewport: { width, height: 860 } });
     await page.goto(`${srv.origin}${pathname}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForTimeout(250);
