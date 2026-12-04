@@ -1,8 +1,12 @@
 /**
  * Builds the storefront's flat images:
  *   img/og-card.jpg          1200x630  the Blueprint's link preview (the Blueprint page and its guides)
- *   img/og-store.jpg         1200x630  the storefront's link preview (Coach Tee, both products)
+ *   img/og-store.jpg         1200x630  the storefront's link preview (Film Room: Coach Tee, both products)
+ *   img/blueprint-cover.jpg  1200x900  The Blueprint's cover art for its storefront card
  *   img/long-game-cover.jpg  1200x900  The Long Game's cover art for its storefront card and page
+ *
+ * The last three are chalkboard art (slate, chalk, one orange accent, a drawn X-and-O play) in the self-hosted Barlow Condensed,
+ * embedded as base64 so the render depends on no installed font. `node tools/og-card.mjs og-store long-game-cover` renders just those.
  *
  * (Original note on og-card.jpg follows.)
  *
@@ -21,6 +25,7 @@
  */
 import { chromium } from 'playwright';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,6 +50,33 @@ const BASE_CSS = `
   .pill{border:1px solid #1f2c40;background:#0f172a;border-radius:999px;padding:11px 20px;color:#94a3b8;font-size:19px;font-weight:700}
   .pill.hot{border-color:rgba(59,130,246,.42);color:#60a5fa;background:linear-gradient(150deg,rgba(59,130,246,.14),rgba(15,23,42,.6))}`;
 
+const FONT = readFileSync(path.join(ROOT, 'fonts', 'barlow-condensed-latin-800-normal.woff2')).toString('base64');
+const CHALK_CSS = `
+  @font-face{font-family:"BC";font-weight:800;src:url(data:font/woff2;base64,${FONT}) format("woff2")}
+  *{box-sizing:border-box;margin:0}
+  body{overflow:hidden;position:relative;background:#121413;background-image:radial-gradient(rgba(242,239,233,.06) 1px,transparent 1.2px);background-size:4px 4px;
+    color:#F2EFE9;font-family:"BC","Liberation Sans",Arial,sans-serif;font-weight:800;text-transform:uppercase}
+  .frame{position:absolute;border:2px solid rgba(242,239,233,.30)}
+  .in{position:relative;height:100%;padding:70px 84px;display:flex;flex-direction:column;justify-content:space-between}
+  .kicker{display:flex;align-items:center;gap:14px;font-size:34px;letter-spacing:.04em}
+  .mk{display:grid;place-items:center;width:46px;height:46px;border-radius:2px;background:#E86A24;color:#121413;font-size:25px;letter-spacing:0}
+  h1{line-height:.9;letter-spacing:-.01em;color:#F2EFE9}
+  .tag{color:#A3A098;letter-spacing:.04em;line-height:1.1}
+  .foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:2px dashed rgba(242,239,233,.30);padding-top:22px;position:relative}
+  .foot:before{content:"";position:absolute;left:0;top:-2px;width:120px;border-top:4px solid #E86A24}
+  .box{border:2px solid rgba(242,239,233,.40);border-radius:2px;padding:10px 20px;font-size:34px;letter-spacing:.04em}
+  .box b{color:#E86A24;margin-left:10px}
+  .by{color:#A3A098;font-size:34px;letter-spacing:.08em}
+  .play{position:absolute;right:64px;top:84px;width:340px;height:255px;color:rgba(242,239,233,.55);opacity:.9}`;
+/* A drawn play: Xs, Os and dashed routes with arrowheads, in chalk, with one orange route. */
+const PLAY = `<svg class="play" viewBox="0 0 400 300" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="70" cy="220" r="13"/><circle cx="150" cy="232" r="13"/><circle cx="230" cy="232" r="13"/><circle cx="310" cy="220" r="13"/>
+  <path d="M60 130l20 20M80 130l-20 20"/><path d="M210 78l20 20M230 78l-20 20"/><path d="M330 130l20 20M350 130l-20 20"/>
+  <path d="M150 218C150 170 120 150 90 120" stroke-dasharray="9 9"/><path d="M82 128l4-18M82 128l18-4"/>
+  <path d="M310 206C310 160 340 130 340 100" stroke-dasharray="9 9"/>
+  <path d="M230 218V112" stroke="#E86A24" stroke-width="5"/><path d="M216 126l14-18 14 18" stroke="#E86A24" stroke-width="5"/>
+</svg>`;
+
 const IMAGES = [
   { file: 'og-card.jpg', w: 1200, h: 630, html: `
 <style>${BASE_CSS} body{width:1200px;height:630px} h1{font-size:78px;max-width:17ch} .sub{font-size:26px;max-width:46ch;margin-top:24px}</style>
@@ -62,35 +94,35 @@ const IMAGES = [
   </div>
 </div>` },
   { file: 'og-store.jpg', w: 1200, h: 630, html: `
-<style>${BASE_CSS} body{width:1200px;height:630px} h1{font-size:104px;max-width:17ch} .sub{font-size:30px;max-width:30ch;margin-top:22px}</style>
-<div class="glow"></div>
-<div class="in">
-  <div class="brand"><div class="mark">CT</div><div class="name">Coach Tee</div></div>
-  <div>
-    <h1>Coach Tee</h1>
-    <p class="sub">Guides, training and tools for sexual health and performance.</p>
-  </div>
-  <div class="foot">
-    <span class="pill hot">The Blueprint, $99</span>
-    <span class="pill hot">The Long Game, $29</span>
-    <span class="pill">One-time payments</span>
-  </div>
+<style>${CHALK_CSS} body{width:1200px;height:630px} .frame{inset:22px} h1{font-size:150px;max-width:12ch;margin-top:8px} .tag{font-size:30px;margin-top:14px} .foot{gap:16px}</style>
+<div class="frame"></div><div class="in">
+  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
+  <div><h1>Film Room</h1><p class="tag">Pick your play. Put in the work.</p></div>
+  <div class="foot"><span class="box">The Blueprint <b>$99</b></span><span class="box">The Long Game <b>$29</b></span></div>
+  ${PLAY}
+</div>` },
+  { file: 'blueprint-cover.jpg', w: 1200, h: 900, html: `
+<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:88px 96px} h1{font-size:200px;margin-top:16px} .tag{font-size:40px;margin-top:22px}</style>
+<div class="frame"></div><div class="in">
+  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
+  <div><h1>The<br>Blueprint</h1><p class="tag">The playbook.</p></div>
+  <div class="foot"><span class="by">By Coach Tee</span></div>
+  ${PLAY}
 </div>` },
   { file: 'long-game-cover.jpg', w: 1200, h: 900, html: `
-<style>${BASE_CSS} body{width:1200px;height:900px} .in{padding:84px 90px} h1{font-size:150px;max-width:9ch;line-height:.94} .sub{font-size:38px;max-width:20ch;margin-top:34px;color:#e2e8f0;font-weight:700} .by{color:#94a3b8;font-size:30px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}</style>
-<div class="glow"></div>
-<div class="in">
-  <div class="brand"><div class="mark">CT</div><div class="name">Coach Tee</div></div>
-  <div>
-    <h1>The Long Game</h1>
-    <p class="sub">11 Principles for Lifelong Sexual Health and Performance</p>
-  </div>
-  <div class="foot"><span class="pill hot">Interactive web book</span><span class="by">By Coach Tee</span></div>
+<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:88px 96px} h1{font-size:176px;margin-top:16px} .tag{font-size:36px;margin-top:22px;max-width:22ch;line-height:1.12}</style>
+<div class="frame"></div><div class="in">
+  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
+  <div><h1>The Long<br>Game</h1><p class="tag">11 Principles for Lifelong Sexual Health and Performance</p></div>
+  <div class="foot"><span class="by">By Coach Tee</span></div>
+  ${PLAY}
 </div>` },
 ];
 
 const b = await chromium.launch(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {});
+const only = process.argv.slice(2).map((a) => a.replace(/\.jpg$/, ''));
 for (const { file, w, h, html } of IMAGES) {
+  if (only.length && !only.includes(file.replace(/\.jpg$/, ''))) continue;
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   await p.setContent(`<!doctype html><meta charset="utf-8">${html}`, { waitUntil: 'load' });
   await p.evaluate(() => document.fonts.ready);
@@ -98,7 +130,7 @@ for (const { file, w, h, html } of IMAGES) {
   // Catch that here rather than shipping a clipped image.
   const fit = await p.evaluate((H) => {
     const bottoms = ['h1', '.foot'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().bottom));
-    const sub = document.querySelector('.sub'), subBottom = sub ? Math.round(sub.getBoundingClientRect().bottom) : 0;
+    const sub = document.querySelector('.sub, .tag'), subBottom = sub ? Math.round(sub.getBoundingClientRect().bottom) : 0;
     return { bottoms, subBottom, footTop: Math.round(document.querySelector('.foot').getBoundingClientRect().top), H };
   }, h);
   if (Math.max(...fit.bottoms, fit.subBottom) > h || fit.subBottom > fit.footTop) throw new Error(`${file} overflows ${h}px: ${JSON.stringify(fit)}`);

@@ -48,7 +48,7 @@ describe('the committed pages are exactly what the catalogue says', () => {
 describe('the storefront page', () => {
     const root = read('index.html');
     test('is a catalogue: brand, a short description, and per product artwork, title, blurb, price and button', () => {
-        expect(root).toContain('<h1>Coach Tee</h1>');
+        expect(root).toContain('<h1>COACH TEE — FILM ROOM</h1>');
         expect(root).toContain(data.brand.intro.replace(/&/g, '&amp;'));
         for (const p of data.products) {
             expect(root).toContain(p.title);
@@ -255,8 +255,8 @@ describe('the storefront shows both flagship products', () => {
         }
     });
     test('The Long Game is in preview: its card says so, and nothing on / or its page can start a payment', () => {
-        expect(card('long-game')).toContain('checkout opens soon');
-        expect(card('long-game')).toContain('>Preview</a>');
+        expect(card('long-game')).toContain('Checkout opens soon');
+        expect(card('long-game')).toContain('>REVIEW THE TAPE</a>');
         const page = read('long-game/index.html');
         expect(page).not.toMatch(/id="get"|stripe|ko-fi|longgame\.theblueprint\.site|checkout\.|buy now/i);
         expect(page).toContain('Checkout for The Long Game is not open yet');
@@ -269,13 +269,13 @@ describe('the storefront shows both flagship products', () => {
         expect(page).toContain('11 Principles for Lifelong Sexual Health and Performance');
         expect(page).toContain('<title>The Long Game | Coach Tee</title>');
         expect(page).toContain('<link rel="canonical" href="https://theblueprint.site/long-game/">');
-        expect(page).toContain('by Coach Tee');
+        expect(page).toContain('By Coach Tee');
         expect(read('sitemap.xml')).toContain('<loc>https://theblueprint.site/long-game/</loc>');
         for (const f of ['index.html', 'long-game/index.html', 'tools/storefront/products.json']) {
             expect(read(f), f).not.toMatch(/built,? not bought|\bbnb\b/i);
         }
     });
-    test('the page claims no outcome and quotes no figure: it says what the book is and what is in it', () => {
+    test('the page claims no outcome and quotes no figure', () => {
         const text = read('long-game/index.html').match(/<main>[\s\S]*<\/main>/)[0].replace(/<[^>]*>/g, ' ');   // the page's visible copy; the footer's safety line is separate
         expect(text).not.toMatch(/guarantee|cure|last (\d+ )?minutes|inches|%|clinically|proven|results/i);
     });
@@ -298,12 +298,118 @@ describe('link previews and images are current', () => {
         const gen = read('tools/og-card.mjs');
         expect(gen).not.toMatch(/\$30\b/);
         expect(gen).toContain('$99 one-time');
-        expect(gen).toContain('The Blueprint, $99');
-        expect(gen).toContain('The Long Game, $29');
+        expect(gen).toContain('The Blueprint <b>$99</b>');
+        expect(gen).toContain('The Long Game <b>$29</b>');
         expect(read('index.html')).toContain('<meta property="og:image" content="https://theblueprint.site/img/og-store.jpg">');
         expect(read('long-game/index.html')).toContain('<meta property="og:image" content="https://theblueprint.site/img/long-game-cover.jpg">');
     });
     test('no served page quotes the old $30 price in its meta or visible text', () => {
         for (const f of ['index.html', 'blueprint/index.html', 'long-game/index.html']) expect(read(f), f).not.toMatch(/\$30\b/);
+    });
+});
+
+/* FILM ROOM. The storefront and the Long Game page are a chalkboard: slate, chalk, muted slate-grey and one chalk-orange accent, sharp edges, condensed
+   uppercase display type, X-and-O dividers. Copy is payoff and cost of inaction, with no software-feature talk and no outcome promise. */
+const visible = (rel) => read(rel).match(/<body>[\s\S]*<\/body>/)[0].replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+const lum = (h) => { const [r, g, b] = hex(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+describe('film room: the visual direction', () => {
+    const pages = ['index.html', 'long-game/index.html'];
+    test('uses exactly the chalkboard palette: slate #121413, chalk #F2EFE9, muted #A3A098, chalk-orange #E86A24, and none of the old navy and blue', () => {
+        for (const f of pages) {
+            const css = style(read(f)).join('\n');
+            for (const c of ['#121413', '#F2EFE9', '#A3A098', '#E86A24']) expect(css, `${f} lacks ${c}`).toContain(c);
+            expect(css, f).toContain('rgba(242,239,233,.22)');
+            expect(css, f).not.toMatch(/#020617|#0f172a|#1e293b|#3b82f6|#60a5fa|#1f2c40/i);
+        }
+    });
+    test('has sharp 2px to 4px edges: no rounded SaaS corners anywhere on these pages', () => {
+        for (const f of pages) {
+            const css = style(read(f)).join('\n');
+            const radii = [...css.matchAll(/border-radius:\s*([^;}]+)/g)].map((m) => m[1].trim());
+            expect(radii.length, f).toBeGreaterThan(0);
+            for (const r of radii) for (const n of r.split(/\s+/)) expect(parseFloat(n), `${f}: border-radius ${r}`).toBeLessThanOrEqual(4);
+        }
+    });
+    test('uses condensed uppercase display type that is served from this site, with X-and-O dividers drawn in inline SVG', () => {
+        for (const f of pages) {
+            const src = read(f);
+            expect(src, f).toMatch(/--display:"Barlow Condensed"/);
+            expect(src, f).toContain('url(/fonts/barlow-condensed-latin-800-normal.woff2)');
+            expect(src, f).toMatch(/h1,h2,h3\{font-family:var\(--display\);[^}]*text-transform:uppercase/);
+            expect(src, f).toContain('<div class="xo" aria-hidden="true"><svg');
+            expect(src, f).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+        }
+        for (const w of ['700', '800']) {
+            const font = readFileSync(path.join(ROOT, `fonts/barlow-condensed-latin-${w}-normal.woff2`));
+            expect(font.subarray(0, 4).toString('latin1'), `${w} is not a woff2 file`).toBe('wOF2');
+        }
+        expect(existsSync(path.join(ROOT, 'fonts/LICENSE-OFL.txt'))).toBe(true);
+    });
+    test('adds no JavaScript of its own: the only scripts are the two link forwarders', () => {
+        const scripts = [...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+        expect(scripts).toHaveLength(2);
+        expect(scripts.join('\n')).toMatch(/type=recovery/);
+        expect(scripts.join('\n')).toMatch(/#get/);
+        expect(read('long-game/index.html')).not.toMatch(/<script/i);
+    });
+    test('every text and button colour pair meets WCAG AA: chalk and muted on slate, orange text on slate, SLATE text on an orange button', () => {
+        const slate = '#121413', card = '#171a18';
+        expect(ratio('#F2EFE9', slate)).toBeGreaterThanOrEqual(7);
+        expect(ratio('#A3A098', slate)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#A3A098', card)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#E86A24', slate)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#E86A24', card)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#121413', '#E86A24'), 'button text on orange').toBeGreaterThanOrEqual(4.5);
+        expect(ratio('#F2EFE9', '#E86A24'), 'chalk on orange is the failing pair this guards against').toBeLessThan(4.5);
+        const css = style(read('index.html')).join('\n');
+        expect(css).toMatch(/\.pbtn\{[^}]*background:var\(--blue\);color:var\(--ink\)/);
+    });
+    test('both card buttons share one structure, so they line up on desktop and on a phone', () => {
+        const root = read('index.html');
+        const foot = (c) => c.match(/<div class="card-foot">([\s\S]*?)<\/div>\s*<\/div>/)[1].replace(/ (href|aria-label)="[^"]*"/g, '').replace(/>[^<]+</g, '><');
+        const cards = [...root.matchAll(/<article class="card">([\s\S]*?)<\/article>/g)].map((m) => m[1]);
+        expect(foot(cards[0])).toBe(foot(cards[1]));
+    });
+});
+
+describe('film room: the copy is payoff and cost of inaction', () => {
+    const root = visible('index.html'), page = visible('long-game/index.html');
+    test('the storefront intro, card buttons and Long Game status are the approved words', () => {
+        expect(read('index.html')).toContain('<h1>COACH TEE — FILM ROOM</h1>');
+        expect(root).toContain('Stop guessing when it counts. Pick your play, put in the work, and walk in prepared—instead of hoping your body cooperates under pressure.');
+        expect(root).toContain('OPEN PLAYBOOK');
+        expect(root).toContain('REVIEW THE TAPE');
+        expect(root).toContain('Checkout opens soon');
+        expect(read('index.html')).toMatch(/<a class="pbtn" href="\/blueprint\/"[^>]*>OPEN PLAYBOOK<\/a>/);
+        expect(read('index.html')).toMatch(/<a class="pbtn" href="\/long-game\/"[^>]*>REVIEW THE TAPE<\/a>/);
+    });
+    test('each product block names the payoff and what inaction costs', () => {
+        const bp = data.products[0].blurb, lg = data.products[1].blurb;
+        expect(bp).toMatch(/prepared instead of guessing/);
+        expect(bp).toMatch(/Do nothing, and you stay stuck/);
+        expect(lg).toMatch(/daily standard/);
+        expect(lg).toMatch(/Ignore the fundamentals now/);
+    });
+    test('no software-feature description survives on / or /long-game/', () => {
+        for (const text of [root, page]) {
+            expect(text).not.toMatch(/interactive|web book|routine builder|pattern finder|load check|tape log|scoreboard|guided session|\bapp\b|software|dashboard|progress tracking/i);
+        }
+    });
+    test('no outcome promise: the claim standards in CLAUDE.md rule these phrases out of member-facing copy', () => {
+        for (const text of [root, page, read('tools/storefront/products.json')]) {
+            expect(text).not.toMatch(/total control|real size|command on demand|knowing you deliver|peak sexual performance|for decades|guarantee|proven|permanent/i);
+        }
+    });
+    test('the Long Game page keeps its free-preview note, its price and its email button, and says what it is about', () => {
+        expect(page).toContain('Principle 1, with its Foundation Audit, is free to read before you buy.');
+        expect(page).toContain('$29');
+        expect(page).toContain('Email me when it opens');
+        expect(page).toMatch(/Stop guessing/);
+        expect(page).toMatch(/spot what drains your energy/);
+        expect(page).toMatch(/daily standard/);
+        expect(page).toMatch(/Keep winging it/);
     });
 });

@@ -38,11 +38,17 @@ export const AGGREGATE_MIN = 5;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const escAttr = esc;
 
-/* ── design tokens: the same names and values the Blueprint sales page uses, so one stylesheet fits both ───────── */
+/* ── design tokens: FILM ROOM / CHALKBOARD ─────────────────────────────────────────────────────────────────────
+   Matte slate board, off-white chalk, muted slate-grey secondary text and a single chalk-orange accent.
+   The custom-property NAMES are the ones the shared header, footer and review styles (SHARED_CSS, also pasted into the
+   Blueprint sales page, which defines its own values) already read, so --blue is the accent here and --bone is the chalk.
+   Contrast (WCAG): chalk on slate 16.1, muted on slate 7.1, orange text on slate 5.7, slate text on an orange button 5.7.
+   A button therefore carries SLATE text; chalk on orange is 2.8 and would fail. */
 export const TOKENS = `:root{
-  --ink:#020617;--slab:#0f172a;--slab-2:#1e293b;--edge:#1f2c40;--bone:#f8fafc;--text:#cbd5e1;--muted:#94a3b8;
-  --blue:#3b82f6;--blue-lit:#60a5fa;--amber:#fbbf24;
+  --ink:#121413;--slab:#171a18;--slab-2:#1d211f;--edge:rgba(242,239,233,.22);--bone:#F2EFE9;--text:#F2EFE9;--muted:#A3A098;
+  --blue:#E86A24;--blue-lit:#F08A4B;--amber:#E86A24;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --display:"Barlow Condensed","Arial Narrow","Roboto Condensed","Helvetica Neue Condensed",Impact,sans-serif;
   --pad:clamp(20px,5vw,40px);--wide:1060px;
 }`;
 
@@ -191,44 +197,64 @@ const GET_REDIRECT = `<script>
 })();
 </script>`;
 
+/* Self-hosted condensed display face (SIL OFL, fonts/LICENSE-OFL.txt): the page makes no third-party request. */
+const FONT_FACES = `@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/barlow-condensed-latin-800-normal.woff2) format("woff2")}`;
+
 const PAGE_CSS = `*{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.62;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--ink);background-image:radial-gradient(rgba(242,239,233,.05) 1px,transparent 1.2px);background-size:4px 4px;color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto;display:block}
 a{color:var(--blue-lit)}
 a:focus-visible,button:focus-visible{outline:3px solid var(--blue-lit);outline-offset:3px}
-h1,h2,h3{color:var(--bone);font-weight:900;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1,h2,h3{font-family:var(--display);color:var(--bone);font-weight:800;text-transform:uppercase;letter-spacing:-.01em;line-height:.96;margin:0}
 .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
-.intro{padding-top:clamp(36px,7vw,72px);padding-bottom:clamp(24px,4vw,40px)}
-.intro h1{font-size:clamp(34px,7vw,56px);font-style:italic}
-.intro p{margin:16px 0 0;max-width:62ch;font-size:clamp(17px,2.2vw,19px);color:var(--text)}
-.grid{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.card{background:var(--slab);border:1px solid var(--edge);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;height:100%}
-.card-art{display:block;background:var(--slab-2);aspect-ratio:4/3;overflow:hidden}
-.card-art img{width:100%;height:100%;object-fit:cover;object-position:top center}
-.card-body{padding:18px 18px 20px;display:flex;flex-direction:column;gap:10px;flex:1}
-.card h2{font-size:22px}
+.xo{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.xo i{flex:1;border-top:1px dashed var(--edge)}
+.xo svg{flex:none;width:18px;height:18px}
+.intro{padding-top:clamp(34px,7vw,68px);padding-bottom:clamp(22px,4vw,38px)}
+.intro h1{font-size:clamp(44px,10vw,96px);margin-top:clamp(18px,3vw,28px)}
+.intro p{margin:20px 0 0;max-width:56ch;font-size:clamp(18px,2.3vw,21px);color:var(--text)}
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:stretch}
+.grid>li{display:flex}
+.card{background:var(--slab);border:1px solid var(--edge);border-radius:2px;overflow:hidden;display:flex;flex-direction:column;width:100%}
+.card-art{display:block;background:var(--slab-2);aspect-ratio:4/3;overflow:hidden;border-bottom:1px solid var(--edge)}
+.card-art img{width:100%;height:100%;object-fit:cover}
+.card-body{padding:20px 20px 22px;display:flex;flex-direction:column;gap:12px;flex:1}
+.card h2{font-size:clamp(30px,4vw,38px)}
 .card h2 a{color:var(--bone);text-decoration:none}
-.card h2 a:hover{text-decoration:underline}
+.card h2 a:hover{text-decoration:underline;text-decoration-color:var(--blue);text-underline-offset:5px}
 .card p{margin:0;color:var(--text);font-size:16px}
-.card-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:8px}
-.price{color:var(--bone);font-weight:800;font-size:20px}
-.price small{display:block;color:var(--muted);font-weight:500;font-size:13px}
-.pbtn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:12px;background:var(--blue);color:var(--bone);font-weight:800;text-decoration:none}
-.pbtn:hover{background:var(--blue-lit);color:var(--ink)}
-.pbtn-ghost{background:transparent;border:2px solid var(--blue);color:var(--blue-lit)}
-.pbtn-ghost:hover{background:var(--blue);color:var(--bone)}
+.card-foot{margin-top:auto;display:grid;gap:10px;padding-top:16px;border-top:1px dashed var(--edge)}
+.status{margin:0;color:var(--blue);font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:15px}
+.price{color:var(--bone);font-family:var(--display);font-weight:800;font-size:34px;line-height:1}
+.price small{display:block;margin-top:6px;color:var(--muted);font-family:var(--sans);font-weight:500;font-size:14px;line-height:1.3}
+.pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 20px;border-radius:2px;border:1px solid var(--blue);background:var(--blue);color:var(--ink);font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+.pbtn:hover{background:var(--blue-lit);border-color:var(--blue-lit)}
+.pbtn-ghost{background:transparent;color:var(--blue-lit)}
+.pbtn-ghost:hover{background:var(--blue);border-color:var(--blue);color:var(--ink)}
 .prod{display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr);padding-top:clamp(28px,5vw,56px);padding-bottom:clamp(28px,5vw,56px)}
 @media (min-width:820px){.prod{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
-.prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:18px;overflow:hidden}
-.prod h1{font-size:clamp(30px,5vw,44px);font-style:italic}
-.prod .sub{margin:10px 0 0;color:var(--bone);font-size:clamp(17px,2.4vw,20px);font-weight:600;max-width:40ch}
-.prod .desc p{margin:14px 0 0;max-width:60ch}
-.prod .buyrow{margin-top:24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.prod .note{margin:14px 0 0;color:var(--muted);font-size:14px;max-width:60ch}
+.prod-art{background:var(--slab-2);border:1px solid var(--edge);border-radius:2px;overflow:hidden}
+.prod h1{font-size:clamp(48px,8vw,84px)}
+.prod .sub{margin:14px 0 0;color:var(--blue);font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:clamp(20px,3vw,26px);line-height:1.1;max-width:30ch}
+.prod .desc p{margin:16px 0 0;max-width:58ch}
+.prod .buyrow{margin-top:26px;padding-top:20px;border-top:1px dashed var(--edge);display:grid;gap:16px;max-width:420px}
+.prod .note{margin:14px 0 0;color:var(--muted);font-size:14px;max-width:58ch}
 .crumb{margin:0 0 14px;font-size:14px}
 .crumb a{color:var(--muted)}`;
+
+const CHALK_OVERRIDES = `/* The shared header, footer and review blocks are written for the Blueprint's rounded look; here they take the chalk edges. */
+.st{background:var(--ink)}
+.st-brand{font-family:var(--display);font-style:normal;font-weight:800;text-transform:uppercase;letter-spacing:.03em;font-size:24px}
+.st-mark{background:var(--blue);color:var(--ink);font-style:normal;font-size:16px;letter-spacing:0}
+.st-links a{font-family:var(--display);font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:17px}
+.st-foot{margin-top:48px}
+.rv h2{font-family:var(--display);text-transform:uppercase;font-weight:800;letter-spacing:-.01em}
+.rv-item{border-radius:2px}`;
+
+const XO = `<div class="xo" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l12 12M15 3L3 15"/></svg><i></i><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="6.5"/></svg><i></i><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l12 12M15 3L3 15"/></svg></div>`;
 
 function pageShell({ meta, css, body, extraHead = '' }) {
   return `<!doctype html>
@@ -247,12 +273,16 @@ ${body}
 `;
 }
 
-const sharedCssBlock = () => `${REVIEW_CSS_MARK[0]}\n${SHARED_CSS}\n${REVIEW_CSS_MARK[1]}`;
+/* The chalk pages take the same shared rules with every corner squared to 2px (the Blueprint page keeps its own rounded values). */
+const chalkShared = () => SHARED_CSS.replace(/border-radius:\d+px/g, 'border-radius:2px');
+const sharedCssBlock = () => `${REVIEW_CSS_MARK[0]}\n${chalkShared()}\n${REVIEW_CSS_MARK[1]}`;
 
 export function renderStorefront(data, reviews) {
   const { brand, products } = data;
   const cards = products.map((p) => {
-    const href = p.kind === 'hand' ? `/${p.slug}/` : `/${p.slug}/`;
+    const href = `/${p.slug}/`;
+    const preview = p.status === 'preview';
+    const cta = p.cta || (preview ? 'Preview' : 'View');
     return `      <li>
         <article class="card">
           <a class="card-art" href="${href}" tabindex="-1" aria-hidden="true"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="" loading="lazy" decoding="async"></a>
@@ -260,8 +290,9 @@ export function renderStorefront(data, reviews) {
             <h2><a href="${href}">${esc(p.title)}</a></h2>
             <p>${esc(p.blurb)}</p>
             <div class="card-foot">
-              <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}${p.status === 'preview' ? ', checkout opens soon' : ''}</small></span>
-              <a class="pbtn" href="${href}" aria-label="${escAttr(`${p.status === 'preview' ? 'Preview' : 'View'} ${p.title}, ${p.price}`)}">${p.status === 'preview' ? 'Preview' : 'View'}</a>
+              <p class="status">${preview ? 'Checkout opens soon' : 'Available now'}</p>
+              <span class="price">${esc(p.price)}<small>${esc(p.priceNote)}</small></span>
+              <a class="pbtn" href="${href}" aria-label="${escAttr(`${cta}: ${p.title}, ${p.price}${preview ? ', checkout opens soon' : ''}`)}">${esc(cta)}</a>
             </div>
           </div>
         </article>
@@ -277,7 +308,8 @@ export function renderStorefront(data, reviews) {
   const body = `${HEADER_MARK[0]}\n${headerHtml()}\n${HEADER_MARK[1]}
 <main>
   <section class="intro wrap">
-    <h1>Coach Tee</h1>
+    ${XO}
+    <h1>${esc(brand.heading)}</h1>
     <p>${esc(brand.intro)}</p>
   </section>
   <section class="wrap" aria-label="Products">
@@ -289,8 +321,8 @@ ${cards}
 ${footerHtml(brand)}`;
   return pageShell({
     meta,
-    extraHead: `${forwarderBlock()}\n${GET_REDIRECT}`,
-    css: `${TOKENS}\n${PAGE_CSS}\n${sharedCssBlock()}`,
+    extraHead: `${forwarderBlock()}\n${GET_REDIRECT}\n<link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>`,
+    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}\n${sharedCssBlock()}\n${CHALK_OVERRIDES}`,
     body,
   });
 }
@@ -311,6 +343,7 @@ export function renderProductPage(p, reviews, brand) {
     <div class="prod-art"><img src="${escAttr(p.image)}" width="${p.imageWidth}" height="${p.imageHeight}" alt="${escAttr(p.imageAlt || p.title)}" decoding="async"></div>
     <div>
       <p class="crumb"><a href="/">All products</a></p>
+      ${XO}
       <h1>${esc(p.title)}</h1>${p.subtitle ? `\n      <p class="sub">${esc(p.subtitle)}</p>` : ''}
       <div class="desc">
 ${paras}
@@ -324,7 +357,12 @@ ${paras}
   ${REVIEWS_MARK[0]}\n  ${reviewsHtml(p, reviews, brand)}\n  ${REVIEWS_MARK[1]}
 </main>
 ${footerHtml(brand)}`;
-  return pageShell({ meta, css: `${TOKENS}\n${PAGE_CSS}\n${sharedCssBlock()}`, body });
+  return pageShell({
+    meta,
+    extraHead: '<link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>',
+    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}\n${sharedCssBlock()}\n${CHALK_OVERRIDES}`,
+    body,
+  });
 }
 
 /** Replace the text between two markers (inclusive of nothing: markers stay). */
