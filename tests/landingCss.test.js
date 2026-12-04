@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const html = readFileSync(path.join(ROOT, 'blueprint/index.html'), 'utf8');
 
 /**
  * The sales page is one file with one inline <style> and no script, so nothing
@@ -104,7 +104,9 @@ describe('landing page claims', () => {
         expect(hero).toBeDefined();
         expect(hero).toContain('$99 once &middot; No subscription &middot; Future app updates included');
         expect(hero).toContain('href="/whats-inside/"');
-        expect(hero).not.toContain('href="#get"');
+        /* A product page leads with the purchase. It used to lead with the free assessment and keep the buy link out of
+           the hero; the storefront decision removed the assessment from the shopping experience. */
+        expect(hero).toContain('href="#get"');
     });
 
     test('the offer reinforces payment terms without repeating updates in the feature list', () => {

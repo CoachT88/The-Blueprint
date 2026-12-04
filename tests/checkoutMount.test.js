@@ -47,7 +47,7 @@ describe('Stripe is contacted on click, never on page load', () => {
         /* Checked on comment-stripped markup. The source explains the rule
            in a comment that necessarily contains the URL, and an earlier
            grep of mine matched that comment and looked like a violation. */
-        const tags = [...markup(read('index.html'))
+        const tags = [...markup(read('blueprint/index.html'))
             .matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)].map(m => m[1]);
         for (const src of tags) {
             expect(src, `a script tag loads ${src}`).not.toMatch(/stripe/i);
@@ -65,7 +65,7 @@ describe('Stripe is contacted on click, never on page load', () => {
     });
 
     test('THE SCRIPT IS INJECTED BY THE CLICK HANDLER', () => {
-        const s = read('index.html');
+        const s = read('blueprint/index.html');
         /* The loader exists, is lazy, and is reached from the click. */
         expect(s).toMatch(/function loadStripe\(\)/);
         expect(s).toMatch(/createElement\('script'\)/);
@@ -75,7 +75,7 @@ describe('Stripe is contacted on click, never on page load', () => {
     });
 
     test('the loader is not called at startup', () => {
-        const s = read('index.html');
+        const s = read('blueprint/index.html');
         const iife = s.slice(s.indexOf('/* ON-SITE CHECKOUT, OFF BY DEFAULT.'));
         const body = iife.slice(0, iife.indexOf("onsite.addEventListener('click'"));
         expect(body, 'loadStripe runs before any click').not.toMatch(/loadStripe\(\);/);
@@ -83,7 +83,7 @@ describe('Stripe is contacted on click, never on page load', () => {
 });
 
 describe('Stripe is the only purchase path', () => {
-    const s = () => read('index.html');
+    const s = () => read('blueprint/index.html');
 
     test('hidden purchase buttons never render as empty blue buttons', () => {
         /* The button carries no label in the markup, so it must stay hidden
@@ -106,7 +106,7 @@ describe('Stripe is the only purchase path', () => {
         /* The reason this is absolute: after the price sweep the Ko-fi
            button read $99 and the Ko-fi product charges $49. A surviving
            link would sell the old price from a page advertising the new one. */
-        for (const f of ['index.html', 'how-it-works/index.html', 'whats-inside/index.html',
+        for (const f of ['blueprint/index.html', 'how-it-works/index.html', 'whats-inside/index.html',
             'faq/index.html', 'support/index.html', 'app/index.html']) {
             expect(read(f), `${f} still links a Ko-fi product`)
                 .not.toMatch(/ko-fi\.com\/s\//);
@@ -202,7 +202,7 @@ describe('the uid is never taken from the page', () => {
         /* client_reference_id decides which account an entitlement attaches
            to. The endpoint derives it from a token Supabase verifies; the
            page must not be able to name it. */
-        const s = read('index.html');
+        const s = read('blueprint/index.html');
         const click = s.slice(s.indexOf("onsite.addEventListener('click'"));
         expect(click).toMatch(/Authorization/);
         expect(click, 'the page sends a uid in the request body')

@@ -82,7 +82,7 @@ export const RESEARCH_CSS_PAGES = [...RESEARCH, 'size-enhancement/index.html'];
    tests/siteNav.test.js reads the same list, so a page that is never synced
    fails rather than quietly shipping without a header. */
 export const PAGES = [
-    'index.html',
+    /* 'index.html' and 'blueprint/index.html' carry the storefront header (tools/build-storefront.mjs), not this one. */
     'learn/index.html',
     'daily/index.html',
     'last-longer/index.html',
@@ -163,8 +163,15 @@ export function render(src, isGuide = false, isResearch = false) {
  * /app/ is deliberately absent: it is the application behind sign-in, not a
  * page for a search engine to index.
  */
+/* The storefront pages take their own header (tools/build-storefront.mjs) but are public pages like any other, so they belong
+   in the sitemap: the storefront, the Blueprint sales page, and one page per product in tools/storefront/products.json. */
+export function storePages() {
+    const data = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
+    return ['index.html', ...data.products.map(p => `${p.slug}/index.html`)];
+}
+
 export function sitemap() {
-    const urls = PAGES.map(p => ORIGIN + '/' + p.replace(/(^|\/)index\.html$/, '$1'))
+    const urls = [...storePages(), ...PAGES].map(p => ORIGIN + '/' + p.replace(/(^|\/)index\.html$/, '$1'))
         .map(u => (u.endsWith('/') ? u : u + '/'));
     return '<?xml version="1.0" encoding="UTF-8"?>\n'
         + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

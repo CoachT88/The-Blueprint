@@ -14,7 +14,7 @@ describe('public size enhancement resource', () => {
     expect(page).toContain('"isAccessibleForFree":true');
     expect(read('sitemap.xml')).toContain('<loc>https://theblueprint.site/size-enhancement/</loc>');
     expect(read('learn/index.html')).toContain('href="/size-enhancement/"');
-    expect(read('index.html')).toContain('href="/size-enhancement/"');
+    expect(read('blueprint/index.html')).toContain('href="/size-enhancement/"');
   });
 
   test('links community anecdotes alongside independent research', () => {
@@ -42,7 +42,7 @@ describe('public size enhancement resource', () => {
   });
 
   test('public pages align community curiosity with the actual optional app offer', () => {
-    const home = read('index.html');
+    const home = read('blueprint/index.html');
     const offer = read('whats-inside/index.html');
     const faq = read('faq/index.html');
     const how = read('how-it-works/index.html');

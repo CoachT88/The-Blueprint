@@ -22,8 +22,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
+/* The storefront (/) and the Blueprint sales page (/blueprint/) are deliberately NOT here: they carry the storefront header,
+   not this site-wide one, so the shopping experience has no assessment, Learn, Daily or Research Lab menu. Their header, footer
+   and forwarders are held by tests/storefront.test.js. Every other page keeps this header unchanged. */
 const PAGES = [
-    'index.html', 'learn/index.html', 'daily/index.html', 'last-longer/index.html',
+    'learn/index.html', 'daily/index.html', 'last-longer/index.html',
     'stronger-erections/index.html',
     'better-sexual-performance/index.html',
     'how-it-works/index.html', 'whats-inside/index.html', 'faq/index.html',
@@ -131,13 +134,13 @@ describe('every destination the header offers actually exists', () => {
 
     test('the purchase CTA points at the price section', () => {
         expect(navHtml).toContain('href="/#get"');
-        expect(read('index.html'), 'the home page has no #get anchor').toMatch(/id="get"/);
+        expect(read('blueprint/index.html'), 'the sales page has no #get anchor').toMatch(/id="get"/);
     });
 });
 
 describe('what this change must not break', () => {
     test('THE PRICE IS STILL $99, STATED ONCE AS THE PRICE', () => {
-        const html = read('index.html');
+        const html = read('blueprint/index.html');
         const figs = [...html.matchAll(/class="fig"[^>]*>([^<]+)</g)].map(m => m[1].trim());
         expect(figs).toEqual(['$99']);
         expect(html).toMatch(/\$99 once/);

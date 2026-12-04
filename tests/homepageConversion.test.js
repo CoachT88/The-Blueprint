@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-const home = readFileSync('index.html','utf8');
+const home = readFileSync('blueprint/index.html','utf8');
 const section = id => {
   const start=home.indexOf(id==='top'?'<section class="hero" id="top">':`<section id="${id}">`);
   if (start<0) throw new Error(`No #${id} section`);
@@ -9,29 +9,24 @@ const section = id => {
 };
 
 describe('Homepage: clear value, fewer decisions, truthful offer',()=>{
-  test('hero identifies the buyer problem, the app payoff and two simple paths',()=>{
+  test('hero identifies the buyer problem, the app payoff and two paths: buy, or see what is inside',()=>{
     const hero=section('top');
     expect(hero).toContain("Experience alone doesn't make you better in bed.");
     expect(hero).toContain('The Blueprint gives you a place to start and a way to practice.');
     expect(hero).toContain('guided sessions');
     expect(hero).toContain('length or girth');
     expect(hero).toContain('track your own progress');
-    expect(hero).toContain('Find my starting point — free');
+    expect(hero).toContain('<a class="btn" href="#get">Get The Blueprint, $99</a>');
     expect(hero).toContain('<a class="btn ghost" href="/whats-inside/">Show me the system</a>');
     expect(hero).toContain('$99 once &middot; No subscription &middot; Future app updates included');
     expect((hero.match(/class="btn(?: ghost)?"/g)||[])).toHaveLength(2);
-    expect(hero).toContain('href="/assessment/"');
+    expect(hero).not.toContain('/assessment/');
     expect(hero).toContain('href="/whats-inside/"');
   });
-  test('choice is by goal, not a duplicate list of fears plus cards',()=>{
-    const why=section('why');
-    for(const goal of ['/last-longer/','/stronger-erections/','/better-sexual-performance/','/size-enhancement/']){
-      expect(why).toContain(`href="${goal}"`);
-    }
-    expect((why.match(/class="card goal"/g)||[])).toHaveLength(4);
-    expect(why).not.toContain('<ul class="thoughts">');
-    expect(why).toContain('free information');
-    expect(why).toContain('href="/assessment/"');
+  test('there is no goal picker: the page is a product page, not a menu of free paths',()=>{
+    expect(home).not.toContain('<section id="why">');
+    expect(home).not.toContain('class="card goal"');
+    expect(home).not.toContain('<ul class="thoughts">');
   });
   test('method is expressed as three visible steps, with deeper info optional',()=>{
     const how=section('how');

@@ -156,10 +156,12 @@ describe('every public page follows the same template rules', () => {
 
     test('the two cross-page anchors into the home page still resolve', () => {
         /* /#get is the purchase CTA in the shared header, on all 31 pages.
-           /#look is The App page's link to the full screenshot gallery. */
-        const home = read('index.html');
+           /#look is The App page's link to the full screenshot gallery.
+           The sales page moved to /blueprint/. Both ids live there, and the storefront at / forwards those two hashes
+           to it (tests/storefront.test.js holds that), so every link ever published to /#get still lands on the offer. */
+        const home = read('blueprint/index.html');
         for (const id of ['get', 'look']) {
-            expect(home, `the home page lost #${id}`).toMatch(new RegExp(`id="${id}"`));
+            expect(home, `the sales page lost #${id}`).toMatch(new RegExp(`id="${id}"`));
         }
     });
 });

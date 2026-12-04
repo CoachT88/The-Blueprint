@@ -1,0 +1,22 @@
+{
+  "_note": "The catalogue. Only products a customer can actually buy belong here: no 'coming soon' entries. Run `node tools/build-storefront.mjs` after editing; it rewrites index.html and every generated product page, and `npm test` fails if the committed pages drift from this file.",
+  "brand": {
+    "name": "Coach Tee",
+    "intro": "Guides, training and tools for sexual health and performance, written by Coach Tee. Pick what fits: every product has its own page, its own price and a checkout you can read before you pay.",
+    "contactEmail": "Therealcoachtee@gmail.com"
+  },
+  "products": [
+    {
+      "slug": "blueprint",
+      "title": "The Blueprint",
+      "kind": "hand",
+      "blurb": "A private training app: guided sessions for sexual performance and optional length or girth training, room for recovery, and your own progress in one place.",
+      "price": "$99",
+      "priceNote": "one-time, no subscription",
+      "image": "/img/app-today-2026.jpg",
+      "imageWidth": 780,
+      "imageHeight": 1630,
+      "imageAlt": "The Today screen of The Blueprint app on a phone"
+    }
+  ]
+}

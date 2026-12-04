@@ -7,7 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=p=>readFileSync(path.join(root,p),'utf8');
 const notes=JSON.parse(read('daily/notes.json'));
 const archive=read('daily/index.html');
-const home=read('index.html');
+const home=read('blueprint/index.html');
 const learn=read('learn/index.html');
 
 describe('The Daily Blueprint content and return-visit experience',()=>{
@@ -45,30 +45,23 @@ describe('The Daily Blueprint content and return-visit experience',()=>{
     expect(archive).toContain('No account, payment, or personal data required');
   });
 
-  test('the homepage offers free action before paid features',()=>{
-    /* Asserted on the ORDER OF THE FREE PATHS, not on the ids of the
-       sections that used to hold them. The home page had three parallel
-       free funnels: a full-width daily note, the assessment in the hero,
-       and a "start without buying anything" grid. They are one funnel now,
-       and the guarantee that survives all of that is the one that matters:
-       every free route appears before the price, and the price is last. */
+  test('the Blueprint sales page sells the product: no free funnel competes with the price, and the price is last',()=>{
+    /* The storefront decision: the public shopping experience offers products, not a free funnel. The assessment, the
+       goal cards, the Daily Blueprint, the guides and the Research Lab are no longer offered from the sales page. The
+       pages themselves still exist and stay reachable by URL, so nobody's saved link breaks. */
     const hero=home.slice(home.indexOf('<section class="hero"'),home.indexOf('</section>',home.indexOf('<section class="hero"')));
     expect(hero).toContain('Experience alone');
-    expect(hero.indexOf('href="/assessment/"')).toBeGreaterThan(0);
-    expect(hero.indexOf('href="/assessment/"')).toBeLessThan(hero.indexOf('href="/whats-inside/"'));
-    expect(hero).not.toContain('href="#get"');
+    expect(hero).toContain('href="#get"');
     const price=home.indexOf('<section id="get">');
     expect(price).toBeGreaterThan(0);
-    for(const free of ['/assessment/','/daily/','/last-longer/','/stronger-erections/',
-                       '/better-sexual-performance/','/size-enhancement/']){
-      const at=home.indexOf('href="'+free+'"',home.indexOf('SITE-NAV:END -->'));
-      expect(at,free+' is not offered in the page body').toBeGreaterThan(0);
-      expect(at,free+' is offered only after the price').toBeLessThan(price);
+    const body=home.slice(home.indexOf('STORE-HEADER:END -->'));
+    for(const free of ['/assessment/','/daily/','/research-lab/','/learn/','/last-longer/','/stronger-erections/','/better-sexual-performance/']){
+      expect(body,free+' is still offered from the sales page').not.toContain('href="'+free+'"');
     }
     expect(home.slice(price+1),'the price section is not last').not.toContain('<section');
     expect(home).toContain('id="get"');
     expect(home).toContain('var ON = true;');
-    expect(home).toContain('var PRICE_LABEL = \'$99\';');
+    expect(home).toContain("var PRICE_LABEL = '$99';");
   });
 
   test('free notes are discoverable through the library, shared header and sitemap',()=>{

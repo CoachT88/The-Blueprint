@@ -28,7 +28,7 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-const home = readFileSync('index.html', 'utf8');
+const home = readFileSync('blueprint/index.html', 'utf8');
 const product = readFileSync('whats-inside/index.html', 'utf8');
 const productMain = product.slice(product.indexOf('<main class="wrap">'), product.indexOf('</main>'));
 
@@ -62,8 +62,8 @@ const FORBIDDEN_CLAIMS = [
     /\bguaranteed (results|gains|growth|outcome)/i,
 ];
 
-const why = home.slice(home.indexOf('<section id="why">'),
-                       home.indexOf('</section>', home.indexOf('<section id="why">')));
+const whyAt = home.indexOf('<section id="why">');
+const why = whyAt < 0 ? '' : home.slice(whyAt, home.indexOf('</section>', whyAt));
 
 /** One bridge block, by anchor id. */
 const bridge = id => {
@@ -90,30 +90,20 @@ const PATHS = [
     { goal: 'combined',  hub: 'better-sexual-performance/index.html', anchor: 'for-multiple-goals', minFree: 3 },
 ];
 
-describe('the homepage offers the four goals the app actually has', () => {
-    test('four choices, and the fourth is multiple goals rather than a conditioning hub', () => {
-        expect((why.match(/class="card goal"/g) || [])).toHaveLength(4);
-        expect(why).toContain('href="/last-longer/"');
-        expect(why).toContain('href="/stronger-erections/"');
-        expect(why).toContain('href="/size-enhancement/"');
-        expect(why).toContain('href="/whats-inside/#for-multiple-goals"');
-        expect(visible(why)).toContain('Multiple Goals');
-        /* The old card's intent is gone from the grid and the hub is NOT:
-           the issue keeps that page and its route, and the homepage keeps a
-           way in to it. */
-        const grid = why.slice(why.indexOf('<div class="grid four">'), why.indexOf('</div>', why.indexOf('<div class="grid four">')));
-        expect(grid).not.toContain('href="/better-sexual-performance/"');
-        expect(why).toContain('href="/better-sexual-performance/"');
+describe('the goal picker is no longer part of the public shopping experience', () => {
+    /* The storefront decision replaced the goal cards on the sales page with a plain product page. The four goal hubs, the
+       assessment and the bridges on /whats-inside/ are unchanged and still reachable by URL; only the picker is gone. */
+    test('the sales page carries no goal cards and no #why section', () => {
+        expect(why).toBe('');
+        expect(home).not.toContain('class="card goal"');
+        expect(home).not.toContain('<section id="why">');
     });
 
-    test('the lede names the four, and still sends the undecided to the free assessment', () => {
-        const lede = visible(why.slice(why.indexOf('class="lede"'), why.indexOf('</p>', why.indexOf('class="lede"'))));
-        expect(lede).toMatch(/Lasting longer/i);
-        expect(lede).toMatch(/erections/i);
-        expect(lede).toMatch(/length or girth/i);
-        expect(lede).toMatch(/more than one/i);
-        expect(why).toContain('href="/assessment/"');
-        expect(visible(why)).toMatch(/free information/);
+    test('the four hubs and the multiple-goals bridge still exist at their routes', () => {
+        for (const hub of ['last-longer', 'stronger-erections', 'size-enhancement', 'better-sexual-performance']) {
+            expect(readFileSync(`${hub}/index.html`, 'utf8').length, `${hub} is gone`).toBeGreaterThan(1000);
+        }
+        expect(productMain).toContain('id="for-multiple-goals"');
     });
 });
 

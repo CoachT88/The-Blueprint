@@ -39,7 +39,7 @@ describe('Current owner-provided Blueprint app screenshots',()=>{
     }
   });
   test('the product story shows four authentic current screens and accurate captions',()=>{
-    const home=read('index.html');
+    const home=read('blueprint/index.html');
     const inside=read('whats-inside/index.html');
     for(const [name] of imageDimensions){
       expect(home).toContain('src="img/'+name+'"');
@@ -62,7 +62,7 @@ describe('Current owner-provided Blueprint app screenshots',()=>{
        the page as it loads. This walks what the pages actually reference
        rather than a list, so a fifth screenshot is covered the day it
        lands, and a missing file fails here instead of in a browser. */
-    const pages=['index.html','whats-inside/index.html'];
+    const pages=['blueprint/index.html','whats-inside/index.html'];
     let checked=0;
     for(const page of pages){
       const src=read(page);
@@ -79,7 +79,7 @@ describe('Current owner-provided Blueprint app screenshots',()=>{
   });
 
   test('mobile gallery reduces vertical scrolling without hiding any product screens',()=>{
-    const home=read('index.html');
+    const home=read('blueprint/index.html');
     expect(home).toContain('class="shots" tabindex="0" role="region"');
     expect(home).toContain('aria-label="Four Blueprint app screenshots"');
     expect(home).toContain('Four screens. Swipe sideways to explore');
