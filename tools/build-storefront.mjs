@@ -19,7 +19,7 @@
  * Adding a product: add an object to products.json, add its URL to sitemap.xml, run this, run the tests.
  *   kind "external"  a page here, with a buy button to `buyUrl` (e.g. a Ko-fi item). Checkout and delivery stay where they are.
  *   launch {origin, live} (external only)  the product page carries two calls to action: a primary "Unlock <title>" and a
- *                    secondary "Read Principle 1 Free", both pointing at the product's own production site (`origin`). While `live` is
+ *                    secondary "Read Principle 1 Free", pointing at the product's own production site (`origin`): the title screen for the free read, `/#unlock` (its purchase screen) for Unlock. While `live` is
  *                    false they render as inert buttons with no link, so no visitor is sent anywhere. Set `live` to true, in a
  *                    reviewed change, only after the production site has been verified. `origin` may never be a workers.dev (sandbox) host.
  *   kind "hand"      a page written by hand at /<slug>/ (The Blueprint). The card links to it.
@@ -338,11 +338,11 @@ ${footerHtml(brand)}`;
 /** The two calls to action for a product with a `launch` block. Inert (no link, disabled) until `live` is true. */
 function launchActions(p) {
   const { origin, live } = p.launch;
-  const url = `${origin}/`;
-  const make = (id, cls, label) => live
+  /* "Read Principle 1 Free" opens the book's title screen; "Unlock" opens its purchase screen directly (the book's #unlock link). */
+  const make = (id, cls, label, url) => live
     ? `<a class="pbtn${cls}" id="${id}" href="${escAttr(url)}" rel="noopener noreferrer">${esc(label)}</a>`
     : `<button class="pbtn${cls}" id="${id}" type="button" disabled aria-disabled="true">${esc(label)}</button>`;
-  return `${make('unlock', '', `Unlock ${p.title}`)}\n        ${make('free', ' pbtn-ghost', 'Read Principle 1 Free')}`;
+  return `${make('unlock', '', `Unlock ${p.title}`, `${origin}/#unlock`)}\n        ${make('free', ' pbtn-ghost', 'Read Principle 1 Free', `${origin}/`)}`;
 }
 
 export function renderProductPage(p, reviews, brand) {

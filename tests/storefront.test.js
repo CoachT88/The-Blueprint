@@ -305,7 +305,7 @@ describe('the storefront shows both flagship products', () => {
         expect(off).toContain('id="free" type="button" disabled');
         expect(off).not.toContain('longgame.example.org');
         const on = renderProductPage(launch({ live: true }), [], data.brand);
-        expect(on).toContain('<a class="pbtn" id="unlock" href="https://longgame.example.org/"');
+        expect(on).toContain('<a class="pbtn" id="unlock" href="https://longgame.example.org/#unlock"');
         expect(on).toContain('<a class="pbtn pbtn-ghost" id="free" href="https://longgame.example.org/"');
         expect(() => renderProductPage(launch({ origin: 'https://coach-tee-web-book-test.armakebeatz.workers.dev' }), [], data.brand)).toThrow(/workers\.dev/);
         expect(() => renderProductPage(launch({ origin: 'http://longgame.example.org' }), [], data.brand)).toThrow(/https origin/);
