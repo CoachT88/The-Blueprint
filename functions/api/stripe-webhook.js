@@ -519,6 +519,11 @@ async function sessionBoughtOurPrice(env, sessionId) {
  *                         guessing in either direction is wrong: a guess of
  *                         "ours" contaminates the ledger, a guess of "not
  *                         ours" drops a genuine out-of-order refund.
+ *
+ * KNOWN LIMIT, DOCUMENTED RATHER THAN HANDLED: ownership is the CURRENT
+ * STRIPE_PRICE_ID. If the Price is ever changed, a won dispute on a purchase
+ * made at the old Price is answered "not ours" and must be restored by hand.
+ * See README-DEPLOY.md, STRIPE_PRICE_ID.
  */
 async function paymentIntentBoughtOurPrice(env, paymentIntentId) {
   if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {

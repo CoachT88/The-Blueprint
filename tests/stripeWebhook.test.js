@@ -1803,6 +1803,35 @@ describe('two products on one Stripe account', () => {
         } finally { w.restore(); }
     });
 
+    test('a lookup that finds the session but cannot read what it bought writes nothing and is retried', async () => {
+        /* The session list answers, the line-item read fails: still unknown. */
+        const w = world();
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => (String(url).includes('/line_items')
+            ? new Response('{}', { status: 503 }) : modelled(url, opts));
+        try {
+            const res = await deliver('charge.refunded', bpRefund(), { id: 'evt_li_fail' });
+            expect(res.status).toBe(500);
+            expect(w.db.purchases).toEqual([]);
+            expect(w.db.events.get('evt_li_fail').status).toBe('processing');
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test('a key without permission (403) is a failure to check, not an answer: nothing written, retried', async () => {
+        const w = world({ members: [{ email: SHARED, revoked_at: 'earlier' }],
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'disputed' }] });
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => (String(url).includes('api.stripe.com')
+            ? new Response('{"error":{"type":"invalid_request_error"}}', { status: 403 }) : modelled(url, opts));
+        try {
+            expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);   // matched: no lookup needed
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(500);
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
     test('without the Stripe key or the Price id, an unmatched refund writes nothing and is retried', async () => {
         for (const env of [{ ...ENV_LIVE, STRIPE_SECRET_KEY: undefined }, { ...ENV_LIVE, STRIPE_PRICE_ID: undefined }]) {
             const w = world();
