@@ -673,11 +673,14 @@ describe('onRequestPost, end to end against a stubbed Supabase', () => {
             /* Stripe's own API: the line-item read that proves which Price
                was bought. */
             if (u.includes('api.stripe.com') && u.includes('/line_items')) {
-                return ok(200, { data: lineItems });
+                return ok(200, { object: 'list', data: lineItems, has_more: false });
             }
-            /* The ownership lookup behind a refund or dispute. */
+            /* The ownership lookup behind a refund or dispute. Each session
+               carries the payment it was asked about, as Stripe's do. */
             if (u.includes('api.stripe.com/v1/checkout/sessions?payment_intent=')) {
-                return ok(200, { object: 'list', data: piSessions });
+                const pi = new URL(u).searchParams.get('payment_intent');
+                return ok(200, { object: 'list', has_more: false,
+                    data: piSessions.map(s => ({ payment_intent: pi, ...s })) });
             }
             if (u.includes('/rest/v1/rpc/revoke_if_unpaid')) return ok(200, revokeVerdict);
             if (u.includes('/rest/v1/rpc/')) return ok(200, true);
@@ -1571,13 +1574,14 @@ describe('two products on one Stripe account', () => {
                 if (stripe.down) return json(500, { error: { message: 'simulated Stripe outage' } });
                 if (u.pathname === '/v1/checkout/sessions' && method === 'GET') {
                     const pi = q.payment_intent;
-                    return json(200, { object: 'list', data: Object.entries(SESSIONS)
-                        .filter(([, s]) => s.payment_intent === pi).map(([id]) => ({ id })) });
+                    return json(200, { object: 'list', has_more: false, data: Object.entries(SESSIONS)
+                        .filter(([, s]) => s.payment_intent === pi).map(([id, s]) => ({ id, payment_intent: s.payment_intent })) });
                 }
                 const li = u.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)\/line_items$/);
                 if (li) {
                     const s = SESSIONS[decodeURIComponent(li[1])];
-                    return s ? json(200, { data: [{ price: { id: s.price }, quantity: 1 }] }) : json(404, {});
+                    return s ? json(200, { object: 'list', has_more: false, data: [{ price: { id: s.price }, quantity: 1 }] })
+                        : json(404, {});
                 }
                 return json(404, {});
             }
@@ -1852,14 +1856,103 @@ describe('two products on one Stripe account', () => {
         } finally { w.restore(); }
     });
 
+    /* Each case replaces one of Stripe's two answers with an incomplete or
+       ambiguous one. pi is the payment asked about; sid the session. */
+    const listOf = (pi, extra = {}) => ({ object: 'list', has_more: false,
+        data: Object.entries(SESSIONS).filter(([, s]) => s.payment_intent === pi)
+            .map(([id, s]) => ({ id, payment_intent: s.payment_intent })), ...extra });
+    const itemsOf = (sid, extra = {}) => ({ object: 'list', has_more: false,
+        data: [{ price: { id: SESSIONS[sid].price }, quantity: 1 }], ...extra });
+    const INCOMPLETE = {
+        'session list without has_more': { list: (pi) => { const b = listOf(pi); delete b.has_more; return b; } },
+        'session list with has_more true': { list: (pi) => listOf(pi, { has_more: true }) },
+        'session list that is not a list object': { list: (pi) => { const b = listOf(pi); delete b.object; return b; } },
+        'empty session list that is not complete': { list: () => ({ object: 'list', data: [], has_more: true }) },
+        'a session for a different payment (filter ignored)': { list: (pi) => ({ object: 'list', has_more: false,
+            data: [{ id: pi === 'pi_bp' ? 'cs_ba' : 'cs_bp', payment_intent: pi === 'pi_bp' ? 'pi_ba' : 'pi_bp' }] }) },
+        'a session without its payment': { list: (pi) => ({ object: 'list', has_more: false,
+            data: listOf(pi).data.map(({ id }) => ({ id })) }) },
+        'line items: empty list': { items: (sid) => itemsOf(sid, { data: [] }) },
+        'line items: has_more true': { items: (sid) => itemsOf(sid, { has_more: true }) },
+        'line items: without has_more': { items: (sid) => { const b = itemsOf(sid); delete b.has_more; return b; } },
+        'line items: an item without a price': { items: (sid) => itemsOf(sid, { data: [{ quantity: 1 }] }) },
+        'line items: a price without an id': { items: (sid) => itemsOf(sid, { data: [{ price: {}, quantity: 1 }] }) },
+        'line items: an item without a quantity': { items: (sid) => itemsOf(sid, { data: [{ price: { id: SESSIONS[sid].price } }] }) },
+    };
+    const answering = (w, c) => {
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => {
+            const u = new URL(String(url));
+            const li = u.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)\/line_items$/);
+            if (u.hostname === 'api.stripe.com' && u.pathname === '/v1/checkout/sessions' && c.list) {
+                return new Response(JSON.stringify(c.list(u.searchParams.get('payment_intent'))), { status: 200 });
+            }
+            if (u.hostname === 'api.stripe.com' && li && c.items) {
+                return new Response(JSON.stringify(c.items(decodeURIComponent(li[1]))), { status: 200 });
+            }
+            return modelled(url, opts);
+        };
+        return () => { globalThis.fetch = modelled; w.restore(); };
+    };
+
+    test.each(Object.keys(INCOMPLETE))('AN INCOMPLETE OR AMBIGUOUS ANSWER IS NOT AN ANSWER (%s): nothing written, retried', async (name) => {
+        const c = INCOMPLETE[name];
+        /* A genuine Blueprint refund arriving before its completion. */
+        let w = world(); let done = answering(w, c);
+        try {
+            const res = await deliver('charge.refunded', bpRefund(), { id: 'evt_bp_ooo' });
+            expect(res.status, 'an incomplete answer was taken as a definite one').toBe(500);
+            expect(w.db.purchases).toEqual([]);
+            expect(w.db.events.get('evt_bp_ooo').status).toBe('processing');
+        } finally { done(); }
+        /* A Bedroom Athlete refund. */
+        w = world(); done = answering(w, c);
+        try {
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(500);
+            expect(w.db.purchases, 'another product was recorded on an incomplete answer').toEqual([]);
+        } finally { done(); }
+        /* A genuine Blueprint dispute won, on a recorded purchase. */
+        w = world({ members: [{ email: SHARED, revoked_at: 'earlier' }],
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'disputed' }] });
+        done = answering(w, c);
+        try {
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members[0].revoked_at).toBe('earlier');
+            expect(w.rpcCalls).toEqual([]);
+        } finally { done(); }
+    });
+
+    test('complete answers still decide: another Price, two items or a quantity of two is not ours', async () => {
+        for (const data of [
+            [{ price: { id: 'price_other' }, quantity: 1 }],
+            [{ price: { id: 'price_blueprint' }, quantity: 1 }, { price: { id: 'price_extra' }, quantity: 1 }],
+            [{ price: { id: 'price_blueprint' }, quantity: 2 }],
+        ]) {
+            const w = world(); const done = answering(w, { items: (sid) => itemsOf(sid, { data }) });
+            try {
+                expect((await deliver('charge.refunded', bpRefund())).status).toBe(200);
+                expect(w.db.purchases).toEqual([]);
+            } finally { done(); }
+        }
+    });
+
+    test('the purchase path keeps its existing line-item handling (strict is the ownership check\'s alone)', () => {
+        const s = read('functions/api/stripe-webhook.js');
+        const calls = (s.match(/sessionBoughtOurPrice\(env, [^)]*\)/g) || [])
+            .filter(c => !c.includes('sessionId')).sort();
+        expect(calls).toEqual(['sessionBoughtOurPrice(env, obj.id)',
+            'sessionBoughtOurPrice(env, s.id, { strict: true })'].sort());
+    });
+
     test('paymentIntentBoughtOurPrice refuses to guess on an answer it cannot read', async () => {
         const real = globalThis.fetch;
         const answer = (data) => { globalThis.fetch = async () => new Response(JSON.stringify(data), { status: 200 }); };
         try {
-            answer({ object: 'list', data: [{ id: 'cs_a' }, { id: 'cs_b' }] });
+            answer({ object: 'list', has_more: false, data: [{ id: 'cs_a', payment_intent: 'pi_x' }, { id: 'cs_b', payment_intent: 'pi_x' }] });
             await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/2 sessions/);
             answer({ object: 'list' });
-            await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/no data array/);
+            await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/incomplete/);
             globalThis.fetch = async () => { throw new Error('network down'); };
             await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/network down/);
         } finally { globalThis.fetch = real; }

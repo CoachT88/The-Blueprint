@@ -464,7 +464,7 @@ const stripeHeaders = (env) => ({
   ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
 });
 
-async function sessionBoughtOurPrice(env, sessionId) {
+async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
   if (!env.STRIPE_SECRET_KEY) return { ok: false, why: 'STRIPE_SECRET_KEY is not configured' };
   if (!env.STRIPE_PRICE_ID) return { ok: false, why: 'STRIPE_PRICE_ID is not configured' };
 
@@ -479,6 +479,20 @@ async function sessionBoughtOurPrice(env, sessionId) {
   const body = await res.json().catch(() => null);
   const items = body && Array.isArray(body.data) ? body.data : null;
   if (!items) throw new Error('line_items response had no data array');
+
+  /* STRICT, for the ownership check behind refunds and disputes only. There a
+     "no" discards the event for good, so only a COMPLETE answer may say no:
+     the whole list (has_more false), at least one item, and every item with a
+     price id and an integer quantity. Anything less is a failure to check,
+     thrown so the event is retried. The purchase path keeps its existing
+     behaviour; strict is not passed there. */
+  if (strict) {
+    if (body.has_more !== false) throw new Error('line_items answer was incomplete: has_more was not false');
+    if (items.length === 0) throw new Error('line_items answer listed no items');
+    if (items.some(it => !it || !it.price || typeof it.price.id !== 'string' || !Number.isInteger(it.quantity))) {
+      throw new Error('line_items answer had an item without a price id or an integer quantity');
+    }
+  }
 
   if (items.length !== 1) {
     return { ok: false, why: `session had ${items.length} line items, expected 1` };
@@ -514,7 +528,8 @@ async function sessionBoughtOurPrice(env, sessionId) {
  *   { ok: false, why }    Stripe says it is not: no Checkout Session at all,
  *                         or a session that bought something else
  *   throws                ownership could not be established (Stripe error,
- *                         malformed answer, missing configuration). Nothing is
+ *                         malformed or incomplete answer, a session for another
+ *                         payment, missing configuration). Nothing is
  *                         written and the event stays retryable, because
  *                         guessing in either direction is wrong: a guess of
  *                         "ours" contaminates the ledger, a guess of "not
@@ -534,13 +549,26 @@ async function paymentIntentBoughtOurPrice(env, paymentIntentId) {
     { headers: stripeHeaders(env) });
   if (!res.ok) throw new Error(`checkout session lookup failed: ${res.status}`);
   const body = await res.json().catch(() => null);
-  const sessions = body && Array.isArray(body.data) ? body.data : null;
-  if (!sessions) throw new Error('checkout session lookup had no data array');
+  /* Only a complete list can say "no session": a list object, its data, and
+     has_more false. Anything else is a failure to check. */
+  if (!body || body.object !== 'list' || !Array.isArray(body.data) || body.has_more !== false) {
+    throw new Error('checkout session lookup answer was incomplete');
+  }
+  const sessions = body.data;
   if (sessions.length === 0) return { ok: false, why: 'no Checkout Session created this payment' };
-  if (sessions.length > 1 || typeof sessions[0].id !== 'string') {
+  if (sessions.length > 1) {
     throw new Error(`checkout session lookup returned ${sessions.length} sessions for one payment`);
   }
-  return sessionBoughtOurPrice(env, sessions[0].id);
+  /* The session must be for THIS payment. Were the filter ever ignored, the
+     list would hold some other session, and judging that one could file
+     another product's refund as ours. */
+  const s = sessions[0];
+  const sessionPi = s && (typeof s.payment_intent === 'string' ? s.payment_intent
+    : (s.payment_intent && s.payment_intent.id));
+  if (!s || typeof s.id !== 'string' || sessionPi !== paymentIntentId) {
+    throw new Error('checkout session lookup returned a session for a different or unknown payment');
+  }
+  return sessionBoughtOurPrice(env, s.id, { strict: true });
 }
 
 /* ── Product identity ────────────────────────────────────────────────────── */
