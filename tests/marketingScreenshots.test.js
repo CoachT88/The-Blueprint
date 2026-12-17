@@ -41,8 +41,9 @@ describe('Current owner-provided Blueprint app screenshots',()=>{
   test('the product story shows four authentic current screens and accurate captions',()=>{
     const home=read('blueprint/index.html');
     const inside=read('whats-inside/index.html');
+    /* Root-relative: the sales page lives at /blueprint/, where src="img/..." asks for /blueprint/img/... and 404s. */
     for(const [name] of imageDimensions){
-      expect(home).toContain('src="img/'+name+'"');
+      expect(home).toContain('src="/img/'+name+'"');
     }
     expect((home.match(/<figure class="shot">/g)||[])).toHaveLength(4);
     expect(home).toContain('current Blueprint app supplied by Coach Tee');

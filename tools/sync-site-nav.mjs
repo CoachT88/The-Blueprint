@@ -164,10 +164,11 @@ export function render(src, isGuide = false, isResearch = false) {
  * page for a search engine to index.
  */
 /* The storefront pages take their own header (tools/build-storefront.mjs) but are public pages like any other, so they belong
-   in the sitemap: the storefront, the Blueprint sales page, and one page per product in tools/storefront/products.json. */
+   in the sitemap: the storefront, and the page of every product in tools/storefront/products.json that has one on this site
+   (kind "hand", such as /blueprint/). A product on its own site (kind "offsite", Bedroom Athlete) has no page here to list. */
 export function storePages() {
     const data = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
-    return ['index.html', ...data.products.map(p => `${p.slug}/index.html`)];
+    return ['index.html', ...data.products.filter(p => p.kind === 'hand').map(p => `${p.slug}/index.html`)];
 }
 
 export function sitemap() {

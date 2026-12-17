@@ -1,12 +1,14 @@
 /**
- * Builds the storefront's flat images:
- *   img/og-card.jpg          1200x630  the Blueprint's link preview (the Blueprint page and its guides)
- *   img/og-store.jpg         1200x630  the storefront's link preview (Film Room: Coach Tee, both products)
- *   img/blueprint-cover.jpg  1200x900  The Blueprint's cover art for its storefront card
- *   img/long-game-cover.jpg  1200x900  The Long Game's cover art for its storefront card and page
+ * Builds the site's flat link-preview images:
+ *   img/og-card.jpg       1200x630  the guides' link preview (the 34 guide and support pages)
+ *   img/og-store.jpg      1200x630  the storefront's link preview: Coach Tee, Bedroom Athlete and The Blueprint
+ *   img/og-blueprint.jpg  1200x630  The Blueprint page's link preview
  *
- * The last three are chalkboard art (slate, chalk, one orange accent, a drawn X-and-O play) in the self-hosted Barlow Condensed,
- * embedded as base64 so the render depends on no installed font. `node tools/og-card.mjs og-store long-game-cover` renders just those.
+ * The last two are in the storefront's design system (tools/build-storefront.mjs: the dark ground, Barlow and Barlow
+ * Condensed, red for Bedroom Athlete and blue for The Blueprint) and show genuine product screens from img/. Fonts and
+ * screens are embedded as base64, so the render depends on no installed font and makes no request. No price is printed
+ * on them: a price in a picture goes stale silently, so it lives in the page text and meta tags instead.
+ * `node tools/og-card.mjs og-store og-blueprint` renders just those.
  *
  * (Original note on og-card.jpg follows.)
  *
@@ -50,33 +52,35 @@ const BASE_CSS = `
   .pill{border:1px solid #1f2c40;background:#0f172a;border-radius:999px;padding:11px 20px;color:#94a3b8;font-size:19px;font-weight:700}
   .pill.hot{border-color:rgba(59,130,246,.42);color:#60a5fa;background:linear-gradient(150deg,rgba(59,130,246,.14),rgba(15,23,42,.6))}`;
 
-const FONT = readFileSync(path.join(ROOT, 'fonts', 'barlow-condensed-latin-800-normal.woff2')).toString('base64');
-const CHALK_CSS = `
-  @font-face{font-family:"BC";font-weight:800;src:url(data:font/woff2;base64,${FONT}) format("woff2")}
-  *{box-sizing:border-box;margin:0}
-  body{overflow:hidden;position:relative;background:#121413;background-image:radial-gradient(rgba(242,239,233,.06) 1px,transparent 1.2px);background-size:4px 4px;
-    color:#F2EFE9;font-family:"BC","Liberation Sans",Arial,sans-serif;font-weight:800;text-transform:uppercase}
-  .frame{position:absolute;border:2px solid rgba(242,239,233,.30)}
-  .in{position:relative;height:100%;padding:70px 84px;display:flex;flex-direction:column;justify-content:space-between}
-  .kicker{display:flex;align-items:center;gap:14px;font-size:34px;letter-spacing:.04em}
-  .mk{display:grid;place-items:center;width:46px;height:46px;border-radius:2px;background:#E86A24;color:#121413;font-size:25px;letter-spacing:0}
-  h1{line-height:.9;letter-spacing:-.01em;color:#F2EFE9}
-  .tag{color:#A3A098;letter-spacing:.04em;line-height:1.1}
-  .foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:2px dashed rgba(242,239,233,.30);padding-top:22px;position:relative}
-  .foot:before{content:"";position:absolute;left:0;top:-2px;width:120px;border-top:4px solid #E86A24}
-  .box{border:2px solid rgba(242,239,233,.40);border-radius:2px;padding:10px 20px;font-size:34px;letter-spacing:.04em}
-  .box b{color:#E86A24;margin-left:10px}
-  .by{color:#A3A098;font-size:34px;letter-spacing:.08em}
-  .play{position:absolute;right:64px;top:84px;width:340px;height:255px;color:rgba(242,239,233,.55);opacity:.9}`;
-/* A drawn play: Xs, Os and dashed routes with arrowheads, in chalk, with one orange route. */
-const PLAY = `<svg class="play" viewBox="0 0 400 300" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="70" cy="220" r="13"/><circle cx="150" cy="232" r="13"/><circle cx="230" cy="232" r="13"/><circle cx="310" cy="220" r="13"/>
-  <path d="M60 130l20 20M80 130l-20 20"/><path d="M210 78l20 20M230 78l-20 20"/><path d="M330 130l20 20M350 130l-20 20"/>
-  <path d="M150 218C150 170 120 150 90 120" stroke-dasharray="9 9"/><path d="M82 128l4-18M82 128l18-4"/>
-  <path d="M310 206C310 160 340 130 340 100" stroke-dasharray="9 9"/>
-  <path d="M230 218V112" stroke="#E86A24" stroke-width="5"/><path d="M216 126l14-18 14 18" stroke="#E86A24" stroke-width="5"/>
-</svg>`;
+const b64 = (rel) => readFileSync(path.join(ROOT, rel)).toString('base64');
+const FONTS = [['Barlow', 400, 'barlow-latin-400-normal'], ['Barlow', 700, 'barlow-latin-700-normal'],
+  ['Barlow Condensed', 700, 'barlow-condensed-latin-700-normal'], ['Barlow Condensed', 800, 'barlow-condensed-latin-800-normal']]
+  .map(([f, w, file]) => `@font-face{font-family:"${f}";font-weight:${w};src:url(data:font/woff2;base64,${b64(`fonts/${file}.woff2`)}) format("woff2")}`).join('\n');
+const shot = (file) => `data:image/jpeg;base64,${b64(`img/${file}`)}`;
 
+/* The storefront's tokens, as literal values. */
+const COACH_CSS = `
+  ${FONTS}
+  *{box-sizing:border-box;margin:0}
+  body{width:1200px;height:630px;overflow:hidden;position:relative;background:#0B0E14;color:#F5F7FA;font-family:"Barlow",Arial,sans-serif}
+  .in{position:absolute;left:0;top:0;bottom:0;width:690px;padding:64px 0 60px 76px;display:flex;flex-direction:column;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:14px;font-family:"Barlow Condensed";font-weight:800;font-size:30px;letter-spacing:.06em;text-transform:uppercase}
+  .mk{display:grid;place-items:center;width:46px;height:46px;border:3px solid #F5F7FA;border-radius:5px;font-size:21px;letter-spacing:.02em}
+  .bars{display:flex;gap:8px;margin-bottom:18px}.bars i{width:40px;height:5px;border-radius:3px;background:#DC3545}.bars i+i{background:#2563EB}
+  .eyebrow{font-family:"Barlow Condensed";font-weight:700;font-size:22px;letter-spacing:.16em;text-transform:uppercase;color:#94A3B8}
+  h1{font-family:"Barlow Condensed";font-weight:800;text-transform:uppercase;line-height:.98;letter-spacing:.01em;margin-top:12px}
+  .tag{font-family:"Barlow Condensed";font-weight:700;font-size:34px;line-height:1.1;margin-top:14px}
+  .sub{font-size:23px;line-height:1.4;color:#94A3B8;margin-top:12px;max-width:29ch}
+  .foot{display:flex;gap:14px}
+  .chip{border:2px solid #232B3A;border-top-width:5px;border-radius:8px;background:#141923;padding:12px 18px 14px}
+  .chip small{display:block;font-family:"Barlow Condensed";font-weight:700;font-size:17px;letter-spacing:.16em;text-transform:uppercase}
+  .chip b{display:block;font-family:"Barlow Condensed";font-weight:800;font-size:30px;text-transform:uppercase;line-height:1.05;margin-top:2px}
+  .chip.m{border-top-color:#DC3545}.chip.m small{color:#F87171}
+  .chip.t{border-top-color:#2563EB}.chip.t small{color:#60A5FA}
+  .chip.plain{border-top-width:2px;font-family:"Barlow";font-weight:700;font-size:21px;color:#F5F7FA}
+  .stage{position:absolute;right:0;top:0;bottom:0;width:510px;overflow:hidden;border-left:1px solid #232B3A}
+  .phone{position:absolute;width:246px;padding:8px;background:#141923;border:2px solid #232B3A;border-radius:34px;box-shadow:0 30px 60px rgba(0,0,0,.6)}
+  .phone img{display:block;width:100%;border-radius:26px}`;
 const IMAGES = [
   { file: 'og-card.jpg', w: 1200, h: 630, html: `
 <style>${BASE_CSS} body{width:1200px;height:630px} h1{font-size:78px;max-width:17ch} .sub{font-size:26px;max-width:46ch;margin-top:24px}</style>
@@ -94,34 +98,31 @@ const IMAGES = [
   </div>
 </div>` },
   { file: 'og-store.jpg', w: 1200, h: 630, html: `
-<style>${CHALK_CSS} body{width:1200px;height:630px} .frame{inset:22px} h1{font-size:150px;max-width:12ch;margin-top:8px} .tag{font-size:30px;margin-top:14px} .foot{gap:16px}</style>
-<div class="frame"></div><div class="in">
-  <div class="kicker"><span class="mk">CT</span><span>Coach Tee</span></div>
-  <div><h1>Film Room</h1><p class="tag">Pick your play. Put in the work.</p></div>
-  <div class="foot"><span class="box">The Blueprint <b>$99</b></span><span class="box">The Long Game <b>$29</b></span></div>
-  ${PLAY}
+<style>${COACH_CSS} h1{font-size:66px;text-wrap:balance}
+  .stage{background:radial-gradient(60% 70% at 30% 100%,rgba(220,53,69,.20),transparent 70%),radial-gradient(60% 70% at 80% 100%,rgba(37,99,235,.22),transparent 70%)}
+  .p1{left:38px;top:92px} .p2{left:236px;top:58px}</style>
+<div class="in">
+  <div class="brand"><span class="mk">CT</span><span>Coach Tee</span></div>
+  <div><div class="bars"><i></i><i></i></div><p class="eyebrow">Sexual health &amp; performance</p><h1>Sexual performance is built, not improvised.</h1></div>
+  <div class="foot"><span class="chip m"><small>01 / The Mindset</small><b>Bedroom Athlete</b></span><span class="chip t"><small>02 / The Training</small><b>The Blueprint</b></span></div>
+</div>
+<div class="stage">
+  <div class="phone p1"><img src="${shot('ba-jersey-480.jpg')}" alt=""></div>
+  <div class="phone p2"><img src="${shot('app-today-480.jpg')}" alt=""></div>
 </div>` },
-  { file: 'blueprint-cover.jpg', w: 1200, h: 900, html: `
-<style>${CHALK_CSS} body{width:1200px;height:900px} .frame{inset:30px} .in{padding:84px 96px 80px}
-  h1{font-size:236px;margin-top:0} .play{right:70px;top:74px;width:500px;height:375px;color:rgba(242,239,233,.62)} .by{font-size:50px}</style>
-<div class="frame"></div><div class="in">
-  <div></div>
-  <div><h1>The<br>Blue&shy;print</h1></div>
-  <div class="foot"><span class="by">By Coach Tee</span></div>
-  ${PLAY}
-</div>` },
-  { file: 'long-game-cover.jpg', w: 1200, h: 900, html: `
-<style>${CHALK_CSS} body{width:1200px;height:900px;background-color:#171a18}
-  .band{position:absolute;left:0;right:0;height:78px;background:#0e100f;border-color:rgba(242,239,233,.30);border-style:solid;border-width:0}
-  .band.top{top:0;border-bottom-width:2px} .band.bot{bottom:0;border-top-width:2px}
-  .band i{position:absolute;left:0;right:0;top:21px;height:36px;background:repeating-linear-gradient(90deg,transparent 0 22px,#2a2f2c 22px 54px,transparent 54px 76px)}
-  .in{padding:118px 96px 108px} h1{font-size:172px} .tag{font-size:50px;color:#F2EFE9;margin-top:24px;line-height:1.08;max-width:820px}
-  .ticks{display:flex;gap:0;align-items:flex-end;height:54px;width:100%;border-bottom:3px solid rgba(242,239,233,.45)} .ticks b{flex:1;border-left:3px solid rgba(242,239,233,.55);height:28px;position:relative} .ticks b:first-child{height:54px;border-color:#E86A24;border-left-width:6px}
-  .by{font-size:50px;margin-top:18px;display:block} .foot{display:block;border-top:0;padding-top:0}.foot:before{display:none}</style>
-<div class="band top"><i></i></div><div class="band bot"><i></i></div><div class="in">
-  <div></div>
-  <div><h1>The Long<br>Game</h1><p class="tag">11 principles for lifelong sexual health and performance</p></div>
-  <div class="foot"><div class="ticks"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><span class="by">By Coach Tee</span></div>
+  { file: 'og-blueprint.jpg', w: 1200, h: 630, html: `
+<style>${COACH_CSS} h1{font-size:98px;white-space:nowrap}
+  .stage{background:radial-gradient(70% 70% at 55% 100%,rgba(37,99,235,.24),transparent 70%)}
+  .p1{left:34px;top:98px} .p2{left:234px;top:56px}</style>
+<div class="in">
+  <div class="brand"><span class="mk">CT</span><span>Coach Tee</span></div>
+  <div><p class="eyebrow" style="color:#60A5FA">02 / The Training</p><h1>The Blueprint</h1><p class="tag">Train with purpose.</p>
+    <p class="sub">A structured training app with guided routines, daily habits, recovery tools and progress tracking.</p></div>
+  <div class="foot"><span class="chip plain">One-time payment</span><span class="chip plain">No subscription</span></div>
+</div>
+<div class="stage">
+  <div class="phone p1"><img src="${shot('app-sessions-480.jpg')}" alt=""></div>
+  <div class="phone p2"><img src="${shot('app-today-480.jpg')}" alt=""></div>
 </div>` },
 ];
 
