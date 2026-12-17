@@ -620,7 +620,10 @@ describe('onRequestPost, end to end against a stubbed Supabase', () => {
         lineItems = [{ price: { id: 'price_test_value' }, quantity: 1 }],
         /* What resolvePurchase finds. null models a refund whose completion
            has not arrived. */
-        resolveFinds = true } = {}) {
+        resolveFinds = true,
+        /* The Checkout Session(s) Stripe lists for a PaymentIntent. The
+           default is one session, whose line items are lineItems above. */
+        piSessions = [{ id: 'cs_test_1' }] } = {}) {
         const calls = [];
         const real = globalThis.fetch;
         let failed = false;
@@ -670,7 +673,14 @@ describe('onRequestPost, end to end against a stubbed Supabase', () => {
             /* Stripe's own API: the line-item read that proves which Price
                was bought. */
             if (u.includes('api.stripe.com') && u.includes('/line_items')) {
-                return ok(200, { data: lineItems });
+                return ok(200, { object: 'list', data: lineItems, has_more: false });
+            }
+            /* The ownership lookup behind a refund or dispute. Each session
+               carries the payment it was asked about, as Stripe's do. */
+            if (u.includes('api.stripe.com/v1/checkout/sessions?payment_intent=')) {
+                const pi = new URL(u).searchParams.get('payment_intent');
+                return ok(200, { object: 'list', has_more: false,
+                    data: piSessions.map(s => ({ payment_intent: pi, ...s })) });
             }
             if (u.includes('/rest/v1/rpc/revoke_if_unpaid')) return ok(200, revokeVerdict);
             if (u.includes('/rest/v1/rpc/')) return ok(200, true);
@@ -1484,5 +1494,467 @@ describe('price changes cannot bypass the paid-purchase check', () => {
             "price.type !== 'one_time'", 'STRIPE_PRICE_CENTS is not configured']) {
             expect(src, `the pre-flight does not check: ${why}`).toContain(why);
         }
+    });
+});
+
+/**
+ * TWO PRODUCTS, ONE STRIPE ACCOUNT.
+ *
+ * Bedroom Athlete is sold on the same live Stripe account, and Stripe sends
+ * its refunds and disputes to this endpoint too. Before ownership was checked
+ * they were recorded as out-of-order Blueprint refunds: another product's
+ * buyer was written into this ledger, a won dispute flipped that row to
+ * 'paid' and restored a revoked member with the same address, and a later
+ * genuine Blueprint refund for that address answered kept_paid.
+ *
+ * These run the real handler against a working in-memory copy of the ledger,
+ * the members table and the two SQL functions (revoke_if_unpaid and
+ * restore_if_paid, as written in 20261024090000_purchase_ledger.sql), and a
+ * Stripe account holding one session for each product, so a sequence of
+ * events can be replayed and the end state asserted.
+ */
+describe('two products on one Stripe account', () => {
+    const ENV_LIVE = {
+        STRIPE_WEBHOOK_SECRET: SECRET,
+        STRIPE_SECRET_KEY: 'sk_test_value',
+        STRIPE_PRICE_ID: 'price_blueprint',
+        SUPABASE_URL: 'https://stub.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
+        STRIPE_PRICE_CENTS: '9900',
+        STRIPE_CURRENCY: 'usd',
+        STRIPE_LIVEMODE: 'false',
+    };
+    const SHARED = 'shared.buyer@example.com';
+    /* What Stripe holds: one Blueprint session and one Bedroom Athlete
+       session (an inline price, so a price id that is not ours). */
+    const SESSIONS = {
+        cs_bp: { payment_intent: 'pi_bp', price: 'price_blueprint' },
+        cs_ba: { payment_intent: 'pi_ba', price: 'price_ba_inline' },
+    };
+
+    function world({ purchases = [], members = [] } = {}) {
+        const db = {
+            purchases: purchases.map((r, i) => ({ id: i + 1, provider: 'stripe', ...r })),
+            members: members.map(m => ({ user_id: null, revoked_at: null, pre_ledger: false, ...m })),
+            events: new Map(),
+        };
+        let nextId = db.purchases.length + 1;
+        const stripe = { down: false, calls: [] };
+        const rpcCalls = [];
+        const norm = (e) => String(e || '').trim().toLowerCase();
+        const paidFor = (email) => db.purchases.filter(p => p.email && norm(p.email) === norm(email) && p.status === 'paid').length;
+        const fns = {
+            revoke_if_unpaid: ({ p_email }) => {
+                if (paidFor(p_email) > 0) return 'kept_paid';
+                const rows = db.members.filter(m => norm(m.email) === norm(p_email));
+                if (!rows.length) return 'no_member';
+                if (rows.some(m => m.pre_ledger)) return 'kept_legacy';
+                for (const m of rows) { m.user_id = null; m.revoked_at = 'now'; }
+                return 'revoked';
+            },
+            restore_if_paid: ({ p_email }) => {
+                if (paidFor(p_email) === 0) return false;
+                for (const m of db.members) if (norm(m.email) === norm(p_email) && m.revoked_at) m.revoked_at = null;
+                return true;
+            },
+        };
+        const real = globalThis.fetch;
+        globalThis.fetch = async (url, opts = {}) => {
+            const u = new URL(String(url));
+            const method = opts.method || 'GET';
+            const body = opts.body ? JSON.parse(opts.body) : null;
+            const q = Object.fromEntries(u.searchParams);
+            const eq = (k) => (q[k] || '').replace(/^eq\./, '');
+            const json = (status, data) => new Response(
+                status === 204 ? null : JSON.stringify(data ?? null),
+                { status, headers: { 'content-type': 'application/json' } });
+
+            if (u.hostname === 'api.stripe.com') {
+                stripe.calls.push(u.pathname + u.search);
+                if (stripe.down) return json(500, { error: { message: 'simulated Stripe outage' } });
+                if (u.pathname === '/v1/checkout/sessions' && method === 'GET') {
+                    const pi = q.payment_intent;
+                    return json(200, { object: 'list', has_more: false, data: Object.entries(SESSIONS)
+                        .filter(([, s]) => s.payment_intent === pi).map(([id, s]) => ({ id, payment_intent: s.payment_intent })) });
+                }
+                const li = u.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)\/line_items$/);
+                if (li) {
+                    const s = SESSIONS[decodeURIComponent(li[1])];
+                    return s ? json(200, { object: 'list', has_more: false, data: [{ price: { id: s.price }, quantity: 1 }] })
+                        : json(404, {});
+                }
+                return json(404, {});
+            }
+            const p = u.pathname;
+            if (p === '/rest/v1/payment_events') {
+                if (method === 'POST') {
+                    const id = body[0].id;
+                    if (db.events.has(id)) return json(409, { code: '23505' });
+                    db.events.set(id, { status: 'processing', attempts: 1 });
+                    return json(201, [{ id }]);
+                }
+                const row = db.events.get(eq('id'));
+                if (method === 'GET') return json(200, row ? [row] : []);
+                if (row) Object.assign(row, body);
+                return json(204);
+            }
+            if (p === '/rest/v1/purchases') {
+                if (method === 'POST') {
+                    const r = body[0];
+                    if (db.purchases.some(x => x.provider === r.provider && x.provider_ref === r.provider_ref)) {
+                        return json(409, { code: '23505' });
+                    }
+                    db.purchases.push({ id: nextId++, ...r });
+                    return json(201, []);
+                }
+                const rows = q.id
+                    ? db.purchases.filter(x => String(x.id) === eq('id'))
+                    : db.purchases.filter(x => x.provider === eq('provider') && x.provider_ref === eq('provider_ref'));
+                if (method === 'GET') return json(200, rows.map(r => ({ ...r })));
+                if (method === 'PATCH') {
+                    for (const r of rows) Object.assign(r, body);
+                    return /return=representation/.test(opts.headers?.Prefer || '')
+                        ? json(200, rows.map(r => ({ ...r }))) : json(204);
+                }
+            }
+            if (p === '/rest/v1/members') {
+                if (method === 'POST') {
+                    const email = body[0].email;
+                    if (!db.members.some(m => norm(m.email) === norm(email))) {
+                        db.members.push({ email, user_id: null, revoked_at: null, pre_ledger: false });
+                    }
+                    return json(201, []);
+                }
+                if (method === 'PATCH') {
+                    for (const m of db.members) {
+                        if (norm(m.email) === norm(eq('email')) && m.user_id === null && m.revoked_at === null) Object.assign(m, body);
+                    }
+                    return json(204);
+                }
+            }
+            const rpc = p.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+            if (rpc && fns[rpc[1]]) { rpcCalls.push(rpc[1]); return json(200, fns[rpc[1]](body)); }
+            if (p.startsWith('/auth/v1/admin/users')) return json(200, []);
+            throw new Error(`unmodelled request ${method} ${u}`);
+        };
+        return { db, stripe, rpcCalls, restore: () => { globalThis.fetch = real; } };
+    }
+
+    let seq = 0;
+    const deliver = async (type, object, { env = ENV_LIVE, id } = {}) => {
+        const body = JSON.stringify({ id: id || `evt_x_${++seq}`, type, livemode: false, data: { object } });
+        const { header } = await sign(body);
+        return onRequestPost({
+            request: new Request('https://theblueprint.site/api/stripe-webhook', {
+                method: 'POST', headers: { 'Stripe-Signature': header }, body }),
+            env,
+        });
+    };
+    /* Bedroom Athlete's objects: $29, its own PaymentIntent. A dispute, like
+       Stripe's, carries no address; a refunded charge does. That is why the
+       harmful chain is a refund (which recorded the address) followed by a
+       dispute and a win on the same charge. */
+    const baRefund = () => ({ id: 'ch_ba', payment_intent: 'pi_ba', amount: 2900, amount_refunded: 2900,
+        currency: 'usd', billing_details: { email: SHARED } });
+    const baDispute = (status) => ({ id: 'dp_ba', payment_intent: 'pi_ba', charge: 'ch_ba', amount: 2900,
+        currency: 'usd', ...(status ? { status } : {}) });
+    /* The Blueprint's objects: $99, its own PaymentIntent and session. */
+    const bpCompletion = () => paidSession({ id: 'cs_bp', payment_intent: 'pi_bp',
+        customer_details: { email: SHARED } });
+    const bpRefund = () => ({ id: 'ch_bp', payment_intent: 'pi_bp', amount: 9900, amount_refunded: 9900,
+        currency: 'usd', billing_details: { email: SHARED } });
+    const bpDispute = (status) => ({ id: 'dp_bp', payment_intent: 'pi_bp', charge: 'ch_bp', amount: 9900,
+        currency: 'usd', ...(status ? { status } : {}) });
+    const refsIn = (db) => db.purchases.map(r => `${r.provider_ref}:${r.status}`).sort();
+
+    test('A BEDROOM ATHLETE REFUND WRITES NOTHING TO THE LEDGER AND TOUCHES NO ENTITLEMENT', async () => {
+        const w = world({
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'paid' }],
+            members: [{ email: SHARED, user_id: 'u1' }],
+        });
+        try {
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(200);
+            expect(refsIn(w.db), 'another product was written into the ledger').toEqual(['pi_bp:paid']);
+            expect(w.rpcCalls).toEqual([]);
+            expect(w.db.members[0]).toMatchObject({ user_id: 'u1', revoked_at: null });
+        } finally { w.restore(); }
+    });
+
+    test('A BEDROOM ATHLETE DISPUTE WRITES NOTHING TO THE LEDGER', async () => {
+        const w = world();
+        try {
+            expect((await deliver('charge.dispute.created', baDispute())).status).toBe(200);
+            expect(w.db.purchases, 'a dispute for another product was recorded').toEqual([]);
+            expect(w.rpcCalls).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A BEDROOM ATHLETE DISPUTE WIN CANNOT RESTORE A REVOKED BLUEPRINT MEMBER', async () => {
+        /* The member bought the Blueprint, was refunded and revoked, and also
+           bought Bedroom Athlete with the same address. */
+        const w = world({
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'refunded' }],
+            members: [{ email: SHARED, revoked_at: 'earlier' }],
+        });
+        try {
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(200);
+            expect((await deliver('charge.dispute.created', baDispute())).status).toBe(200);
+            expect((await deliver('charge.dispute.closed', baDispute('won'))).status).toBe(200);
+            expect(w.db.members[0].revoked_at, 'ANOTHER PRODUCT\'S DISPUTE WIN RESTORED BLUEPRINT ACCESS')
+                .toBe('earlier');
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect(w.rpcCalls).not.toContain('restore_if_paid');
+        } finally { w.restore(); }
+    });
+
+    test('AFTER A BEDROOM ATHLETE DISPUTE WIN, A LATER BLUEPRINT REFUND STILL REVOKES', async () => {
+        const w = world();
+        try {
+            await deliver('charge.refunded', baRefund());
+            await deliver('charge.dispute.created', baDispute());
+            await deliver('charge.dispute.closed', baDispute('won'));
+            expect((await deliver('checkout.session.completed', bpCompletion())).status).toBe(200);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0].revoked_at).toBe(null);
+            expect((await deliver('charge.refunded', bpRefund())).status).toBe(200);
+            expect(w.db.members[0].revoked_at,
+                'A REFUNDED BLUEPRINT MEMBER KEPT ACCESS on another product\'s paid row').not.toBe(null);
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+        } finally { w.restore(); }
+    });
+
+    test('A ROW LEFT BY THE OLD CODE IS NOT FLIPPED TO PAID BY A LATER WIN', async () => {
+        /* Contamination recorded before ownership was checked. A won dispute
+           must not turn it into a paid purchase or restore anyone. */
+        const w = world({
+            purchases: [
+                { provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'refunded' },
+                { provider_ref: 'pi_ba', email: SHARED, amount_cents: 2900, currency: 'usd', status: 'disputed' },
+            ],
+            members: [{ email: SHARED, revoked_at: 'earlier' }],
+        });
+        try {
+            expect((await deliver('charge.dispute.closed', baDispute('won'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_ba:disputed', 'pi_bp:refunded']);
+            expect(w.db.members[0].revoked_at).toBe('earlier');
+        } finally { w.restore(); }
+    });
+
+    test('a Blueprint refund that arrives before its completion is still recorded, and the completion is refused', async () => {
+        const w = world();
+        try {
+            expect((await deliver('charge.refunded', bpRefund())).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect((await deliver('checkout.session.completed', bpCompletion())).status).toBe(200);
+            expect(w.db.members, 'a refunded buyer was granted access').toEqual([]);
+            expect(w.db.purchases[0]).toMatchObject({ status: 'refunded', email: SHARED });
+        } finally { w.restore(); }
+    });
+
+    test('a Blueprint dispute that arrives before its completion is still recorded', async () => {
+        const w = world();
+        try {
+            expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('the Blueprint purchase, dispute and won dispute still revoke and then restore', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(w.db.members[0].revoked_at).toBe(null);
+            await deliver('charge.dispute.created', bpDispute());
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+            expect(w.db.members[0].revoked_at).toBe(null);
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+        } finally { w.restore(); }
+    });
+
+    test('a Blueprint refund after its completion revokes, with no new call to Stripe', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            const before = w.stripe.calls.length;
+            expect((await deliver('charge.refunded', bpRefund())).status).toBe(200);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+            expect(w.stripe.calls.slice(before), 'a matched refund now depends on Stripe').toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('WHEN STRIPE CANNOT SAY WHOSE PAYMENT IT IS, NOTHING IS WRITTEN AND STRIPE IS ASKED TO RETRY', async () => {
+        const w = world({ members: [{ email: SHARED, revoked_at: 'earlier' }],
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'disputed' }] });
+        try {
+            w.stripe.down = true;
+            const refund = await deliver('charge.refunded', baRefund(), { id: 'evt_retry_1' });
+            expect(refund.status).toBe(500);
+            expect(w.db.events.get('evt_retry_1').status, 'the event was marked done').toBe('processing');
+            const win = await deliver('charge.dispute.closed', bpDispute('won'));
+            expect(win.status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members[0].revoked_at).toBe('earlier');
+            expect(w.rpcCalls).toEqual([]);
+            /* Stripe recovers and retries: the retry decides correctly. */
+            w.stripe.down = false;
+            expect((await deliver('charge.refunded', baRefund(), { id: 'evt_retry_1' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+            expect(w.db.members[0].revoked_at).toBe(null);
+        } finally { w.restore(); }
+    });
+
+    test('a lookup that finds the session but cannot read what it bought writes nothing and is retried', async () => {
+        /* The session list answers, the line-item read fails: still unknown. */
+        const w = world();
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => (String(url).includes('/line_items')
+            ? new Response('{}', { status: 503 }) : modelled(url, opts));
+        try {
+            const res = await deliver('charge.refunded', bpRefund(), { id: 'evt_li_fail' });
+            expect(res.status).toBe(500);
+            expect(w.db.purchases).toEqual([]);
+            expect(w.db.events.get('evt_li_fail').status).toBe('processing');
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test('a key without permission (403) is a failure to check, not an answer: nothing written, retried', async () => {
+        const w = world({ members: [{ email: SHARED, revoked_at: 'earlier' }],
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'disputed' }] });
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => (String(url).includes('api.stripe.com')
+            ? new Response('{"error":{"type":"invalid_request_error"}}', { status: 403 }) : modelled(url, opts));
+        try {
+            expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);   // matched: no lookup needed
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(500);
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test('without the Stripe key or the Price id, an unmatched refund writes nothing and is retried', async () => {
+        for (const env of [{ ...ENV_LIVE, STRIPE_SECRET_KEY: undefined }, { ...ENV_LIVE, STRIPE_PRICE_ID: undefined }]) {
+            const w = world();
+            try {
+                expect((await deliver('charge.refunded', bpRefund(), { env })).status).toBe(500);
+                expect(w.db.purchases).toEqual([]);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('a refund for a payment no Checkout Session created is acknowledged and writes nothing', async () => {
+        const w = world();
+        try {
+            const res = await deliver('charge.refunded', { ...bpRefund(), payment_intent: 'pi_dashboard_charge' });
+            expect(res.status).toBe(200);
+            expect(w.db.purchases).toEqual([]);
+            expect(w.stripe.calls).toEqual(['/v1/checkout/sessions?payment_intent=pi_dashboard_charge&limit=2']);
+        } finally { w.restore(); }
+    });
+
+    /* Each case replaces one of Stripe's two answers with an incomplete or
+       ambiguous one. pi is the payment asked about; sid the session. */
+    const listOf = (pi, extra = {}) => ({ object: 'list', has_more: false,
+        data: Object.entries(SESSIONS).filter(([, s]) => s.payment_intent === pi)
+            .map(([id, s]) => ({ id, payment_intent: s.payment_intent })), ...extra });
+    const itemsOf = (sid, extra = {}) => ({ object: 'list', has_more: false,
+        data: [{ price: { id: SESSIONS[sid].price }, quantity: 1 }], ...extra });
+    const INCOMPLETE = {
+        'session list without has_more': { list: (pi) => { const b = listOf(pi); delete b.has_more; return b; } },
+        'session list with has_more true': { list: (pi) => listOf(pi, { has_more: true }) },
+        'session list that is not a list object': { list: (pi) => { const b = listOf(pi); delete b.object; return b; } },
+        'empty session list that is not complete': { list: () => ({ object: 'list', data: [], has_more: true }) },
+        'a session for a different payment (filter ignored)': { list: (pi) => ({ object: 'list', has_more: false,
+            data: [{ id: pi === 'pi_bp' ? 'cs_ba' : 'cs_bp', payment_intent: pi === 'pi_bp' ? 'pi_ba' : 'pi_bp' }] }) },
+        'a session without its payment': { list: (pi) => ({ object: 'list', has_more: false,
+            data: listOf(pi).data.map(({ id }) => ({ id })) }) },
+        'line items: empty list': { items: (sid) => itemsOf(sid, { data: [] }) },
+        'line items: has_more true': { items: (sid) => itemsOf(sid, { has_more: true }) },
+        'line items: without has_more': { items: (sid) => { const b = itemsOf(sid); delete b.has_more; return b; } },
+        'line items: an item without a price': { items: (sid) => itemsOf(sid, { data: [{ quantity: 1 }] }) },
+        'line items: a price without an id': { items: (sid) => itemsOf(sid, { data: [{ price: {}, quantity: 1 }] }) },
+        'line items: an item without a quantity': { items: (sid) => itemsOf(sid, { data: [{ price: { id: SESSIONS[sid].price } }] }) },
+    };
+    const answering = (w, c) => {
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => {
+            const u = new URL(String(url));
+            const li = u.pathname.match(/^\/v1\/checkout\/sessions\/([^/]+)\/line_items$/);
+            if (u.hostname === 'api.stripe.com' && u.pathname === '/v1/checkout/sessions' && c.list) {
+                return new Response(JSON.stringify(c.list(u.searchParams.get('payment_intent'))), { status: 200 });
+            }
+            if (u.hostname === 'api.stripe.com' && li && c.items) {
+                return new Response(JSON.stringify(c.items(decodeURIComponent(li[1]))), { status: 200 });
+            }
+            return modelled(url, opts);
+        };
+        return () => { globalThis.fetch = modelled; w.restore(); };
+    };
+
+    test.each(Object.keys(INCOMPLETE))('AN INCOMPLETE OR AMBIGUOUS ANSWER IS NOT AN ANSWER (%s): nothing written, retried', async (name) => {
+        const c = INCOMPLETE[name];
+        /* A genuine Blueprint refund arriving before its completion. */
+        let w = world(); let done = answering(w, c);
+        try {
+            const res = await deliver('charge.refunded', bpRefund(), { id: 'evt_bp_ooo' });
+            expect(res.status, 'an incomplete answer was taken as a definite one').toBe(500);
+            expect(w.db.purchases).toEqual([]);
+            expect(w.db.events.get('evt_bp_ooo').status).toBe('processing');
+        } finally { done(); }
+        /* A Bedroom Athlete refund. */
+        w = world(); done = answering(w, c);
+        try {
+            expect((await deliver('charge.refunded', baRefund())).status).toBe(500);
+            expect(w.db.purchases, 'another product was recorded on an incomplete answer').toEqual([]);
+        } finally { done(); }
+        /* A genuine Blueprint dispute won, on a recorded purchase. */
+        w = world({ members: [{ email: SHARED, revoked_at: 'earlier' }],
+            purchases: [{ provider_ref: 'pi_bp', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'disputed' }] });
+        done = answering(w, c);
+        try {
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members[0].revoked_at).toBe('earlier');
+            expect(w.rpcCalls).toEqual([]);
+        } finally { done(); }
+    });
+
+    test('complete answers still decide: another Price, two items or a quantity of two is not ours', async () => {
+        for (const data of [
+            [{ price: { id: 'price_other' }, quantity: 1 }],
+            [{ price: { id: 'price_blueprint' }, quantity: 1 }, { price: { id: 'price_extra' }, quantity: 1 }],
+            [{ price: { id: 'price_blueprint' }, quantity: 2 }],
+        ]) {
+            const w = world(); const done = answering(w, { items: (sid) => itemsOf(sid, { data }) });
+            try {
+                expect((await deliver('charge.refunded', bpRefund())).status).toBe(200);
+                expect(w.db.purchases).toEqual([]);
+            } finally { done(); }
+        }
+    });
+
+    test('the purchase path keeps its existing line-item handling (strict is the ownership check\'s alone)', () => {
+        const s = read('functions/api/stripe-webhook.js');
+        const calls = (s.match(/sessionBoughtOurPrice\(env, [^)]*\)/g) || [])
+            .filter(c => !c.includes('sessionId')).sort();
+        expect(calls).toEqual(['sessionBoughtOurPrice(env, obj.id)',
+            'sessionBoughtOurPrice(env, s.id, { strict: true })'].sort());
+    });
+
+    test('paymentIntentBoughtOurPrice refuses to guess on an answer it cannot read', async () => {
+        const real = globalThis.fetch;
+        const answer = (data) => { globalThis.fetch = async () => new Response(JSON.stringify(data), { status: 200 }); };
+        try {
+            answer({ object: 'list', has_more: false, data: [{ id: 'cs_a', payment_intent: 'pi_x' }, { id: 'cs_b', payment_intent: 'pi_x' }] });
+            await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/2 sessions/);
+            answer({ object: 'list' });
+            await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/incomplete/);
+            globalThis.fetch = async () => { throw new Error('network down'); };
+            await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/network down/);
+        } finally { globalThis.fetch = real; }
     });
 });

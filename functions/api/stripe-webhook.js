@@ -452,25 +452,25 @@ async function describeRevocation(env, email, cause) {
  * amount check then fails until STRIPE_PRICE_CENTS is updated as well. Both
  * failures refuse access rather than granting it.
  */
-async function sessionBoughtOurPrice(env, sessionId) {
+const stripeHeaders = (env) => ({
+  Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+  /* Omitted unless STRIPE_API_VERSION is set, so the account's own
+     default applies. Pinning a version the account cannot serve would
+     fail every call, and the fields this code reads (mode,
+     payment_status, amount_subtotal, amount_total, currency,
+     payment_intent, client_reference_id, customer_details.email) have
+     been stable across versions for years. Set the variable only to
+     match a webhook endpoint deliberately pinned in the dashboard. */
+  ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
+});
+
+async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
   if (!env.STRIPE_SECRET_KEY) return { ok: false, why: 'STRIPE_SECRET_KEY is not configured' };
   if (!env.STRIPE_PRICE_ID) return { ok: false, why: 'STRIPE_PRICE_ID is not configured' };
 
   const res = await fetch(
     `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
-    {
-      headers: {
-        Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
-        /* Omitted unless STRIPE_API_VERSION is set, so the account's own
-           default applies. Pinning a version the account cannot serve would
-           fail every call, and the fields this code reads (mode,
-           payment_status, amount_subtotal, amount_total, currency,
-           payment_intent, client_reference_id, customer_details.email) have
-           been stable across versions for years. Set the variable only to
-           match a webhook endpoint deliberately pinned in the dashboard. */
-        ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
-      },
-    });
+    { headers: stripeHeaders(env) });
   if (!res.ok) {
     /* Thrown rather than refused, so the event stays retryable. A transient
        Stripe error must not permanently deny a real purchase. */
@@ -479,6 +479,20 @@ async function sessionBoughtOurPrice(env, sessionId) {
   const body = await res.json().catch(() => null);
   const items = body && Array.isArray(body.data) ? body.data : null;
   if (!items) throw new Error('line_items response had no data array');
+
+  /* STRICT, for the ownership check behind refunds and disputes only. There a
+     "no" discards the event for good, so only a COMPLETE answer may say no:
+     the whole list (has_more false), at least one item, and every item with a
+     price id and an integer quantity. Anything less is a failure to check,
+     thrown so the event is retried. The purchase path keeps its existing
+     behaviour; strict is not passed there. */
+  if (strict) {
+    if (body.has_more !== false) throw new Error('line_items answer was incomplete: has_more was not false');
+    if (items.length === 0) throw new Error('line_items answer listed no items');
+    if (items.some(it => !it || !it.price || typeof it.price.id !== 'string' || !Number.isInteger(it.quantity))) {
+      throw new Error('line_items answer had an item without a price id or an integer quantity');
+    }
+  }
 
   if (items.length !== 1) {
     return { ok: false, why: `session had ${items.length} line items, expected 1` };
@@ -491,6 +505,70 @@ async function sessionBoughtOurPrice(env, sessionId) {
     return { ok: false, why: `quantity was ${items[0].quantity}, expected 1` };
   }
   return { ok: true };
+}
+
+/**
+ * DOES THIS PAYMENT BELONG TO THE BLUEPRINT?
+ *
+ * Stripe sends every event on the account to every endpoint subscribed to its
+ * type. Another product sold on the same account (Bedroom Athlete today) has
+ * its refunds and disputes delivered here too, and to this handler they look
+ * exactly like an out-of-order Blueprint refund: a reference the ledger has
+ * never seen. Recording them wrote another product's customer into this
+ * ledger, and a won dispute then flipped that row to 'paid', restored a
+ * revoked member with the same address, and made revoke_if_unpaid answer
+ * kept_paid for a later genuine Blueprint refund.
+ *
+ * So before a refund or dispute may write a row the ledger has never seen, or
+ * a won dispute may restore anything, ownership is proven the same way a
+ * completion proves it: find the Checkout Session that created this
+ * PaymentIntent and require it to have bought STRIPE_PRICE_ID, quantity one.
+ *
+ *   { ok: true }          a Blueprint purchase
+ *   { ok: false, why }    Stripe says it is not: no Checkout Session at all,
+ *                         or a session that bought something else
+ *   throws                ownership could not be established (Stripe error,
+ *                         malformed or incomplete answer, a session for another
+ *                         payment, missing configuration). Nothing is
+ *                         written and the event stays retryable, because
+ *                         guessing in either direction is wrong: a guess of
+ *                         "ours" contaminates the ledger, a guess of "not
+ *                         ours" drops a genuine out-of-order refund.
+ *
+ * KNOWN LIMIT, DOCUMENTED RATHER THAN HANDLED: ownership is the CURRENT
+ * STRIPE_PRICE_ID. If the Price is ever changed, a won dispute on a purchase
+ * made at the old Price is answered "not ours" and must be restored by hand.
+ * See README-DEPLOY.md, STRIPE_PRICE_ID.
+ */
+async function paymentIntentBoughtOurPrice(env, paymentIntentId) {
+  if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {
+    throw new Error('cannot check product ownership: STRIPE_SECRET_KEY or STRIPE_PRICE_ID is not configured');
+  }
+  const res = await fetch(
+    `https://api.stripe.com/v1/checkout/sessions?payment_intent=${encodeURIComponent(paymentIntentId)}&limit=2`,
+    { headers: stripeHeaders(env) });
+  if (!res.ok) throw new Error(`checkout session lookup failed: ${res.status}`);
+  const body = await res.json().catch(() => null);
+  /* Only a complete list can say "no session": a list object, its data, and
+     has_more false. Anything else is a failure to check. */
+  if (!body || body.object !== 'list' || !Array.isArray(body.data) || body.has_more !== false) {
+    throw new Error('checkout session lookup answer was incomplete');
+  }
+  const sessions = body.data;
+  if (sessions.length === 0) return { ok: false, why: 'no Checkout Session created this payment' };
+  if (sessions.length > 1) {
+    throw new Error(`checkout session lookup returned ${sessions.length} sessions for one payment`);
+  }
+  /* The session must be for THIS payment. Were the filter ever ignored, the
+     list would hold some other session, and judging that one could file
+     another product's refund as ours. */
+  const s = sessions[0];
+  const sessionPi = s && (typeof s.payment_intent === 'string' ? s.payment_intent
+    : (s.payment_intent && s.payment_intent.id));
+  if (!s || typeof s.id !== 'string' || sessionPi !== paymentIntentId) {
+    throw new Error('checkout session lookup returned a session for a different or unknown payment');
+  }
+  return sessionBoughtOurPrice(env, s.id, { strict: true });
 }
 
 /* ── Product identity ────────────────────────────────────────────────────── */
@@ -721,6 +799,13 @@ export async function onRequestPost({ request, env }) {
         }
         const email = await resolvePurchase(env, ref, 'refunded');
         if (!email) {
+          /* Either another product's refund or an out-of-order Blueprint
+             one. Only the second may be recorded. */
+          const ours = await paymentIntentBoughtOurPrice(env, ref);
+          if (!ours.ok) {
+            console.error(`Stripe: refund for ${ref} is not this product (${ours.why}); nothing written`);
+            return finish('refund for another product, nothing written');
+          }
           /* Out of order: the completion has not arrived yet. Record the
              refund against this reference so the completion, when it
              lands, is refused rather than granting access to someone whose
@@ -743,6 +828,11 @@ export async function onRequestPost({ request, env }) {
         if (!ref) return finish('dispute without a reference');
         const email = await resolvePurchase(env, ref, 'disputed');
         if (!email) {
+          const ours = await paymentIntentBoughtOurPrice(env, ref);
+          if (!ours.ok) {
+            console.error(`Stripe: dispute for ${ref} is not this product (${ours.why}); nothing written`);
+            return finish('dispute for another product, nothing written');
+          }
           const noted = await recordUnmatchedResolution(env, {
             ref, status: 'disputed', email: chargeEmail(obj),
             amountCents: obj.amount ?? null,
@@ -762,6 +852,14 @@ export async function onRequestPost({ request, env }) {
         if (obj.status !== 'won') {
           console.log(`Stripe: dispute closed ${obj.status}, access stays revoked`);
           return finish(`dispute ${obj.status}`);
+        }
+        /* Checked BEFORE the ledger is touched. A row for this reference may
+           already exist from before ownership was checked, and flipping it
+           to 'paid' is what restores access. */
+        const ours = await paymentIntentBoughtOurPrice(env, ref);
+        if (!ours.ok) {
+          console.error(`Stripe: dispute win for ${ref} is not this product (${ours.why}); nothing changed`);
+          return finish('dispute win for another product, nothing changed');
         }
         const email = await resolvePurchase(env, ref, 'paid');
         if (!email) return finish('dispute win matched nothing');
@@ -802,4 +900,5 @@ export const __test = {
   verifySignature, constantTimeEqual, notAPurchase, isPlausibleEmail,
   redactEmail, sessionEmail, chargeEmail, claimEvent, describeRevocation,
   recordPurchase, recordUnmatchedResolution, sessionBoughtOurPrice,
+  paymentIntentBoughtOurPrice,
 };
