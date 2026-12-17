@@ -189,6 +189,175 @@ describe('/blueprint/ in the same design, with its screenshots and checkout', ()
     }
 });
 
+/* The reviews on /blueprint/, measured against the owner's brief: Terry H.'s report across the top, then six cards,
+   three across from 1024px, two from 768px, one below, always in the same reading order. Their exact words are held in
+   tests/blueprintReviews.test.js; this is what a browser makes of them. */
+const REVIEWERS = ['TERRY H.', 'JOHN D.', 'BRYCE P.', 'CARLOS M.', 'MATT S.', 'RICK M.', 'ANDREW S.'];
+const TAGS = { 'TERRY H.': 'COACHING + THE BLUEPRINT', 'JOHN D.': '6 MONTHS ON THE BLUEPRINT', 'BRYCE P.': '3 MONTHS OF PELVIC FLOOR WORK',
+    'MATT S.': '8 MONTHS ON GIRTH ROUTINE', 'RICK M.': '2 MONTHS OF MANUAL ROUTINES' };
+const columnsAt = (w) => (w >= 1024 ? 3 : w >= 768 ? 2 : 1);
+
+/** WCAG 2 contrast ratio of two computed rgb() colours. */
+function contrast(a, b) {
+    const lum = (c) => {
+        const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Everything the brief fixes about the section, read from the page. */
+const reviewMetrics = () => {
+    const cs = (el) => getComputedStyle(el);
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top + scrollY, w: r.width, h: r.height, right: r.right, bottom: r.bottom + scrollY }; };
+    const grid = document.querySelector('#proof .quotes');
+    const cards = [...grid.children].map((f) => {
+        const who = f.querySelector('.who'), tag = f.querySelector('.tag'), dot = f.querySelector('.dot');
+        const cap = f.querySelector('figcaption'), q = f.querySelector('blockquote p');
+        /* Whether the dot is actually painted, clipping included: bring the caption on screen and hit-test the dot's
+           middle. A dot outside the caption's box but not clipped would still paint, in the card's padding. */
+        let dotPainted = null;
+        if (dot) {
+            cap.scrollIntoView({ behavior: 'instant', block: 'center' });
+            const d = dot.getBoundingClientRect(), hit = document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2);
+            dotPainted = !!hit && dot.contains(hit);
+        }
+        const capR = cap.getBoundingClientRect(), whoR = who.getBoundingClientRect();
+        return {
+            featured: f.classList.contains('featured'), box: box(f),
+            name: who.innerText.trim(), nameStyle: [cs(who).fontSize, cs(who).fontWeight, cs(who).color],
+            tag: tag ? tag.innerText.replace('·', '').trim() : null,
+            tagStyle: tag && [cs(tag).fontSize, cs(tag).fontWeight, cs(tag).color, cs(tag).letterSpacing],
+            /* A tag with no room beside the name drops beneath it; its dot must then be clipped, not start the line. */
+            tagBelow: tag ? tag.getBoundingClientRect().top > whoR.top + whoR.height / 2 : null,
+            dotPainted,
+            dotHidden: dot && dot.getAttribute('aria-hidden'),
+            /* The name is at the foot: below the caption there is only the card's own padding and border. */
+            footGap: f.getBoundingClientRect().bottom - capR.bottom - parseFloat(cs(f).paddingBottom) - parseFloat(cs(f).borderBottomWidth),
+            quote: { size: cs(q).fontSize, color: cs(q).color, clipped: q.scrollHeight > q.clientHeight + 1 || q.scrollWidth > q.clientWidth + 1 },
+            card: { bg: cs(f).backgroundColor, border: [cs(f).borderTopWidth, cs(f).borderTopColor], accent: [cs(f).borderLeftWidth, cs(f).borderLeftColor], radius: cs(f).borderTopLeftRadius, pad: cs(f).paddingTop },
+        };
+    });
+    const disclaimer = [...document.querySelectorAll('#proof p')].find((p) => /individual\s+results/.test(p.textContent));
+    const cta = document.querySelector('#proof .proof-cta .btn'), block = cta.parentElement, bs = cs(block);
+    return {
+        cols: cs(grid).gridTemplateColumns.split(' ').length, gap: [cs(grid).rowGap, cs(grid).columnGap], grid: box(grid), cards,
+        disclaimer: { box: box(disclaimer), size: cs(disclaimer).fontSize },
+        cta: { box: box(cta), text: cta.textContent.replace(/\s+/g, ' ').trim(), href: cta.getAttribute('href'), bg: cs(cta).backgroundColor, fg: cs(cta).color,
+            radius: cs(cta).borderTopLeftRadius, heading: block.querySelector('h3').innerText.trim(), block: box(block),
+            inner: block.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight) },
+        scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+    };
+};
+
+describe('/blueprint/ reviews: seven reports, Terry H. featured, in one reading order at every width', () => {
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: ${columnsAt(w)} across, rows of one height, names at the foot, no stray dot, nothing clipped, then the button to the offer`, async () => {
+            const page = await open('/blueprint/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const m = await page.evaluate(reviewMetrics);
+                const cols = columnsAt(w), wide = w >= 768;
+                expect(m.cards.map((c) => c.name)).toEqual(REVIEWERS);
+                expect(m.cards.map((c) => c.tag)).toEqual(REVIEWERS.map((n) => TAGS[n] ?? null));
+                expect(m.cols).toBe(cols);
+                expect(m.gap).toEqual(wide ? ['24px', '24px'] : ['16px', '16px']);
+
+                const [featured, ...six] = m.cards;
+                expect(featured.featured && six.every((c) => !c.featured)).toBe(true);
+                expect(Math.abs(featured.box.w - m.grid.w), 'the featured card spans the section').toBeLessThan(1);
+                expect(six[0].box.y).toBeGreaterThan(featured.box.bottom);
+                /* Row by row in the brief's order: one top and one height per row, left to right, rows one under another. */
+                for (let i = 0; i < six.length; i += cols) {
+                    const row = six.slice(i, i + cols), n = i / cols + 1;
+                    expect(Math.max(...row.map((c) => c.box.y)) - Math.min(...row.map((c) => c.box.y)), `row ${n} tops`).toBeLessThan(1);
+                    expect(Math.max(...row.map((c) => c.box.h)) - Math.min(...row.map((c) => c.box.h)), `row ${n} heights`).toBeLessThan(1);
+                    for (let j = 1; j < row.length; j++) expect(row[j].box.x, `row ${n} order`).toBeGreaterThan(row[j - 1].box.right);
+                    if (i) expect(row[0].box.y, `row ${n} sits below row ${n - 1}`).toBeGreaterThan(six[i - 1].box.bottom);
+                }
+
+                for (const c of m.cards) {
+                    expect(c.card, c.name).toEqual({ bg: 'rgb(20, 25, 35)', border: ['1px', 'rgb(35, 43, 58)'], accent: ['4px', 'rgb(37, 99, 235)'], radius: '8px',
+                        pad: c.featured ? (wide ? '32px' : '22px') : (wide ? '24px' : '20px') });
+                    expect(c.quote, c.name).toEqual({ size: c.featured && wide ? '18px' : '16px', color: 'rgb(245, 247, 250)', clipped: false });
+                    expect(c.nameStyle, c.name).toEqual(['14px', '700', 'rgb(245, 247, 250)']);
+                    expect(Math.abs(c.footGap), `${c.name}'s name is not at the foot of the card`).toBeLessThan(1);
+                    if (c.tag) {
+                        expect(c.tagStyle, c.name).toEqual(['12px', '600', 'rgb(148, 163, 184)', '0.48px']);
+                        expect(c.dotHidden, `${c.name}'s dot is read aloud`).toBe('true');
+                        expect(c.dotPainted, `${c.name}'s dot ${c.tagBelow ? 'shows beside the line under the name' : 'is missing between name and tag'}`).toBe(!c.tagBelow);
+                    }
+                }
+
+                expect(m.disclaimer.box.y, 'the disclaimer sits straight under the reports').toBeGreaterThan(m.cards.at(-1).box.bottom);
+                expect(m.disclaimer.size).toBe('14px');
+                expect(m.cta).toMatchObject({ text: 'Get The Blueprint · $99', href: '#get', bg: 'rgb(37, 99, 235)', fg: 'rgb(255, 255, 255)', radius: '4px', heading: 'READY TO PUT IN THE WORK?' });
+                expect(m.cta.box.h, 'the button is one line and a full thumb target').toBe(54);
+                expect(m.cta.block.y).toBeGreaterThan(m.disclaimer.box.bottom);
+                if (w <= 560) expect(Math.abs(m.cta.box.w - m.cta.inner), 'the button is full width on a phone').toBeLessThan(1);
+                expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
+                expect(page.errors).toEqual([]);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    test('the grid turns at the brief\'s widths: 767px one column, 768px and 1023px two, 1024px three', async () => {
+        const page = await open('/blueprint/', 767);
+        try {
+            for (const [w, cols] of [[767, 1], [768, 2], [1023, 2], [1024, 3]]) {
+                await page.setViewportSize({ width: w, height: 900 });
+                expect(await page.evaluate(() => getComputedStyle(document.querySelector('#proof .quotes')).gridTemplateColumns.split(' ').length), `${w}px`).toBe(cols);
+            }
+        } finally { await page.close(); }
+    }, 60_000);
+
+    test('every text colour in the section meets WCAG AA against what it sits on', async () => {
+        const page = await open('/blueprint/', 390, 844);
+        try {
+            const pairs = await page.evaluate(() => {
+                const cs = (el) => getComputedStyle(el);
+                const card = document.querySelector('#proof .quote'), block = document.querySelector('#proof .proof-cta');
+                const disclaimer = [...document.querySelectorAll('#proof p')].find((p) => /individual\s+results/.test(p.textContent));
+                return {
+                    quote: [cs(card.querySelector('blockquote p')).color, cs(card).backgroundColor],
+                    name: [cs(card.querySelector('.who')).color, cs(card).backgroundColor],
+                    tag: [cs(card.querySelector('.tag')).color, cs(card).backgroundColor],
+                    disclaimer: [cs(disclaimer).color, cs(document.body).backgroundColor],
+                    ctaHeading: [cs(block.querySelector('h3')).color, cs(block).backgroundColor],
+                    ctaCopy: [cs(block.querySelector('p')).color, cs(block).backgroundColor],
+                    button: [cs(block.querySelector('.btn')).color, cs(block.querySelector('.btn')).backgroundColor],
+                    assurance: [cs(block.querySelector('.purchase-assurance')).color, cs(block).backgroundColor],
+                };
+            });
+            for (const [what, [fg, bg]] of Object.entries(pairs)) expect(contrast(fg, bg), `${what}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        } finally { await page.close(); }
+    }, 60_000);
+
+    test('the button after the reports shows hover, press and keyboard focus, then opens the existing offer and checkout', async () => {
+        const page = await open('/blueprint/', 1440, 900);
+        try {
+            const cta = page.locator('#proof .proof-cta .btn');
+            const look = () => cta.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, outline: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`, transform: s.transform }; });
+            /* Keyboard: Tab on to the next link and Shift+Tab back, so the focus ring is the one a keyboard user sees. */
+            await cta.focus();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Shift+Tab');
+            expect(await cta.evaluate((el) => el === document.activeElement && el.matches(':focus-visible'))).toBe(true);
+            expect((await look()).outline).toBe('solid 2px rgb(245, 247, 250)');
+            await cta.hover();
+            expect((await look()).bg, 'hover').toBe('rgb(29, 78, 216)');
+            await page.mouse.down();
+            expect(await look(), 'press').toMatchObject({ bg: 'rgb(29, 78, 216)', transform: 'matrix(1, 0, 0, 1, 0, 1)' });
+            await page.mouse.up();
+            await page.waitForFunction(() => location.hash === '#get', null, { timeout: 10_000 });
+            const offer = await page.evaluate(() => { const b = document.getElementById('buy-onsite'); return { hidden: b.hidden, text: b.textContent.trim(), inOffer: !!b.closest('#get') }; });
+            expect(offer).toEqual({ hidden: false, text: 'Start The Blueprint, $99', inOffer: true });
+            expect(page.errors).toEqual([]);
+        } finally { await page.close(); }
+    }, 60_000);
+});
+
 describe('the menus work without JavaScript, on both pages', () => {
     for (const p of ['/', '/blueprint/']) {
         test(`${p} on a phone: Menu opens a sheet with both products, both ways back in and the help pages, by tap or keyboard`, async () => {

@@ -316,16 +316,43 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
 .price li span{color:var(--training-text);flex:none;font-weight:700}
 
 /* ---- field reports ------------------------------------------------------ */
-/* Three relevant product/method experiences, with a responsive grid. */
-.quotes{display:grid;gap:16px;margin-top:28px;grid-template-columns:1fr}
-@media (min-width:720px){.quotes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:1060px){.quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.quote{margin:0;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--training);border-radius:var(--r-card);padding:22px 24px}
-.quote blockquote{margin:0;color:var(--fg);font-size:17px;line-height:1.55}
-.quote figcaption{margin-top:14px;font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-/* Name on its own line: run inline, the tail wrapped after a long name and
-   not after a short one, leaving three differently ragged cards. */
-.quote figcaption b{display:block;margin-bottom:3px}
+/* Seven men's reports: Terry's across the full width, then six cards, three
+   across from 1024px, two from 768px, one below. The grid fills row by row in
+   source order, so what a reader sees and what a screen reader reads are the
+   same order at every width. A row's cards stretch to one height and each
+   name sits at the foot of its card. */
+.quotes{display:grid;gap:16px;margin-top:28px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:768px){.quotes{gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){.quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.quote{display:flex;flex-direction:column;margin:0;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--training);border-radius:var(--r-card);padding:20px}
+.quote blockquote{margin:0}
+.quote blockquote p{color:var(--fg);font-size:16px;line-height:1.6}
+.quote.featured{grid-column:1/-1;padding:22px}
+@media (min-width:768px){
+  .quote{padding:24px}
+  .quote.featured{padding:32px}
+  .quote.featured blockquote p{font-size:18px}
+}
+/* Name, then the tag. The dot between them sits in the room the name leaves
+   after itself. When the tag does not fit on the name's line it drops beneath
+   the name, and its dot is pulled outside this clipped box, so no line ever
+   starts with a stray separator. A man with no tag gets no dot at all. */
+.quote figcaption{display:flex;flex-wrap:wrap;align-items:baseline;row-gap:2px;overflow:hidden;margin-top:auto;padding-top:16px;font-family:var(--body);line-height:1.4;text-transform:uppercase}
+.quote.featured figcaption{padding-top:20px}
+.quote .who{padding-right:20px;color:var(--fg);font-size:14px;font-weight:700;letter-spacing:.04em}
+.quote .tag{margin-left:-20px;color:var(--fg-2);font-size:12px;font-weight:600;letter-spacing:.04em}
+.quote .dot{display:inline-block;width:20px;text-align:center}
+
+/* ---- after the reports: one step on to the offer ------------------------ */
+/* A link to #get, the checkout the hero button opens; not a second checkout. */
+.proof-cta{margin-top:40px;padding:clamp(24px,4vw,40px) clamp(16px,4vw,40px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);text-align:center}
+.proof-cta h3{font-size:clamp(26px,3.4vw,34px)}
+.proof-cta p{margin:14px auto 0;max-width:52ch;text-wrap:balance}
+.proof-cta .btn{margin-top:24px}
+.proof-cta .btn:active{background:var(--training-hover);border-color:var(--training-hover);transform:translateY(1px)}
+/* At 320px the button's words need 244px; narrower side padding keeps
+   "Get The Blueprint · $99" on one line instead of breaking it in three. */
+@media (max-width:360px){.proof-cta .btn{padding-left:16px;padding-right:16px}}
 
 /* ---- narrow phones ----------------------------------------------------- */
 @media (max-width:560px){
@@ -620,26 +647,29 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
 <!-- ============================================= 5. PROOF AND OBJECTIONS -->
 <!-- REAL CUSTOMER QUOTES ONLY. The rules, which exist because breaking them
      is an FTC problem as well as a lie:
-       1. Never write a quote. Only paste one a buyer actually sent.
-       2. Never add a name, a photo, a location or a star rating that was not
-          given. An unnamed real quote is honest; a named invented one is a
-          fabricated endorsement.
-       3. Typos may be fixed. Wording may not.
+       1. Never write a quote. Only publish one a customer actually gave.
+       2. Never add a name, a photo, a location, a star rating or a
+          "verified" badge that was not given. An unnamed real quote is
+          honest; a named invented one is a fabricated endorsement.
+       3. The words are the customer's, character for character: no
+          rewording, no trimming, no grammar or punctuation fixes. That
+          includes John's straight apostrophe and Andrew's ".5", which has
+          no unit because he gave none.
      On this product there is a fourth: nobody gets named here who did not
      agree to be named on a page about their sexual health.
 
-     Every quote below is a real message from a real buyer. Two editorial
-     notes, so nobody wonders later why the page differs from the inbox:
+     The seven quotes are the owner's authoritative versions, from original
+     customer records the owner keeps privately, with permission to publish
+     confirmed by the owner (17 December 2026). They replace the shorter
+     versions of Rick's, Andrew's and Carlos's quotes published before.
+     tests/blueprintReviews.test.js holds the approved text and fails on any
+     change to it.
 
-       - Andrew's message ended with a recommendation to buy a silicone
-         sleeve off eBay and wear it for hours after a session. His words,
-         and his business, but printing it here turns one man's habit into
-         the product's advice about an unvetted device worn on genital
-         tissue for hours. That is an endorsement this page is not in a
-         position to make. His result and his method are kept; the shopping
-         tip is cut, marked with an ellipsis.
-       - "the tissue pliable" and a couple of capitals were fixed. Nothing
-         was reworded.
+     A tag after a name is only what that man reported about his own
+     training: context, never a timeline anyone should expect. Terry's says
+     his experience included personal coaching as well as The Blueprint. A
+     man who reported none has no tag and no dot. Rick's occasional pumping
+     stays in his quote, so his result is not read as the app's alone.
 
      No dates or star ratings appear because none were given.
 
@@ -655,34 +685,61 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
     <p class="small" style="margin-top:14px;max-width:64ch">Shared with permission, in their own words. Some men were combining
       manuals with other methods. These experiences are personal, not results everyone can expect.</p>
 
+    <!-- Each quote is one line, pasted exactly as supplied, so it can be read
+         against the original side by side. -->
     <div class="quotes">
-      <figure class="quote">
-        <blockquote>&ldquo;I&rsquo;ve been doing your manual routines and love how easy
-          and convenient it is. In 2 months with occasional pumping, I have nearly
-          gained 1cm in length.&rdquo;</blockquote>
-        <figcaption><b>Rick M.</b></figcaption>
+      <figure class="quote featured">
+        <blockquote><p>“Thank you for saving my marriage, man. Between your coaching, the pep talks, and putting in the work on The Blueprint, I went from lasting seconds to 10 to 15 minutes without even feeling the urge to finish. Last week I gave my wife multiple orgasms for the first time in years. I finally feel like myself in the bedroom again.”</p></blockquote>
+        <figcaption><span class="who">Terry H.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>Coaching + The Blueprint</span></figcaption>
       </figure>
 
       <figure class="quote">
-        <blockquote>&ldquo;I gained my first .5 using the length manuals. I like doing
-          them in the shower and immediately after, while the tissue is
-          pliable&hellip;&rdquo;</blockquote>
-        <figcaption><b>Andrew S.</b></figcaption>
+        <blockquote><p>“Six months of staying consistent with The Blueprint changed the way I show up. My erections are noticeably stronger, and my wife actually stopped mid-session to tell me how much harder I felt and how long I stayed hard. I haven't felt that kind of pride in a long time.”</p></blockquote>
+        <figcaption><span class="who">John D.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>6 months on The Blueprint</span></figcaption>
       </figure>
 
       <figure class="quote">
-        <blockquote>&ldquo;I&rsquo;ve gained both length and thickness since I&rsquo;ve
-          been using your app man, and my lady noticed before I did!&rdquo;</blockquote>
-        <figcaption><b>Carlos M.</b></figcaption>
+        <blockquote><p>“I went from lasting 2 minutes to 10 minutes EASILY after sticking with the pelvic floor work for the last 3 months. The best part isn’t even the clock. It’s staying completely in the moment instead of panicking in my own head.”</p></blockquote>
+        <figcaption><span class="who">Bryce P.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>3 months of pelvic floor work</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I’ve gained both length and thickness since I started using your app, man, and my lady noticed before I even said a word! Seeing that reaction from her is honestly better than any measurement on a tape.”</p></blockquote>
+        <figcaption><span class="who">Carlos M.</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“After 8 months on the girth routine, my wife told me I felt noticeably thicker. I have more veins showing now, and honestly I feel like I’m 22 again back in college. Walking into the bedroom with zero hesitation is the biggest win.”</p></blockquote>
+        <figcaption><span class="who">Matt S.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>8 months on girth routine</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I’ve been doing your manual routines and love how easy they fit into my day. In 2 months with occasional pumping, I’ve gained nearly 1cm in length. More than the number, it just feels good knowing the work is actually paying off and showing up when it counts.”</p></blockquote>
+        <figcaption><span class="who">Rick M.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>2 months of manual routines</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I gained my first .5 using the length manuals. I do them in the shower and right after while the tissue is pliable, so it takes zero effort to stay consistent. Stopping the guesswork and actually seeing real progress has completely changed my confidence.”</p></blockquote>
+        <figcaption><span class="who">Andrew S.</span></figcaption>
       </figure>
     </div>
 
-    <!-- These first-person reports include specific size claims. Advertising rules are
+    <!-- These first-person reports include specific numbers. Advertising rules are
          concerned with implied typicality, so put qualification near the stories. -->
     <p class="tiny" style="margin-top:20px;max-width:64ch">These are individual
       results. They are not an average and they are not a promise. Bodies are different,
       some of these men were doing other things at the same time, and no honest version
       of this page can tell you what yours will be.</p>
+
+    <!-- One step on to the offer, straight after the reports and their
+         disclaimer: a link to #get, not a second checkout. The dot is for the
+         eye; a screen reader hears "Get The Blueprint $99". -->
+    <div class="proof-cta">
+      <h3>Ready to put in the work?</h3>
+      <p>Give your training structure, build consistent habits and take a more intentional approach to your sexual performance.</p>
+      <a class="btn" href="#get">Get The Blueprint <span aria-hidden="true">·</span> $99</a>
+      <p class="purchase-assurance">One-time payment. No subscription.</p>
+    </div>
 
     <div class="card hilite" style="margin-top:34px">
       <span class="label stamp">Straight answer</span>
