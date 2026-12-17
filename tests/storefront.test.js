@@ -100,10 +100,13 @@ describe('the storefront page', () => {
         expect([...root.matchAll(/<a class="pbtn" href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/']);
     });
     test('Bedroom Athlete says the preview is free and full access is $29 once; The Blueprint says $99 once, no subscription', () => {
-        const [first, second] = cards(root).map((c) => visible(`<body>${c.html}</body>`));
-        expect(first).toContain('$29 One-time payment for full access · Free preview');
-        expect(first).toContain('Start reading free');
-        expect(second).toContain('$99 One-time payment · No subscription');
+        const [first, second] = cards(root);
+        /* One line each beside the price, stacked: a separator between them would be left hanging wherever the card is narrow. */
+        expect(first.html).toContain('<p class="price"><b>$29</b><span class="price-lines"><span>One-time payment for full access</span> <span>Free preview</span></span></p>');
+        expect(second.html).toContain('<p class="price"><b>$99</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span></span></p>');
+        expect(visible(`<body>${first.html}</body>`)).toContain('Start reading free');
+        expect(style(root).join('\n')).toContain('.price-lines span{display:block}');
+        expect(() => renderStorefront({ ...data, products: [{ ...ba, priceLines: 'One-time payment' }, bp] })).toThrow(/priceLines/);
     });
     test('every card reads label, name, promise, description, price and button before its screenshots, so a phone reaches the button first', () => {
         for (const c of cards(root)) {
@@ -249,6 +252,13 @@ describe('one design system across / and /blueprint/', () => {
         expect(store).toContain('a:focus-visible,summary:focus-visible{outline:2px solid var(--fg)');
         expect(page).toMatch(/\.btn\{[^}]*background:var\(--training\);color:var\(--on-accent\)/);
         expect(page).toContain(':focus-visible{outline:2px solid var(--fg)');
+    });
+    test('text wraps without leaving one word alone on a last line: paragraphs wrap "pretty", headings and centred lines balance', () => {
+        const store = style(read('index.html')).join('\n'), page = style(read('blueprint/index.html')).join('\n');
+        expect(store).toContain('p{text-wrap:pretty}');
+        expect(store).toMatch(/h1,h2,h3\{[^}]*text-wrap:balance/);
+        expect(store).toMatch(/\.closing p\{[^}]*text-wrap:balance/);
+        expect(page).toContain('p,li{text-wrap:pretty}');
     });
     test('each product keeps its own accent: a red stripe and button for Bedroom Athlete, blue for The Blueprint; cards 8px, buttons 4px', () => {
         const css = style(read('index.html')).join('\n');

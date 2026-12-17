@@ -60,6 +60,7 @@ describe('/ sells Bedroom Athlete and The Blueprint', () => {
                         return {
                             label: c.querySelector('.card-label').textContent.trim(), title: c.querySelector('h2').textContent.trim(),
                             price: c.querySelector('.price').textContent.trim(), btn: btn.textContent.trim(), href: btn.getAttribute('href'),
+                            priceLineTops: [...c.querySelectorAll('.price-lines span')].map((s) => Math.round(s.getBoundingClientRect().top)),
                             card: box(c), button: box(btn), media: box(c.querySelector('.card-media')),
                             imgs: [...c.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
                             btnBg: cs(btn).backgroundColor, btnFg: cs(btn).color, btnRadius: cs(btn).borderTopLeftRadius,
@@ -75,8 +76,9 @@ describe('/ sells Bedroom Athlete and The Blueprint', () => {
                     };
                 });
                 expect(m.cards.map((c) => [c.label, c.title, c.href])).toEqual([['01 / The Mindset', 'Bedroom Athlete', BA], ['02 / The Training', 'The Blueprint', '/blueprint/']]);
-                expect(m.cards[0].price).toBe('$29One-time payment for full access · Free preview');
-                expect(m.cards[1].price).toBe('$99One-time payment · No subscription');
+                expect(m.cards[0].price).toBe('$29One-time payment for full access Free preview');
+                expect(m.cards[1].price).toBe('$99One-time payment No subscription');
+                for (const c of m.cards) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
                 expect(m.cards.map((c) => c.btn)).toEqual(['Start reading free', 'Explore the training app']);
                 /* The palette: a near-black ground, off-white text, a red accent for the mindset and a blue one for the training,
                    pure white on both buttons, 8px cards and 4px buttons; Barlow Condensed headings, Barlow text, both served here. */

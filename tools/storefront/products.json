@@ -22,7 +22,7 @@
       "blurb": "An interactive book featuring 15 principles and practical tools to change how you approach sexual health and performance.",
       "kindOf": "The interactive book",
       "price": "$29",
-      "priceNote": "One-time payment for full access · Free preview",
+      "priceLines": ["One-time payment for full access", "Free preview"],
       "cta": "Start reading free",
       "media": [
         { "src": "/img/ba-jersey-480.jpg", "width": 480, "height": 862, "alt": "Bedroom Athlete's kickoff: Coach Tee asks what name to print on the back of your jersey." },
@@ -40,7 +40,7 @@
       "blurb": "A structured training app with guided routines, daily habits, recovery tools and progress tracking.",
       "kindOf": "The training app",
       "price": "$99",
-      "priceNote": "One-time payment · No subscription",
+      "priceLines": ["One-time payment", "No subscription"],
       "cta": "Explore the training app",
       "media": [
         { "src": "/img/app-today-480.jpg", "width": 480, "height": 1003, "alt": "The Blueprint's Today screen: the day's session, your week at a glance and hydration." },

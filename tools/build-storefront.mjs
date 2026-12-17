@@ -283,6 +283,7 @@ img{max-width:100%;height:auto;display:block}
 a{color:var(--training-text)}
 a:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+p{text-wrap:pretty}
 .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
 .hero{padding-top:clamp(22px,5vw,64px);padding-bottom:clamp(20px,3.6vw,44px)}
 .paths{display:flex;gap:6px;margin:0 0 14px}
@@ -306,6 +307,7 @@ h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;line-height:1;lette
 .price{margin:0;display:flex;align-items:center;gap:12px}
 .price b{font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--fg)}
 .price span{font-size:15px;line-height:1.35;color:var(--fg-2)}
+.price-lines span{display:block}
 .pbtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 20px;border-radius:var(--r-btn);background:var(--accent);color:var(--on-accent);font-weight:700;font-size:18px;line-height:1.2;text-align:center;text-decoration:none}
 .pbtn:after{content:"";position:absolute;inset:0;z-index:1}
 .card:hover .pbtn{background:var(--accent-hover)}
@@ -315,7 +317,7 @@ h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;line-height:1;lette
 .device img{width:100%;border-radius:17px}
 .closing{margin-top:clamp(40px,7vw,80px);padding:clamp(36px,6vw,64px) 0;background:var(--surface);border-top:1px solid var(--line);text-align:center}
 .closing h2{font-size:clamp(32px,5vw,54px)}
-.closing p{margin:14px auto 0;max-width:44ch;font-size:clamp(17px,1.9vw,20px);color:var(--fg-2)}
+.closing p{margin:14px auto 0;max-width:44ch;font-size:clamp(17px,1.9vw,20px);color:var(--fg-2);text-wrap:balance}
 @media (min-width:560px){
   .card-head{padding:24px 26px 0}
   .card-blurb{margin:14px 26px 0;font-size:17px}
@@ -363,7 +365,7 @@ function cardHtml(p, i) {
           </div>
           <p class="card-blurb">${esc(p.blurb)}</p>
           <div class="card-buy">
-            <p class="price"><b>${esc(p.price)}</b><span>${esc(p.priceNote)}</span></p>
+            <p class="price"><b>${esc(p.price)}</b><span class="price-lines">${p.priceLines.map((l) => `<span>${esc(l)}</span>`).join(' ')}</span></p>
             <a class="pbtn" href="${escAttr(href)}" aria-label="${escAttr(`${p.cta}: ${p.title}`)}">${esc(p.cta)}</a>
           </div>
           <div class="card-media">
@@ -378,6 +380,7 @@ export function renderStorefront(data) {
   for (const p of products) {
     if (!['offsite', 'hand'].includes(p.kind)) throw new Error(`${p.slug}: kind must be "offsite" or "hand"`);
     if (p.kind === 'offsite' && !/^https:\/\//.test(p.url || '')) throw new Error(`${p.slug}: an offsite product needs an https url`);
+    if (!Array.isArray(p.priceLines) || !p.priceLines.length) throw new Error(`${p.slug}: priceLines must list the lines beside the price, each shown on its own line`);
   }
   const canonical = `${ORIGIN}/`;
   const meta = head({

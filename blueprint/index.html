@@ -152,6 +152,8 @@ body{
 }
 img{max-width:100%;height:auto;display:block}
 h1,h2,h3,p,ul,figure{margin:0}
+/* No paragraph or list item ends on a lone word where the browser can avoid it. */
+p,li{text-wrap:pretty}
 ul{padding:0;list-style:none}
 a{color:var(--training-text)}
 :focus-visible{outline:2px solid var(--fg);outline-offset:3px}
