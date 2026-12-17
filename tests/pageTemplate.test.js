@@ -22,7 +22,11 @@ import { fileURLToPath } from 'node:url';
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ORIGIN = 'https://theblueprint.site';
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
+const isFile = (abs) => { try { return statSync(abs).isFile(); } catch { return false; } };
+/** The URL a page is served at: index.html is /, learn/index.html is /learn/. */
+const pageUrl = (p) => new URL(p === 'index.html' ? '/' : '/' + path.posix.dirname(p) + '/', ORIGIN);
 
 /** Every public page, found rather than listed, so a new one is covered. */
 function publicPages(dir = ROOT, found = []) {
@@ -126,20 +130,50 @@ describe('every public page follows the same template rules', () => {
         }
     });
 
-    test('no page links a route that does not exist', () => {
+    test('no page links a route or a file that does not exist', () => {
+        /* A route needs a page behind it: /learn/ is learn/index.html. A file is anything whose last segment has an
+           extension, and it needs to be that file. Files used to be skipped for four extensions and read as routes for
+           every other one, so the storefront's font preload, /fonts/barlow-condensed-latin-800-normal.woff2, was looked
+           up as fonts/barlow-condensed-latin-800-normal.woff2/index.html and reported broken while the font was there.
+           Now a preload, image, sitemap or any other file link is checked for the file itself. */
         const broken = [];
         for (const p of PAGES) {
             const src = read(p);
             for (const m of src.matchAll(/href="(\/[^"#?]*)"/g)) {
                 const href = m[1];
                 if (href === '/') continue;
-                if (href.endsWith('.jpg') || href.endsWith('.png')
-                    || href.endsWith('.json') || href.endsWith('.xml')) continue;
-                const target = path.join(ROOT, href, 'index.html');
-                try { statSync(target); } catch { broken.push(`${p} -> ${href}`); }
+                const file = /\.[a-z0-9]+$/i.test(path.posix.basename(href));
+                const target = file ? path.join(ROOT, href) : path.join(ROOT, href, 'index.html');
+                if (!isFile(target)) broken.push(`${p} -> ${href}`);
             }
         }
         expect([...new Set(broken)]).toEqual([]);
+    });
+
+    test('every image, font and link-preview image a page loads exists where the browser will ask for it', () => {
+        /* Resolved against the page's own URL, the way a browser resolves it, not against the site root. That is the
+           difference that hid this: <img src="img/app-today-2026.jpg"> on /blueprint/ asks for
+           /blueprint/img/app-today-2026.jpg, and all four of the sales page's app screenshots 404ed in production while
+           the files sat in /img/. Covers img src, every srcset candidate, og:image and every url() in a stylesheet. */
+        const missing = [];
+        let checked = 0;
+        for (const p of PAGES) {
+            const src = read(p);
+            const refs = [
+                ...[...src.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map((m) => m[1]),
+                ...[...src.matchAll(/\ssrcset="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((c) => c.trim().split(/\s+/)[0])),
+                ...[...src.matchAll(/<meta property="og:image" content="([^"]+)"/g)].map((m) => m[1]),
+                ...[...src.matchAll(/url\(\s*["']?([^)"']+)["']?\s*\)/g)].map((m) => m[1]),
+            ].filter((r) => !/^(data:|#)/.test(r));
+            for (const ref of refs) {
+                const u = new URL(ref, pageUrl(p));
+                if (u.origin !== ORIGIN) continue;   // a third party's file is not ours to find; the storefront tests forbid them on the shop pages
+                checked++;
+                if (!isFile(path.join(ROOT, decodeURIComponent(u.pathname)))) missing.push(`${p}: ${ref} -> ${u.pathname}`);
+            }
+        }
+        expect(missing).toEqual([]);
+        expect(checked, 'the walk found almost no images: has the markup changed under these patterns?').toBeGreaterThan(20);
     });
 
     test('and every in-page anchor it uses is an id the page has', () => {

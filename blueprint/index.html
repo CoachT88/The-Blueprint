@@ -4,23 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="The Blueprint is a private training app: guided sessions for sexual performance and optional length or girth training, room for recovery, and your own progress in one place. $99 once, no subscription.">
-<meta name="theme-color" content="#020617">
+<meta name="theme-color" content="#0B0E14">
 
 <meta property="og:title" content="The Blueprint: a private training app">
 <meta property="og:description" content="A private training app with guided sessions, room for recovery and progress tracking. $99 once, no subscription.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="The Blueprint">
+<meta property="og:site_name" content="Coach Tee">
 
 <!-- Use the official production domain for sharing and indexing. -->
 <meta property="og:url" content="https://theblueprint.site/blueprint/">
-<meta property="og:image" content="https://theblueprint.site/img/og-card.jpg">
+<meta property="og:image" content="https://theblueprint.site/img/og-blueprint.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Blueprint, the training app by Coach Tee, with its Today screen.">
 <meta name="twitter:card" content="summary_large_image">
 <!-- Canonical public website address. -->
 <link rel="canonical" href="https://theblueprint.site/blueprint/">
 
-<title>The Blueprint | Sexual Performance Guides, Daily Tips and Training</title>
+<title>The Blueprint | Sexual performance training app by Coach Tee</title>
+<link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 
 <!-- ==========================================================================
      TWO THINGS ARRIVE AT "/" THAT MUST NOT DEAD-END HERE, and the ORDER
@@ -97,45 +100,45 @@
 /* ==========================================================================
    The Blueprint — sales page.
 
-   It looks like the app, because it is the front door of the app. The palette
-   is lifted straight out of app/index.html: slate grounds, a blue primary,
-   violet and amber for the coach and recovery, and headings set black,
-   italic and tight the way every screen title in the product is. A man who
-   buys here and opens the app should not feel he has gone somewhere else.
+   Coach Tee's design system, shared with the storefront at /: one dark
+   ground, one raised surface, hairline borders, Barlow to read and Barlow
+   Condensed to display, 8px cards and 4px buttons. Each product owns one
+   accent: blue is The Blueprint's (red belongs to Bedroom Athlete). The
+   header, the footer links and the review styles are written into the marked
+   blocks by tools/build-storefront.mjs, and every token below has the same
+   value as the storefront's (tests/storefront.test.js holds them together).
 
-   This replaced a manila-and-red classified-file look. The dossier was a
-   good joke about the name and a bad promise about the product: nothing
-   behind the paywall looks anything like it.
+   The fonts are self-hosted from /fonts/ (SIL OFL). No CDN, no Google Fonts,
+   no third party of any kind: a man reading a page about erectile function
+   should not have his visit announced to somebody else's server. That is also
+   why there is not a single external request on this page.
 
-   Every font is a system stack. No CDN, no Google Fonts, no third party of
-   any kind: a man reading a page about erectile function should not have his
-   visit announced to somebody else's server. That is also why there is not a
-   single external request on this page.
-
-   Contrast measured against both grounds rather than eyeballed. Note that
-   slate-500 #64748b, which the app itself uses, is 4.24:1 on --ink and 3.75:1
-   on --slab — under AA for body text — so the dim token here is lighter than
-   the app's. Nothing small on this page sits below 4.5:1.
+   Contrast, WCAG 2.x, measured rather than eyeballed: --fg on --bg 18.0 and
+   on --surface 16.6; --fg-2 7.5 and 6.9; --training-text 7.6 and 6.9; white
+   on --training 5.2 and on its hover 6.7. Nothing on this page is below 4.5:1.
    ========================================================================== */
 
+@font-face{font-family:"Barlow";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/barlow-condensed-latin-800-normal.woff2) format("woff2")}
+
 :root{
-  --ink:#020617;           /* slate-950, the app's deepest ground */
-  --slab:#0f172a;          /* slate-900, a card */
-  --slab-2:#1e293b;        /* slate-800, a card that needs lifting */
-  --edge:#1f2c40;          /* hairline, blue-biased toward the accent */
-  --bone:#f8fafc;          /* slate-50, headings */
-  --text:#cbd5e1;          /* slate-300, body — 13.6:1 */
-  --muted:#94a3b8;         /* slate-400 — 7.9:1 */
-  --dim:#7d8899;           /* 5.6:1. Lighter than the app's slate-500 on purpose */
-  --blue:#3b82f6;          /* blue-500, the primary */
-  --blue-lit:#60a5fa;      /* blue-400, for text on dark */
-  --amber:#fbbf24;         /* recovery, and anything that warns */
-  /* The app's violet (the coach) and emerald are deliberately absent. A page
-     carrying tokens nothing uses reads as an unfinished palette, and the next
-     person to edit it cannot tell which colors are actually live. */
-  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --bg:#0B0E14;              /* the ground */
+  --surface:#141923;         /* a card, a panel */
+  --line:#232B3A;            /* hairline */
+  --fg:#F5F7FA;              /* headings and emphasis */
+  --fg-2:#94A3B8;            /* reading text and labels */
+  --on-accent:#FFFFFF;       /* text on a filled button */
+  --training:#2563EB;        /* The Blueprint's accent: buttons, stripes */
+  --training-hover:#1D4ED8;
+  --training-text:#60A5FA;   /* the accent as text on the dark ground */
+  --body:"Barlow",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --display:"Barlow Condensed","Arial Narrow","Roboto Condensed",Impact,sans-serif;
+  --r-card:8px;
+  --r-btn:4px;
   --pad:clamp(20px,5vw,40px);
-  --wide:1060px;
+  --wide:1120px;
 }
 
 *{box-sizing:border-box}
@@ -143,328 +146,271 @@ html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 
 body{
-  margin:0;background:var(--ink);color:var(--text);
-  font-family:var(--sans);font-size:17px;line-height:1.62;
+  margin:0;background:var(--bg);color:var(--fg-2);
+  font-family:var(--body);font-size:17px;line-height:1.6;
   -webkit-font-smoothing:antialiased;
 }
 img{max-width:100%;height:auto;display:block}
 h1,h2,h3,p,ul,figure{margin:0}
+/* No paragraph or list item ends on a lone word where the browser can avoid it. */
+p,li{text-wrap:pretty}
 ul{padding:0;list-style:none}
-a{color:var(--blue-lit)}
-:focus-visible{outline:2px solid var(--blue-lit);outline-offset:3px;border-radius:6px}
+a{color:var(--training-text)}
+:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 
 .wrap{max-width:var(--wide);margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
-section{padding:clamp(52px,8vw,96px) 0}
-section[id]{scroll-margin-top:72px}
+section{padding:clamp(48px,7vw,88px) 0}
+section[id]{scroll-margin-top:24px}
 
-/* ---- section labels ----------------------------------------------------- */
-/* The app labels everything this way: small, uppercase, widely tracked. Sans
-   rather than monospace, which is what the product actually does. */
-.label{
-  font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;
-  color:var(--dim);
+/* ---- type -------------------------------------------------------------- */
+/* Labels and eyebrows: condensed, uppercase, widely tracked, as on the
+   storefront's product cards. */
+.eyebrow,.label{
+  display:block;font-family:var(--display);font-size:15px;font-weight:700;line-height:1.2;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2);
 }
-.label.go{color:var(--blue-lit)}
-.label.stamp{color:var(--amber)}
+.eyebrow,.label.go{color:var(--training-text)}
+.label.stamp{color:var(--fg)}
 
-/* Every screen title in the app is black, italic, uppercase and tracked in.
-   The page reads as the same product because it is set the same way. */
-.display{
-  font-weight:900;font-style:italic;text-transform:uppercase;
-  line-height:.98;letter-spacing:-.03em;text-wrap:balance;
-  background:linear-gradient(150deg,var(--bone),#8fa3bd);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-}
-h1.display{font-size:clamp(36px,6.4vw,64px)}
-h2.display{font-size:clamp(28px,4.6vw,44px)}
-h3{font-size:19px;font-weight:800;letter-spacing:-.01em;color:var(--bone)}
+/* Every heading is set the way the storefront sets its own: condensed,
+   heavy, upright and uppercase. */
+h1,h2,h3{font-family:var(--display);font-weight:800;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+h1.display{font-size:clamp(36px,6vw,64px)}
+h2.display{font-size:clamp(30px,4.6vw,48px)}
+h3{font-size:clamp(21px,2.4vw,24px);line-height:1.08}
 
-p{color:var(--muted);max-width:64ch}
-p b,li b{color:var(--bone);font-weight:700}
-.lede{font-size:clamp(17px,2vw,20px);color:var(--text);max-width:58ch}
-.small{font-size:14.5px}
-.tiny{font-size:12.5px;color:var(--dim)}
+p{max-width:64ch}
+p b,li b{color:var(--fg);font-weight:700}
+.lede{font-size:clamp(17px,1.9vw,20px);line-height:1.55;max-width:58ch}
+.small{font-size:15px}
+.tiny{font-size:14px;line-height:1.55}
 
-/* A section divider. Was a perforated file-edge; now it fades the way the
-   app's own separators do. */
-.rule{height:1px;background:linear-gradient(90deg,transparent,var(--edge) 18%,var(--edge) 82%,transparent)}
+/* A section divider: one hairline. */
+.rule{height:1px;background:var(--line)}
 
-/* ---- the brand lockup, in the footer ----------------------------------- */
-/* The page's own sticky header is gone: every public page carries the one
-   shared header from tools/site-nav.*, further down this stylesheet. Its
-   rules (header.bar, .bar-in, .bar-cta) went with it. What survives is the
-   lockup, because the footer still signs the page with it. */
-.brand{
-  display:flex;align-items:center;gap:10px;font-size:15px;font-weight:900;font-style:italic;
-  letter-spacing:-.02em;text-transform:uppercase;color:var(--bone);text-decoration:none;white-space:nowrap;
-}
-.brand{min-height:44px}
-.brand .mark{
-  width:26px;height:26px;flex:none;border-radius:8px;
-  background:linear-gradient(150deg,var(--blue),#1d4ed8);
-  display:grid;place-items:center;font-size:12px;color:#fff;font-weight:900;font-style:italic;
-}
 /* ---- buttons ----------------------------------------------------------- */
-/* Rounded and blue, like every primary in the app. The glow is the same
-   trick the LAUNCH button uses: a colored shadow rather than a border. */
+/* Filled blue with pure white text (5.2:1) for the purchase; an outlined
+   secondary beside it. 4px corners, sentence case, a thumb-sized target. */
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:9px;
-  min-height:54px;padding:0 28px;border-radius:14px;border:1px solid transparent;
-  background:linear-gradient(150deg,var(--blue),#2563eb);color:#fff;
-  box-shadow:0 10px 30px -8px rgba(37,99,235,.55);
-  font-size:13px;font-weight:900;font-style:italic;letter-spacing:.06em;text-transform:uppercase;
-  text-decoration:none;cursor:pointer;transition:transform .12s ease,filter .12s ease;
+  min-height:54px;padding:8px 26px;border-radius:var(--r-btn);border:1px solid var(--training);
+  background:var(--training);color:var(--on-accent);
+  font-family:var(--body);font-size:18px;font-weight:700;line-height:1.2;text-align:center;
+  text-decoration:none;cursor:pointer;
 }
 /* The purchase buttons use a CSS display value, which otherwise overrides
    the browser's default [hidden] styling. A disabled Stripe button with no
    text must never appear on the public page. The button is revealed by the
    script once it has a label, which is the only state in which it works. */
 .btn[hidden]{display:none!important}
-.btn:hover{filter:brightness(1.08)}
-.btn:active{transform:translateY(1px)}
-.btn.ghost{
-  background:var(--slab);color:var(--bone);border-color:var(--edge);box-shadow:none;
-}
-.btn.sm{min-height:44px;padding:0 16px;font-size:11.5px;border-radius:11px}
-.btn-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn:hover{background:var(--training-hover);border-color:var(--training-hover)}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--fg-2)}
+.btn.ghost:hover{background:var(--surface);border-color:var(--fg)}
+.btn-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 /* Brief purchase reassurance beneath the primary hero CTA; wraps naturally on phones. */
-.purchase-assurance{font-size:14px;line-height:1.6;font-weight:600;color:var(--muted);margin-top:14px;max-width:60ch}
+.purchase-assurance{font-size:15px;line-height:1.5;font-weight:700;color:var(--fg-2);margin-top:14px;max-width:60ch}
 
 /* ---- hero -------------------------------------------------------------- */
-.hero{padding-top:clamp(40px,7vw,72px);position:relative;overflow:hidden}
-/* The app's ambient glow, not a document scan: two soft pools of color
-   behind everything so the ground has depth without a texture on it. */
-.hero::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:
-    radial-gradient(900px 420px at 20% -8%,rgba(59,130,246,.16),transparent 68%),
-    radial-gradient(700px 380px at 88% 6%,rgba(168,85,247,.10),transparent 66%);
+/* Copy, both buttons, then the app. On a phone the screenshot comes after the
+   buttons and fades out at the bottom; from 900px it stands beside the copy. */
+.hero{padding-top:clamp(28px,6vw,64px)}
+.hero-in{display:grid;gap:36px}
+.hero-shot{
+  display:flex;justify-content:center;height:280px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent);mask-image:linear-gradient(to bottom,#000 62%,transparent);
 }
-.hero .wrap{position:relative}
-
-/* The pill the app uses for a status chip. */
-.filetag{
-  display:inline-flex;align-items:center;gap:9px;padding:7px 14px;
-  border:1px solid var(--edge);border-radius:999px;background:var(--slab);
-  font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);
-}
-.filetag i{
-  width:7px;height:7px;border-radius:50%;background:var(--blue-lit);flex:none;
-  box-shadow:0 0 0 3px rgba(59,130,246,.18);
+.hero-shot .phone{width:220px;flex:none;align-self:flex-start}
+@media (min-width:900px){
+  .hero-in{grid-template-columns:minmax(0,1fr) 300px;align-items:center;gap:56px}
+  .hero-shot{height:auto;overflow:visible;-webkit-mask-image:none;mask-image:none}
+  .hero-shot .phone{width:100%}
 }
 
-/* Was a rotated red CLASSIFIED stamp. It is now the app's own warning card:
-   amber, level, and the same shape as the hydration and soreness notices. */
+/* One line under the buttons that says what the product is for. */
 .stampmark{
   display:inline-flex;align-items:center;margin-top:26px;padding:10px 16px;
-  border:1px solid rgba(251,191,36,.32);border-radius:12px;
-  background:rgba(251,191,36,.08);color:var(--amber);
-  font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;
+  border:1px solid var(--line);border-radius:var(--r-btn);background:var(--surface);
+  font-family:var(--display);font-size:16px;font-weight:700;line-height:1.25;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--fg);
 }
 
 /* ---- cards ------------------------------------------------------------- */
-.grid{display:grid;gap:14px;margin-top:30px}
-@media (min-width:720px){
-  .grid.two{grid-template-columns:1fr 1fr}
-  .grid.three{grid-template-columns:repeat(3,1fr)}
-  .grid.four{grid-template-columns:1fr 1fr}
-}
-@media (min-width:1000px){.grid.four{grid-template-columns:repeat(4,1fr)}}
+.grid{display:grid;gap:16px;margin-top:30px}
+@media (min-width:720px){.grid.two{grid-template-columns:1fr 1fr}}
 
-.card{
-  background:var(--slab);border:1px solid var(--edge);border-radius:16px;padding:22px;
-  position:relative;
-}
-.card h3{margin-bottom:8px}
-.card p{font-size:15.5px;line-height:1.55}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:24px;position:relative}
+.card h3{margin-bottom:10px}
+.card p{font-size:16px;line-height:1.55}
 .card .num{
-  font-size:11px;font-weight:800;letter-spacing:.18em;color:var(--blue-lit);
-  display:block;margin-bottom:12px;
+  display:block;margin-bottom:12px;font-family:var(--display);font-size:15px;font-weight:700;
+  letter-spacing:.14em;color:var(--training-text);
 }
 
-/* Was a cream manila file card. It is now the app's raised panel: a lit blue
-   edge and a glow, which is how the app marks the one thing on a screen it
-   wants read first. Used twice, on the two sections that carry the argument. */
-.hilite{
-  background:linear-gradient(160deg,rgba(59,130,246,.10),rgba(15,23,42,.6)),var(--slab);
-  border:1px solid rgba(59,130,246,.3);border-radius:18px;
-  box-shadow:0 24px 60px -30px rgba(37,99,235,.6);
-  padding:clamp(22px,4vw,34px);
-}
-
-/* ---- the goal chooser -------------------------------------------------- */
-/* Four cards, because there are four goal hubs and a man should be able to
-   point at his. The whole card is the link: a 44px text link inside a card
-   he has already decided to tap is a target he can miss. */
-.goal{display:block;text-decoration:none;color:inherit;transition:border-color 140ms}
-.goal h3{
-  display:flex;align-items:baseline;gap:8px;justify-content:space-between;
-  font-size:17.5px;color:var(--bone);margin-bottom:6px;
-}
-.goal h3::after{content:"\2192";color:var(--blue-lit);font-weight:800;flex:none}
-.goal p{color:var(--muted);font-size:14.5px;line-height:1.5}
-.goal:hover{border-color:rgba(59,130,246,.45)}
+/* The two panels that carry the argument (the straight answer and the
+   price) take the storefront card's blue top stripe. */
+.hilite{border-top:4px solid var(--training);padding:clamp(22px,4vw,34px)}
 
 /* ---- the six, in one line each ----------------------------------------- */
-/* They were six full paragraphs in the middle of the page, before a visitor
-   had any reason to care about the sixth. The paragraphs are intact in the
-   disclosure below; this is what he reads if he is still deciding. */
 .trains{display:grid;gap:0;margin-top:18px;max-width:72ch;list-style:none;padding:0}
-.trains li{
-  padding:13px 0;border-bottom:1px solid var(--edge);
-  font-size:15.5px;line-height:1.5;color:var(--muted);
-}
+.trains li{padding:13px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.5}
 .trains li:last-child{border-bottom:none}
-.trains b{color:var(--bone)}
 
 /* ---- progressive disclosure -------------------------------------------- */
-.more{
-  margin-top:24px;background:var(--slab);border:1px solid var(--edge);
-  border-radius:16px;padding:0 clamp(18px,3vw,24px);
-}
+.more{margin-top:24px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:0 clamp(18px,3vw,24px)}
 .more summary{
   display:flex;align-items:center;gap:10px;justify-content:space-between;
   min-height:56px;cursor:pointer;list-style:none;
-  font-size:15.5px;font-weight:750;color:var(--bone);
+  font-size:17px;font-weight:700;color:var(--fg);
 }
 .more summary::-webkit-details-marker{display:none}
-.more summary::after{
-  content:"+";color:var(--blue-lit);font-size:20px;font-weight:800;flex:none;
-}
+.more summary::after{content:"+";color:var(--training-text);font-size:22px;font-weight:700;flex:none}
 .more[open] summary::after{content:"\2212"}
-.more summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:10px}
 .more-body{padding-bottom:22px;max-width:72ch}
-.more-body h4{
-  margin:20px 0 6px;font-size:16px;color:var(--bone);letter-spacing:-.01em;
-}
+.more-body h4{margin:20px 0 6px;font-size:17px;color:var(--fg)}
 .more-body h4:first-child{margin-top:4px}
-.more-body p{font-size:15.5px;line-height:1.6}
+.more-body p{font-size:16px;line-height:1.6}
 
 /* ---- the principle list in the size answer ----------------------------- */
 .ticks{margin-top:12px;list-style:none;padding:0}
-.ticks li{display:flex;gap:10px;padding:5px 0;color:var(--muted)}
-.ticks li span{color:var(--blue-lit);flex:none;font-weight:800}
+.ticks li{display:flex;gap:10px;padding:5px 0}
+.ticks li span{color:var(--training-text);flex:none;font-weight:700}
 
 /* Three-step preview: easy to scan without presenting a separate funnel. */
-.plan-steps{display:grid;grid-template-columns:1fr;gap:14px;margin-top:26px}
-.plan-step{padding:22px}
-.plan-step .num{color:var(--blue-lit);font-size:11px;font-weight:850;letter-spacing:.12em;display:block;margin-bottom:12px}
-.plan-step h3{font-size:19px}
+.plan-steps{display:grid;grid-template-columns:1fr;gap:16px;margin-top:28px}
 .plan-step p{max-width:35ch}
 @media (min-width:760px){.plan-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 /* ---- screenshots ------------------------------------------------------- */
 /* On phones the app preview is one horizontally browsable region, not
    four near-full-screen images stacked in the sales-page reading flow. */
 .shots{
-  display:flex;gap:14px;margin-top:18px;overflow-x:auto;overflow-y:hidden;
+  display:flex;gap:16px;margin-top:18px;overflow-x:auto;overflow-y:hidden;
   scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;
   scrollbar-width:thin;scroll-padding-inline:0;touch-action:pan-x pan-y;
   padding-bottom:16px;max-width:100%;
 }
 figure.shot{margin:0;min-width:0;flex:0 0 min(88%,340px);scroll-snap-align:start;scroll-snap-stop:always}
-.shots:focus-visible{outline:2px solid var(--blue-lit);outline-offset:3px;border-radius:8px}
-.shots-hint{font-size:13px;color:var(--muted);margin-top:12px}
+.shots-hint{font-size:14px;margin-top:12px}
 @media (min-width:640px){
-  .shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:18px;padding-bottom:0}
+  .shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:20px;padding-bottom:0}
   figure.shot{flex:none}
   .shots-hint{display:none}
 }
 @media (min-width:1060px){.shots{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.phone{
-  border:1px solid var(--edge);border-radius:22px;padding:7px;background:var(--slab-2);
-  overflow:hidden;
-}
-/* The owner-provided image dimensions are declared in HTML to reserve space and avoid layout shifts. */
-.phone img{border-radius:16px;width:100%;height:auto;display:block}
-figure.shot figcaption{margin-top:12px;font-size:14px;color:var(--muted);line-height:1.45}
-figure.shot figcaption b{color:var(--bone)}
+/* A lightweight device frame, the same one the storefront cards use. The
+   owner-provided image dimensions are declared in HTML to reserve space and
+   avoid layout shifts. */
+.phone{padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:26px;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.phone img{border-radius:20px;width:100%;height:auto;display:block}
+figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
 
 /* ---- pricing ----------------------------------------------------------- */
 .price{
-  text-align:center;border:1px solid rgba(59,130,246,.3);border-radius:18px;
-  background:linear-gradient(160deg,rgba(59,130,246,.10),rgba(15,23,42,.6)),var(--slab);
-  box-shadow:0 24px 60px -30px rgba(37,99,235,.6);
-  padding:clamp(26px,5vw,42px);margin-top:30px;
+  text-align:center;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--training);
+  border-radius:var(--r-card);padding:clamp(26px,5vw,44px);margin-top:30px;
 }
-.price .fig{font-size:clamp(40px,8vw,62px);font-weight:800;letter-spacing:-.03em;line-height:1}
+.price .fig{font-family:var(--display);font-size:clamp(56px,9vw,80px);font-weight:800;line-height:1;color:var(--fg)}
 .price p{margin-left:auto;margin-right:auto}
 .price ul{margin:22px auto 0;max-width:34ch;text-align:left}
-.price li{display:flex;gap:10px;padding:7px 0;font-size:15px;color:var(--muted)}
-.price li span{color:var(--blue-lit);flex:none;font-weight:800}
-
-/* ---- the thoughts list --------------------------------------------------- */
-/* Six sentences a man has said to himself and never out loud. Set as quotes,
-   because that is what they are, and stacked so he can find his own. */
-.thoughts{display:grid;gap:10px;margin-top:26px;max-width:56ch}
-.thoughts li{
-  background:var(--slab);border:1px solid var(--edge);border-left:3px solid var(--blue);
-  border-radius:4px 14px 14px 4px;padding:14px 18px;
-  color:var(--bone);font-size:16.5px;line-height:1.45;
-}
+.price li{display:flex;gap:10px;padding:7px 0;font-size:16px}
+.price li span{color:var(--training-text);flex:none;font-weight:700}
 
 /* ---- field reports ------------------------------------------------------ */
-/* Three relevant product/method experiences, with a responsive grid. */
-.quotes{display:grid;gap:14px;margin-top:28px;grid-template-columns:1fr}
-@media (min-width:720px){.quotes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:1060px){.quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.quote{
-  margin:0;background:var(--slab);border:1px solid var(--edge);
-  border-left:3px solid var(--blue);border-radius:4px 16px 16px 4px;padding:22px 24px;
+/* Seven men's reports: Terry's across the full width, then six cards, three
+   across from 1024px, two from 768px, one below. The grid fills row by row in
+   source order, so what a reader sees and what a screen reader reads are the
+   same order at every width. A row's cards stretch to one height and each
+   name sits at the foot of its card. */
+.quotes{display:grid;gap:16px;margin-top:28px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:768px){.quotes{gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){.quotes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.quote{display:flex;flex-direction:column;margin:0;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--training);border-radius:var(--r-card);padding:20px}
+.quote blockquote{margin:0}
+.quote blockquote p{color:var(--fg);font-size:16px;line-height:1.6}
+.quote.featured{grid-column:1/-1;padding:22px}
+@media (min-width:768px){
+  .quote{padding:24px}
+  .quote.featured{padding:32px}
+  .quote.featured blockquote p{font-size:18px}
 }
-.quote blockquote{margin:0;color:var(--bone);font-size:16px;line-height:1.55}
-.quote figcaption{
-  margin-top:14px;font-size:12px;font-weight:700;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--dim);
-}
-/* Name on its own line: run inline, the tail wrapped after a long name and
-   not after a short one, leaving three differently ragged cards. */
-.quote figcaption b{display:block;color:var(--bone);font-weight:800;margin-bottom:3px}
+/* Name, then the tag. The dot between them sits in the room the name leaves
+   after itself. When the tag does not fit on the name's line it drops beneath
+   the name, and its dot is pulled outside this clipped box, so no line ever
+   starts with a stray separator. A man with no tag gets no dot at all. */
+.quote figcaption{display:flex;flex-wrap:wrap;align-items:baseline;row-gap:2px;overflow:hidden;margin-top:auto;padding-top:16px;font-family:var(--body);line-height:1.4;text-transform:uppercase}
+.quote.featured figcaption{padding-top:20px}
+.quote .who{padding-right:20px;color:var(--fg);font-size:14px;font-weight:700;letter-spacing:.04em}
+.quote .tag{margin-left:-20px;color:var(--fg-2);font-size:12px;font-weight:600;letter-spacing:.04em}
+.quote .dot{display:inline-block;width:20px;text-align:center}
 
-/* ---- footer ------------------------------------------------------------ */
-footer{border-top:1px solid var(--edge);padding:34px 0 46px}
-/* The footer row is navigation, not prose: every link is a 44px target. */
-.footnav a{display:inline-flex;align-items:center;min-height:44px}
-footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
+/* ---- after the reports: one step on to the offer ------------------------ */
+/* A link to #get, the checkout the hero button opens; not a second checkout. */
+.proof-cta{margin-top:40px;padding:clamp(24px,4vw,40px) clamp(16px,4vw,40px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);text-align:center}
+.proof-cta h3{font-size:clamp(26px,3.4vw,34px)}
+.proof-cta p{margin:14px auto 0;max-width:52ch;text-wrap:balance}
+.proof-cta .btn{margin-top:24px}
+.proof-cta .btn:active{background:var(--training-hover);border-color:var(--training-hover);transform:translateY(1px)}
+/* At 320px the button's words need 244px; narrower side padding keeps
+   "Get The Blueprint · $99" on one line instead of breaking it in three. */
+@media (max-width:360px){.proof-cta .btn{padding-left:16px;padding-right:16px}}
 
 /* ---- narrow phones ----------------------------------------------------- */
 @media (max-width:560px){
-  .brand{font-size:11.5px;letter-spacing:.06em;gap:7px;min-width:0}
-  .brand .mark{width:21px;height:21px;font-size:10px}
   /* Full-width buttons, so each one is a thumb target rather than a word.
      The shared header's own buttons are laid out in its stylesheet and are
      deliberately not caught by this. */
   .btn{width:100%}
   .btn-row .btn{width:100%}
-  /* The goal cards stack here, and a stacked card wants less air than a
-     card sitting beside three others. */
-  .goal{padding:18px}
 }
 
 /* STORE-SHARED-CSS:START */
-.st{border-bottom:1px solid var(--edge);background:var(--ink)}
-.st-in{max-width:var(--wide);margin:0 auto;padding:12px var(--pad);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.st-brand{display:flex;align-items:center;gap:10px;color:var(--bone);font-weight:900;font-style:italic;letter-spacing:-.01em;text-decoration:none;font-size:19px}
-.st-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--blue);color:var(--bone);font-size:14px;font-style:italic}
-.st-links{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;font-size:15px}
-.st-links a{color:var(--muted);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
-.st-links a:hover{color:var(--bone)}
-.st-links a.st-buy{background:var(--blue);color:var(--bone);font-weight:700;padding:0 18px;border-radius:10px}
-.st-links a.st-buy:hover{background:var(--blue-lit);color:var(--ink)}
-.st-foot{border-top:1px solid var(--edge);margin-top:56px;padding:30px 0 44px;font-size:14px;color:var(--muted)}
+.st{position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.st-in{max-width:var(--wide);margin:0 auto;padding:10px var(--pad);min-height:64px;display:flex;align-items:center;gap:12px 22px}
+.st-brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-right:auto;color:var(--fg);text-decoration:none;font-family:var(--display);font-weight:800;font-size:22px;line-height:1;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.st-mark{display:grid;place-items:center;width:34px;height:34px;border:2px solid var(--fg);border-radius:var(--r-btn);font-size:16px;letter-spacing:.02em}
+.st summary{list-style:none;cursor:pointer}
+.st summary::-webkit-details-marker{display:none}
+.st-nav{display:none;align-items:center;gap:4px 26px}
+.st-nav>a,.st-drop>summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg-2);font-weight:700;font-size:16px;text-decoration:none;white-space:nowrap}
+.st-nav>a:hover,.st-drop>summary:hover,.st-drop[open]>summary{color:var(--fg)}
+.st-chev{width:7px;height:7px;margin:0 2px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+[open]>summary>.st-chev{transform:translateY(2px) rotate(225deg)}
+.st-drop{position:relative}
+.st-pop{position:absolute;right:0;top:calc(100% + 10px);width:300px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.st-pop a{display:block;padding:12px 14px;border-radius:var(--r-btn);color:var(--fg);text-decoration:none}
+.st-pop a:hover{background:var(--bg)}
+.st-pop b,.st-sheet b{display:block;font-weight:700;font-size:16px;line-height:1.3}
+.st-pop span,.st-sheet span{display:block;font-size:14px;line-height:1.35;color:var(--fg-2)}
+.st-buy{display:none;align-items:center;min-height:44px;padding:0 18px;border-radius:var(--r-btn);background:var(--training);color:var(--on-accent);font-weight:700;font-size:16px;text-decoration:none;white-space:nowrap}
+.st-buy:hover{background:var(--training-hover)}
+.st-menu>summary{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-btn);color:var(--fg);font-weight:700;font-size:16px}
+.st-burger{position:relative;width:18px;height:12px;border-top:2px solid currentColor;border-bottom:2px solid currentColor}
+.st-burger:before,.st-burger:after{content:"";position:absolute;left:0;right:0;top:3px;border-top:2px solid currentColor}
+.st-menu[open] .st-burger{border-color:transparent}
+.st-menu[open] .st-burger:before{transform:rotate(45deg)}
+.st-menu[open] .st-burger:after{transform:rotate(-45deg)}
+.st-sheet{position:absolute;left:0;right:0;top:100%;max-height:calc(100vh - 64px);overflow:auto;padding:6px var(--pad) 22px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 24px 40px rgba(0,0,0,.5)}
+.st-sheet p{margin:18px 0 4px;font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.st-sheet a{display:flex;flex-direction:column;justify-content:center;min-height:52px;padding:6px 0;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none}
+@media (min-width:560px){.st-buy{display:inline-flex}}
+@media (min-width:960px){.st-nav{display:flex}.st-menu{display:none}}
+.st-foot{border-top:1px solid var(--line);padding:34px 0 48px;font-size:15px;color:var(--fg-2)}
 .st-foot-in{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
-.st-foot nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 14px}
-.st-foot a{color:var(--text)}
-.st-foot p{margin:0 0 10px;max-width:70ch}
-.rv{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
-.rv h2{font-size:clamp(24px,4vw,32px);color:var(--bone);margin:0 0 6px;letter-spacing:-.02em}
-.rv-sub{color:var(--muted);font-size:15px;margin:0 0 18px;max-width:70ch}
-.rv-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-.rv-item{background:var(--slab);border:1px solid var(--edge);border-radius:14px;padding:18px}
-.rv-stars{color:var(--amber);letter-spacing:2px;font-size:18px}
-.rv-text{margin:8px 0 10px;color:var(--text);white-space:pre-line}
-.rv-by{margin:0;font-size:14px;color:var(--muted)}
-.rv-invite{margin:0;font-size:15px;color:var(--muted)}
-.rv-invite a{color:var(--blue-lit)}
+.st-foot nav{display:flex;flex-wrap:wrap;gap:0 24px;margin:0 0 14px}
+.st-foot nav a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;color:var(--fg);font-weight:700;text-decoration:none}
+.st-foot nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.st-foot p{margin:0 0 10px;max-width:72ch}
+.st-foot p a{color:var(--fg)}
+.rv{max-width:var(--wide);margin:0 auto clamp(40px,6vw,64px);padding:0 var(--pad)}
+.rv h2{font-size:clamp(30px,4vw,40px);margin:0 0 8px}
+.rv-sub{color:var(--fg-2);font-size:16px;margin:0 0 18px;max-width:70ch}
+.rv-list{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.rv-item{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:20px}
+.rv-stars{color:var(--fg);letter-spacing:2px;font-size:18px}
+.rv-text{margin:8px 0 10px;color:var(--fg);white-space:pre-line}
+.rv-by{margin:0;font-size:14px;color:var(--fg-2)}
+.rv-invite{margin:0;font-size:15px;color:var(--fg-2)}
+.rv-invite a{color:var(--training-text)}
 /* STORE-SHARED-CSS:END */
 </style>
 </head>
@@ -472,12 +418,34 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
 <!-- STORE-HEADER:START -->
 <header class="st">
   <div class="st-in">
-    <a class="st-brand" href="/"><span class="st-mark" aria-hidden="true">CT</span><span>Coach&nbsp;Tee</span></a>
-    <nav class="st-links" aria-label="Store">
-      <a href="/">All products</a>
-      <a href="/app/">Blueprint member sign in</a>
-      <a class="st-buy" href="#get">Get The Blueprint, $99</a>
+    <a class="st-brand" href="/"><span class="st-mark" aria-hidden="true">CT</span><span>Coach Tee</span></a>
+    <nav class="st-nav" aria-label="Main">
+      <a href="https://bedroomathlete.theblueprint.site/">Bedroom Athlete</a>
+      <a href="/blueprint/">The Blueprint</a>
+      <details class="st-drop">
+        <summary>Customer access<span class="st-chev" aria-hidden="true"></span></summary>
+        <div class="st-pop">
+          <a href="/app/"><b>Blueprint member sign in</b><span>Sign in to the training app</span></a>
+          <a href="https://bedroomathlete.theblueprint.site/"><b>Bedroom Athlete access</b><span>Open the interactive book</span></a>
+        </div>
+      </details>
     </nav>
+    <a class="st-buy" href="#get">Get The Blueprint, $99</a>
+    <details class="st-menu">
+      <summary><span class="st-burger" aria-hidden="true"></span>Menu</summary>
+      <nav class="st-sheet" aria-label="Main">
+        <p>Products</p>
+        <a href="https://bedroomathlete.theblueprint.site/"><b>Bedroom Athlete</b><span>The interactive book</span></a>
+        <a href="/blueprint/"><b>The Blueprint</b><span>The training app</span></a>
+        <p>Customer access</p>
+        <a href="/app/"><b>Blueprint member sign in</b><span>Sign in to the training app</span></a>
+        <a href="https://bedroomathlete.theblueprint.site/"><b>Bedroom Athlete access</b><span>Open the interactive book</span></a>
+        <p>Help</p>
+        <a href="/safety/"><b>Safety</b></a>
+        <a href="/faq/"><b>FAQ and privacy</b></a>
+        <a href="/support/"><b>Support</b></a>
+      </nav>
+    </details>
   </div>
 </header>
 <!-- STORE-HEADER:END -->
@@ -501,8 +469,9 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
      section 3. The Daily Blueprint has a page of its own and is linked
      from section 2 rather than given a full-width section here. -->
 <section class="hero" id="top">
-  <div class="wrap">
-    <span class="filetag"><i aria-hidden="true"></i>Understand your sexual performance</span>
+  <div class="wrap hero-in">
+   <div class="hero-copy">
+    <p class="eyebrow">The Blueprint &middot; The training app</p>
 
     <h1 class="display" style="margin-top:22px">Experience alone doesn't make you better in bed.</h1>
 
@@ -525,6 +494,14 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
     <p class="purchase-assurance">$99 once &middot; No subscription &middot; Future app updates included.</p>
 
     <div class="stampmark">A clear goal. A practice to follow. Progress you can review.</div>
+   </div>
+    <div class="hero-shot">
+      <div class="phone">
+        <img src="/img/app-today-480.jpg" srcset="/img/app-today-480.jpg 480w, /img/app-today-2026.jpg 780w"
+             sizes="(min-width: 900px) 286px, 206px" width="480" height="1003" decoding="async"
+             alt="The Blueprint's Today screen: the day's recommended session, your week at a glance and hydration.">
+      </div>
+    </div>
   </div>
 </section>
 
@@ -633,28 +610,28 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
     <div class="shots" tabindex="0" role="region" aria-label="Four Blueprint app screenshots" aria-describedby="shots-hint">
       <figure class="shot">
         <div class="phone">
-          <img src="img/app-today-2026.jpg" width="780" height="1630" loading="lazy" decoding="async"
+          <img src="/img/app-today-2026.jpg" width="780" height="1630" loading="lazy" decoding="async"
                alt="Current Blueprint Today dashboard showing Girth Day, Start Girth Session, weekly schedule and app navigation.">
         </div>
         <figcaption><b>1. Know your next move.</b> Open Today's plan, see your recommended session, and start when you're ready.</figcaption>
       </figure>
       <figure class="shot">
         <div class="phone">
-          <img src="img/app-sessions-2026.jpg" width="780" height="1442" loading="lazy" decoding="async"
+          <img src="/img/app-sessions-2026.jpg" width="780" height="1442" loading="lazy" decoding="async"
                alt="Current Blueprint session selection showing Length, Girth, Stamina and Blood Flow, and Recovery options.">
         </div>
         <figcaption><b>2. Focus on your goal.</b> Choose length, girth, stamina and blood flow, or recovery from the session menu.</figcaption>
       </figure>
       <figure class="shot">
         <div class="phone">
-          <img src="img/app-recovery-2026.jpg" width="780" height="1524" loading="lazy" decoding="async"
+          <img src="/img/app-recovery-2026.jpg" width="780" height="1524" loading="lazy" decoding="async"
                alt="Current Blueprint Recovery screen with Coach Tee recommendations and selectable pelvic floor and relaxation exercises.">
         </div>
         <figcaption><b>3. Make recovery part of the plan.</b> See Coach Tee's recommendations, today's picks and your recovery options.</figcaption>
       </figure>
       <figure class="shot">
         <div class="phone">
-          <img src="img/app-guided-practice-2026.jpg" width="780" height="1596" loading="lazy" decoding="async"
+          <img src="/img/app-guided-practice-2026.jpg" width="780" height="1596" loading="lazy" decoding="async"
                alt="Current Blueprint diaphragmatic breathing practice showing a two-minute timer, setup instructions and Start Practice.">
         </div>
         <figcaption><b>4. Follow a guided practice.</b> Clear cues and an on-screen timer help you focus on the session instead of guessing what comes next.</figcaption>
@@ -670,26 +647,29 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
 <!-- ============================================= 5. PROOF AND OBJECTIONS -->
 <!-- REAL CUSTOMER QUOTES ONLY. The rules, which exist because breaking them
      is an FTC problem as well as a lie:
-       1. Never write a quote. Only paste one a buyer actually sent.
-       2. Never add a name, a photo, a location or a star rating that was not
-          given. An unnamed real quote is honest; a named invented one is a
-          fabricated endorsement.
-       3. Typos may be fixed. Wording may not.
+       1. Never write a quote. Only publish one a customer actually gave.
+       2. Never add a name, a photo, a location, a star rating or a
+          "verified" badge that was not given. An unnamed real quote is
+          honest; a named invented one is a fabricated endorsement.
+       3. The words are the customer's, character for character: no
+          rewording, no trimming, no grammar or punctuation fixes. That
+          includes John's straight apostrophe and Andrew's ".5", which has
+          no unit because he gave none.
      On this product there is a fourth: nobody gets named here who did not
      agree to be named on a page about their sexual health.
 
-     Every quote below is a real message from a real buyer. Two editorial
-     notes, so nobody wonders later why the page differs from the inbox:
+     The seven quotes are the owner's authoritative versions, from original
+     customer records the owner keeps privately, with permission to publish
+     confirmed by the owner (17 December 2026). They replace the shorter
+     versions of Rick's, Andrew's and Carlos's quotes published before.
+     tests/blueprintReviews.test.js holds the approved text and fails on any
+     change to it.
 
-       - Andrew's message ended with a recommendation to buy a silicone
-         sleeve off eBay and wear it for hours after a session. His words,
-         and his business, but printing it here turns one man's habit into
-         the product's advice about an unvetted device worn on genital
-         tissue for hours. That is an endorsement this page is not in a
-         position to make. His result and his method are kept; the shopping
-         tip is cut, marked with an ellipsis.
-       - "the tissue pliable" and a couple of capitals were fixed. Nothing
-         was reworded.
+     A tag after a name is only what that man reported about his own
+     training: context, never a timeline anyone should expect. Terry's says
+     his experience included personal coaching as well as The Blueprint. A
+     man who reported none has no tag and no dot. Rick's occasional pumping
+     stays in his quote, so his result is not read as the app's alone.
 
      No dates or star ratings appear because none were given.
 
@@ -705,34 +685,61 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
     <p class="small" style="margin-top:14px;max-width:64ch">Shared with permission, in their own words. Some men were combining
       manuals with other methods. These experiences are personal, not results everyone can expect.</p>
 
+    <!-- Each quote is one line, pasted exactly as supplied, so it can be read
+         against the original side by side. -->
     <div class="quotes">
-      <figure class="quote">
-        <blockquote>&ldquo;I&rsquo;ve been doing your manual routines and love how easy
-          and convenient it is. In 2 months with occasional pumping, I have nearly
-          gained 1cm in length.&rdquo;</blockquote>
-        <figcaption><b>Rick M.</b></figcaption>
+      <figure class="quote featured">
+        <blockquote><p>“Thank you for saving my marriage, man. Between your coaching, the pep talks, and putting in the work on The Blueprint, I went from lasting seconds to 10 to 15 minutes without even feeling the urge to finish. Last week I gave my wife multiple orgasms for the first time in years. I finally feel like myself in the bedroom again.”</p></blockquote>
+        <figcaption><span class="who">Terry H.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>Coaching + The Blueprint</span></figcaption>
       </figure>
 
       <figure class="quote">
-        <blockquote>&ldquo;I gained my first .5 using the length manuals. I like doing
-          them in the shower and immediately after, while the tissue is
-          pliable&hellip;&rdquo;</blockquote>
-        <figcaption><b>Andrew S.</b></figcaption>
+        <blockquote><p>“Six months of staying consistent with The Blueprint changed the way I show up. My erections are noticeably stronger, and my wife actually stopped mid-session to tell me how much harder I felt and how long I stayed hard. I haven't felt that kind of pride in a long time.”</p></blockquote>
+        <figcaption><span class="who">John D.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>6 months on The Blueprint</span></figcaption>
       </figure>
 
       <figure class="quote">
-        <blockquote>&ldquo;I&rsquo;ve gained both length and thickness since I&rsquo;ve
-          been using your app man, and my lady noticed before I did!&rdquo;</blockquote>
-        <figcaption><b>Carlos M.</b></figcaption>
+        <blockquote><p>“I went from lasting 2 minutes to 10 minutes EASILY after sticking with the pelvic floor work for the last 3 months. The best part isn’t even the clock. It’s staying completely in the moment instead of panicking in my own head.”</p></blockquote>
+        <figcaption><span class="who">Bryce P.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>3 months of pelvic floor work</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I’ve gained both length and thickness since I started using your app, man, and my lady noticed before I even said a word! Seeing that reaction from her is honestly better than any measurement on a tape.”</p></blockquote>
+        <figcaption><span class="who">Carlos M.</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“After 8 months on the girth routine, my wife told me I felt noticeably thicker. I have more veins showing now, and honestly I feel like I’m 22 again back in college. Walking into the bedroom with zero hesitation is the biggest win.”</p></blockquote>
+        <figcaption><span class="who">Matt S.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>8 months on girth routine</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I’ve been doing your manual routines and love how easy they fit into my day. In 2 months with occasional pumping, I’ve gained nearly 1cm in length. More than the number, it just feels good knowing the work is actually paying off and showing up when it counts.”</p></blockquote>
+        <figcaption><span class="who">Rick M.</span><span class="tag"><span class="dot" aria-hidden="true"> · </span>2 months of manual routines</span></figcaption>
+      </figure>
+
+      <figure class="quote">
+        <blockquote><p>“I gained my first .5 using the length manuals. I do them in the shower and right after while the tissue is pliable, so it takes zero effort to stay consistent. Stopping the guesswork and actually seeing real progress has completely changed my confidence.”</p></blockquote>
+        <figcaption><span class="who">Andrew S.</span></figcaption>
       </figure>
     </div>
 
-    <!-- These first-person reports include specific size claims. Advertising rules are
+    <!-- These first-person reports include specific numbers. Advertising rules are
          concerned with implied typicality, so put qualification near the stories. -->
     <p class="tiny" style="margin-top:20px;max-width:64ch">These are individual
       results. They are not an average and they are not a promise. Bodies are different,
       some of these men were doing other things at the same time, and no honest version
       of this page can tell you what yours will be.</p>
+
+    <!-- One step on to the offer, straight after the reports and their
+         disclaimer: a link to #get, not a second checkout. The dot is for the
+         eye; a screen reader hears "Get The Blueprint $99". -->
+    <div class="proof-cta">
+      <h3>Ready to put in the work?</h3>
+      <p>Give your training structure, build consistent habits and take a more intentional approach to your sexual performance.</p>
+      <a class="btn" href="#get">Get The Blueprint <span aria-hidden="true">·</span> $99</a>
+      <p class="purchase-assurance">One-time payment. No subscription.</p>
+    </div>
 
     <div class="card hilite" style="margin-top:34px">
       <span class="label stamp">Straight answer</span>
@@ -856,37 +863,37 @@ footer p{font-size:13.5px;color:var(--dim);max-width:70ch}
   </div>
 </section>
 
-<footer>
-  <div class="wrap">
-    <div class="brand" style="margin-bottom:14px"><span class="mark" aria-hidden="true">B</span>The&nbsp;Blueprint</div>
+<footer class="st-foot">
+  <div class="st-foot-in">
+    <!-- The same links, in the same order, as the storefront footer. There
+         were three different footers before this; a man who learned where
+         Support was on one page had to look for it again on the next. -->
+    <!-- STORE-FOOTLINKS:START --><nav aria-label="Store pages">
+      <a href="/">All products</a>
+      <a href="/app/">Blueprint member sign in</a>
+      <a href="https://bedroomathlete.theblueprint.site/">Bedroom Athlete access</a>
+      <a href="/safety/">Safety</a>
+      <a href="/faq/">FAQ and privacy</a>
+      <a href="/support/">Support</a>
+    </nav><!-- STORE-FOOTLINKS:END -->
     <p>
       <b>This is training, not medical care.</b> The Blueprint is a training app covering
       pelvic floor work, ejaculation control, and manual length and girth training. It does
       not diagnose, treat, or cure anything, and it does not promise a specific result.
     </p>
-    <p style="margin-top:12px">
+    <p>
       <b>Penile training carries real risk if you do it wrong.</b> Done with too much force,
       too often, or without recovery, it can cause bruising, numbness, pain, and lasting
       damage. Tension is training. Pain is a warning. Stop and see a doctor if you get pain,
       numbness, discoloration, bleeding, or a change in function that does not resolve.
     </p>
-    <p style="margin-top:12px">
+    <p>
       If you have a sudden change in erectile function, see a doctor before you train. If
       you are being treated for a prostate, nerve, or heart condition, or you take
       medication for erectile function, ask your doctor first. Do not train if you are
       under 18.
     </p>
-    <!-- The same six links, in the same order, on every page of the site.
-         There were three different footers before this; a man who learned
-         where Support was on one page had to look for it again on the next. -->
-    <!-- STORE-FOOTLINKS:START --><nav aria-label="Store pages">
-      <a href="/">All products</a>
-      <a href="/faq/">FAQ and privacy</a>
-      <a href="/safety/">Safety</a>
-      <a href="/support/">Support</a>
-      <a href="/app/">Blueprint member sign in</a>
-    </nav><!-- STORE-FOOTLINKS:END -->
-    <p style="margin-top:12px">&copy; The Blueprint. Built by Coach Tee.</p>
+    <p>&copy; The Blueprint. Built by Coach Tee.</p>
   </div>
 </footer>
 

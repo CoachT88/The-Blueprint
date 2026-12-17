@@ -44,7 +44,9 @@ describe('Homepage: clear value, fewer decisions, truthful offer',()=>{
     const proof=section('proof');
     expect(proof).toContain('What men have shared with Coach Tee.');
     expect(proof).not.toContain('Lazy GymRat');
-    expect((proof.match(/<figure class="quote">/g)||[])).toHaveLength(3);
+    // Seven reports, one featured; their exact words are held in tests/blueprintReviews.test.js.
+    expect((proof.match(/<figure class="quote(?: featured)?">/g)||[])).toHaveLength(7);
+    expect((proof.match(/<figure class="quote featured">/g)||[])).toHaveLength(1);
     expect(proof).toContain('These are individual');
   });
   test('genuine owner images and the real checkout still have the same route',()=>{

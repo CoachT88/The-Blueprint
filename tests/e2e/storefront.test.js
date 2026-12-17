@@ -3,18 +3,25 @@ import { chromium } from 'playwright';
 import { startServer, launchOptions } from './harness.js';
 
 /**
- * The storefront at "/", driven in a real browser: both flagship products render with their artwork, nothing overflows
- * sideways at phone and desktop widths, the page makes no third-party request, the member sign-in link is visible, and
- * The Long Game's preview leads to a page that cannot start a payment.
+ * The storefront at "/" and The Blueprint's page at /blueprint/, driven in a real browser from a 320px phone to a 1440px
+ * desktop: both products render with their screenshots, nothing overflows sideways, every button is a full touch target,
+ * the first button is on a phone's first screen (an in-app browser's shorter one included), the menus work with JavaScript
+ * off, each product link goes where it says, and neither page makes a third-party request.
  */
-const WIDTHS = [['320', 320], ['390', 390], ['768', 768], ['1280', 1280]];
+const SIZES = [[320, 640], [360, 740], [390, 844], [390, 664], [430, 932], [768, 1024], [1024, 900], [1440, 900]];
+/* Where the first button has to be on the first screen without scrolling: the phones people buy on (390x664 is the same
+   phone inside an app's browser, with its toolbars), and the tablet and laptops. At 320px, a width now found only on the
+   oldest small phones, the hero and the first card's text are taller than a short screen; the button is the first thing
+   after them, and the test still holds it above the screenshots. */
+const FIRST_SCREEN = new Set(['360x740', '390x844', '390x664', '430x932', '768x1024', '1024x900', '1440x900']);
+const BA = 'https://bedroomathlete.theblueprint.site/';
 
 let srv, browser;
 beforeAll(async () => { srv = await startServer(); browser = await chromium.launch(launchOptions()); }, 90_000);
 afterAll(async () => { await browser?.close(); await srv?.close(); });
 
-async function open(pathname, width) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+async function open(pathname, width, height = 900, options = {}) {
+    const page = await browser.newPage({ viewport: { width, height }, ...options });
     page.errors = []; page.foreign = []; page.notFound = [];
     page.on('pageerror', (e) => page.errors.push(String(e)));
     /* A browser asks for /favicon.ico on its own and the site has never had one (every page, not just these); anything else that 404s is a defect. */
@@ -25,62 +32,84 @@ async function open(pathname, width) {
     return page;
 }
 
-describe('/ shows The Blueprint and The Long Game', () => {
-    for (const [tag, w] of WIDTHS) {
-        test(`${tag}px: two cards with loaded artwork, a visible price and button each, no sideways scroll`, async () => {
-            const page = await open('/', w);
+/** Lazy images load as they near the screen: bring each one into view, wait for all, then go back to the top. */
+async function loadImages(page, selector) {
+    for (const img of await page.locator(selector).all()) await img.scrollIntoViewIfNeeded();
+    await page.waitForFunction((s) => [...document.querySelectorAll(s)].every((i) => i.complete && i.naturalWidth > 0), selector, { timeout: 15_000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => scrollTo(0, 0));
+}
+
+/** The header and footer links and buttons showing at this width, with their sizes. */
+const touchTargets = () => [...document.querySelectorAll('.st-brand, .st-nav > a, .st-drop > summary, .st-buy, .st-menu > summary, .st-foot nav a')]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => { const r = el.getBoundingClientRect(); return { what: el.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; });
+
+describe('/ sells Bedroom Athlete and The Blueprint', () => {
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: two cards with loaded screenshots, a price and a button each, the button before the screenshots, no sideways scroll`, async () => {
+            const page = await open('/', w, h);
             try {
-                /* The artwork is lazy-loaded, as it should be: bring each card into view, then wait for its image. */
-                for (const img of await page.locator('article.card img').all()) await img.scrollIntoViewIfNeeded();
-                await page.waitForFunction(() => [...document.querySelectorAll('article.card img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15_000 }).catch(() => {});
-                await page.evaluate(() => scrollTo(0, 0));
+                await loadImages(page, 'article.card img');
+                const targets = await page.evaluate(touchTargets);
                 const m = await page.evaluate(() => {
+                    const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
+                    const cs = (el) => getComputedStyle(el);
                     const cards = [...document.querySelectorAll('article.card')].map((c) => {
-                        const img = c.querySelector('img'), btn = c.querySelector('a.pbtn'), r = c.getBoundingClientRect();
-                        const br = btn.getBoundingClientRect();
-                        return { title: c.querySelector('h2').textContent.trim(), price: c.querySelector('.price').textContent.trim(),
-                                 imgLoaded: img.complete && img.naturalWidth > 0, btn: btn.textContent.trim(), href: btn.getAttribute('href'),
-                                 btnVisible: br.width > 0 && br.height >= 44 && br.right <= innerWidth + 1, inside: r.left >= 0 && r.right <= innerWidth + 1,
-                                 btnTop: br.top + scrollY, btnLeftInCard: Math.round(br.left - r.left), btnW: Math.round(br.width), cardW: Math.round(r.width),
-                                 btnBg: getComputedStyle(btn).backgroundColor, btnFg: getComputedStyle(btn).color, btnRadius: parseFloat(getComputedStyle(btn).borderTopLeftRadius),
-                                 cardRadius: parseFloat(getComputedStyle(c).borderTopLeftRadius), cardBorder: getComputedStyle(c).borderLeftColor, frame: c.dataset.frame, topBar: getComputedStyle(c).borderTopColor, topBarW: getComputedStyle(c).borderTopWidth };
+                        const btn = c.querySelector('a.pbtn');
+                        return {
+                            label: c.querySelector('.card-label').textContent.trim(), title: c.querySelector('h2').textContent.trim(),
+                            price: c.querySelector('.price').textContent.trim(), btn: btn.textContent.trim(), href: btn.getAttribute('href'),
+                            priceLineTops: [...c.querySelectorAll('.price-lines span')].map((s) => Math.round(s.getBoundingClientRect().top)),
+                            card: box(c), button: box(btn), media: box(c.querySelector('.card-media')),
+                            imgs: [...c.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
+                            btnBg: cs(btn).backgroundColor, btnFg: cs(btn).color, btnRadius: cs(btn).borderTopLeftRadius,
+                            cardBg: cs(c).backgroundColor, cardRadius: cs(c).borderTopLeftRadius, stripe: cs(c).borderTopColor, stripeW: cs(c).borderTopWidth,
+                        };
                     });
-                    return { cards, scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
-                             bodyBg: getComputedStyle(document.body).backgroundColor, bodyFg: getComputedStyle(document.body).color,
-                             h1Font: getComputedStyle(document.querySelector('h1')).fontFamily, h1Case: getComputedStyle(document.querySelector('h1')).textTransform,
-                             fontLoaded: document.fonts.check('800 20px "Barlow Condensed"') };
+                    return {
+                        cards, scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+                        bodyBg: cs(document.body).backgroundColor, bodyFg: cs(document.body).color, bodyFont: cs(document.body).fontFamily,
+                        h1Font: cs(document.querySelector('h1')).fontFamily, h1Case: cs(document.querySelector('h1')).textTransform,
+                        fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`),
+                        menu: document.querySelector('.st-menu').getClientRects().length > 0, nav: document.querySelector('.st-nav').getClientRects().length > 0,
+                    };
                 });
-                expect(m.cards.map((c) => c.title)).toEqual(['The Blueprint', 'The Long Game']);
-                expect(m.cards.map((c) => c.href)).toEqual(['/blueprint/', '/long-game/']);
-                expect(m.cards[0].price).toMatch(/^\$99/);
-                expect(m.cards[1].price).toMatch(/^\$29/);
-                expect(m.cards[0].btn).toBe('OPEN PLAYBOOK');
-                expect(m.cards[1].btn).toBe('REVIEW THE TAPE');
-                /* Film room: slate board, chalk text, chalk-orange buttons with slate text, sharp 2px edges, condensed uppercase headings. */
-                expect(m.bodyBg).toBe('rgb(18, 20, 19)');
-                expect(m.bodyFg).toBe('rgb(242, 239, 233)');
+                expect(m.cards.map((c) => [c.label, c.title, c.href])).toEqual([['01 / The Mindset', 'Bedroom Athlete', BA], ['02 / The Training', 'The Blueprint', '/blueprint/']]);
+                expect(m.cards[0].price).toBe('$29One-time payment for full access Free preview');
+                expect(m.cards[1].price).toBe('$99One-time payment No subscription');
+                for (const c of m.cards) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
+                expect(m.cards.map((c) => c.btn)).toEqual(['Start reading free', 'Explore the training app']);
+                /* The palette: a near-black ground, off-white text, a red accent for the mindset and a blue one for the training,
+                   pure white on both buttons, 8px cards and 4px buttons; Barlow Condensed headings, Barlow text, both served here. */
+                expect(m.bodyBg).toBe('rgb(11, 14, 20)');
+                expect(m.bodyFg).toBe('rgb(245, 247, 250)');
+                expect(m.bodyFont).toMatch(/^"?Barlow"?,/);
                 expect(m.h1Font).toMatch(/^"?Barlow Condensed/);
                 expect(m.h1Case).toBe('uppercase');
-                expect(m.fontLoaded, 'the self-hosted condensed face did not load').toBe(true);
+                for (const f of ['Barlow 400', 'Barlow 700', 'Barlow Condensed 700', 'Barlow Condensed 800']) expect(m.fonts, `${f} did not load`).toContain(f);
+                expect(m.cards.map((c) => [c.btnBg, c.stripe])).toEqual([['rgb(220, 53, 69)', 'rgb(220, 53, 69)'], ['rgb(37, 99, 235)', 'rgb(37, 99, 235)']]);
                 for (const c of m.cards) {
-                    expect(c.btnBg, c.title).toBe('rgb(232, 106, 36)');
-                    expect(c.btnFg, c.title).toBe('rgb(18, 20, 19)');
-                    expect(c.btnRadius, c.title).toBeLessThanOrEqual(4);
-                    expect(c.cardRadius, c.title).toBeLessThanOrEqual(4);
-                    expect(c.cardBorder, c.title).toMatch(/^rgba\(242, 239, 233, 0\.2[12]\d*\)$/);
+                    expect([c.btnFg, c.btnRadius, c.cardBg, c.cardRadius, c.stripeW], c.title).toEqual(['rgb(255, 255, 255)', '4px', 'rgb(20, 25, 35)', '8px', '4px']);
+                    expect(c.imgs, `${c.title} screenshots`).toEqual([true, true]);
+                    expect(c.button.h, c.title).toBeGreaterThanOrEqual(44);
+                    expect(c.button.bottom, `${c.title}: the button must come before the screenshots`).toBeLessThanOrEqual(c.media.top);
+                    expect(c.card.left >= 0 && c.card.right <= m.innerW, `${c.title} card is cut off`).toBe(true);
                 }
-                expect(m.cards.map((c) => c.frame)).toEqual(['play', 'tape']);
-                expect(m.cards[0].topBar).toBe('rgb(232, 106, 36)');
-                expect(m.cards[1].topBar).toBe('rgb(242, 239, 233)');
-                expect(m.cards.map((c) => c.topBarW)).toEqual(['4px', '4px']);
-                /* The two buttons are built the same: same width as their cards' content, same inset, and on desktop the same row. */
-                expect(m.cards[0].btnLeftInCard).toBe(m.cards[1].btnLeftInCard);
-                expect(Math.abs(m.cards[0].btnW - m.cards[1].btnW)).toBeLessThanOrEqual(1);
-                expect(m.cards[0].btnW).toBe(m.cards[0].cardW - 2 * (m.cards[0].btnLeftInCard));
-                if (w >= 700) expect(Math.abs(m.cards[0].btnTop - m.cards[1].btnTop), 'the buttons are not on one line').toBeLessThanOrEqual(1);
-                for (const c of m.cards) { expect(c.imgLoaded, `${c.title} artwork did not load`).toBe(true); expect(c.btnVisible, c.title).toBe(true); expect(c.inside, c.title).toBe(true); }
+                if (FIRST_SCREEN.has(`${w}x${h}`)) expect(m.cards[0].button.bottom, 'the first button is below the first screen').toBeLessThanOrEqual(h);
+                if (w >= 860) {
+                    /* Side by side, with the prices, buttons and screenshot panels on one line, and on a laptop both buttons on the first screen. */
+                    expect(Math.abs(m.cards[0].card.top - m.cards[1].card.top)).toBeLessThanOrEqual(1);
+                    expect(Math.abs(m.cards[0].button.top - m.cards[1].button.top), 'the buttons are not on one line').toBeLessThanOrEqual(1);
+                    expect(Math.abs(m.cards[0].media.top - m.cards[1].media.top), 'the screenshot panels are not on one line').toBeLessThanOrEqual(1);
+                    expect(m.cards[1].button.bottom).toBeLessThanOrEqual(h);
+                } else {
+                    expect(m.cards[1].card.top).toBeGreaterThan(m.cards[0].card.bottom);
+                }
+                /* Below 960px the products, Customer access and help live in one Menu; from 960px they are in the bar. */
+                expect([m.menu, m.nav]).toEqual(w < 960 ? [true, false] : [false, true]);
+                for (const t of targets) expect(t.h >= 44 && t.w >= 44, `"${t.what}" is ${t.w}x${t.h}, under 44px`).toBe(true);
                 expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
-                expect(await page.locator('a[href="/app/"]', { hasText: 'Blueprint member sign in' }).first().isVisible()).toBe(true);
                 expect(page.foreign, 'a third-party request was made').toEqual([]);
                 expect(page.errors).toEqual([]);
                 expect(page.notFound).toEqual([]);
@@ -89,7 +118,7 @@ describe('/ shows The Blueprint and The Long Game', () => {
     }
 
     test('the Blueprint card leads to the sales page, and its checkout offer is there', async () => {
-        const page = await open('/', 390);
+        const page = await open('/', 390, 844);
         try {
             await page.click('article.card a.pbtn[href="/blueprint/"]');
             await page.waitForURL((u) => u.pathname === '/blueprint/', { timeout: 15_000 });
@@ -97,27 +126,17 @@ describe('/ shows The Blueprint and The Long Game', () => {
         } finally { await page.close(); }
     }, 60_000);
 
-    test('the Long Game card leads to a preview page with its title, price and subtitle, and no way to pay', async () => {
-        const page = await open('/', 390);
+    test('the whole Bedroom Athlete card, screenshots included, opens the book on its own site', async () => {
+        const page = await open('/', 390, 844);
         try {
-            await page.click('article.card a.pbtn[href="/long-game/"]');
-            await page.waitForURL((u) => u.pathname === '/long-game/', { timeout: 15_000 });
-            expect(await page.locator('h1').textContent()).toBe('The Long Game');
-            expect(await page.evaluate(() => getComputedStyle(document.querySelector('h1')).textTransform)).toBe('uppercase');
-            expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 20, 19)');
-            expect(await page.locator('main').innerText()).toContain('Email me when it opens'.toUpperCase());
-            /* The secondary action: a 2px chalk outline with chalk text on the slate board, never filled orange like a primary. */
-            const sec = await page.evaluate(() => { const b = document.querySelector('a.pbtn-ghost'), cs = getComputedStyle(b); return { bw: cs.borderTopWidth, bc: cs.borderTopColor, fg: cs.color, bg: cs.backgroundColor, r: parseFloat(cs.borderTopLeftRadius) }; });
-            expect(sec).toEqual({ bw: '2px', bc: 'rgb(242, 239, 233)', fg: 'rgb(242, 239, 233)', bg: 'rgba(0, 0, 0, 0)', r: 2 });
-            expect(await page.locator('.sub').textContent()).toContain('11 Principles for Lifelong Sexual Health and Performance');
-            expect(await page.locator('.price').textContent()).toContain('$29');
-            expect(await page.locator('#get').count()).toBe(0);
-            const hrefs = await page.$$eval('main a', (as) => as.map((a) => a.getAttribute('href')));
-            expect(hrefs.filter((h) => /^https?:/.test(h))).toEqual([]);
-            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-            expect(page.foreign).toEqual([]);
-            expect(page.errors).toEqual([]);
-            expect(page.notFound).toEqual([]);
+            /* Answered here, so the test never reaches the live book. */
+            await page.route(`${BA}**`, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Bedroom Athlete</title>' }));
+            const media = page.locator('article.card.mindset .card-media');
+            await media.scrollIntoViewIfNeeded();
+            const b = await media.boundingBox();
+            await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);   // the screenshots, not the button: the button's link covers the card
+            await page.waitForURL(BA, { timeout: 15_000 });
+            expect(await page.title()).toBe('Bedroom Athlete');
         } finally { await page.close(); }
     }, 60_000);
 
@@ -126,5 +145,270 @@ describe('/ shows The Blueprint and The Long Game', () => {
         try { await get.waitForURL((u) => u.pathname === '/blueprint/' && u.hash === '#get', { timeout: 15_000 }); } finally { await get.close(); }
         const rec = await open('/#access_token=abc&type=recovery', 390);
         try { await rec.waitForURL((u) => u.pathname === '/app/', { timeout: 15_000 }); } finally { await rec.close(); }
+    }, 60_000);
+});
+
+describe('/blueprint/ in the same design, with its screenshots and checkout', () => {
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: the hero button, its screenshot and all four gallery screenshots load, the checkout button is offered, no sideways scroll`, async () => {
+            const page = await open('/blueprint/', w, h);
+            try {
+                await loadImages(page, 'img');
+                const targets = await page.evaluate(touchTargets);
+                const m = await page.evaluate(() => {
+                    const cs = (el) => getComputedStyle(el);
+                    const hero = document.querySelector('.hero .btn'), r = hero.getBoundingClientRect();
+                    const buy = document.getElementById('buy-onsite'), stBuy = document.querySelector('.st-buy');
+                    return {
+                        hero: { text: hero.textContent.trim(), href: hero.getAttribute('href'), bottom: Math.round(r.bottom + scrollY), h: Math.round(r.height), bg: cs(hero).backgroundColor, fg: cs(hero).color, radius: cs(hero).borderTopLeftRadius },
+                        imgs: [...document.querySelectorAll('img')].map((i) => [i.getAttribute('src'), i.complete && i.naturalWidth > 0]),
+                        buy: { hidden: buy.hidden, text: buy.textContent.trim() },
+                        stBuy: stBuy.getClientRects().length > 0,
+                        bodyBg: cs(document.body).backgroundColor, h1Font: cs(document.querySelector('h1')).fontFamily,
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+                    };
+                });
+                expect(m.imgs).toEqual([
+                    ['/img/app-today-480.jpg', true], ['/img/app-today-2026.jpg', true], ['/img/app-sessions-2026.jpg', true],
+                    ['/img/app-recovery-2026.jpg', true], ['/img/app-guided-practice-2026.jpg', true],
+                ]);
+                expect(m.hero).toMatchObject({ text: 'Get The Blueprint, $99', href: '#get', bg: 'rgb(37, 99, 235)', fg: 'rgb(255, 255, 255)', radius: '4px' });
+                expect(m.hero.h).toBeGreaterThanOrEqual(44);
+                if (FIRST_SCREEN.has(`${w}x${h}`)) expect(m.hero.bottom, 'the hero button is below the first screen').toBeLessThanOrEqual(h);
+                expect(m.buy).toEqual({ hidden: false, text: 'Start The Blueprint, $99' });
+                expect(m.stBuy, 'the header buy button shows from 560px').toBe(w >= 560);
+                expect(m.bodyBg).toBe('rgb(11, 14, 20)');
+                expect(m.h1Font).toMatch(/^"?Barlow Condensed/);
+                for (const t of targets) expect(t.h >= 44 && t.w >= 44, `"${t.what}" is ${t.w}x${t.h}, under 44px`).toBe(true);
+                expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
+                expect(page.foreign, 'a third-party request was made').toEqual([]);
+                expect(page.errors).toEqual([]);
+                expect(page.notFound).toEqual([]);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+});
+
+/* The reviews on /blueprint/, measured against the owner's brief: Terry H.'s report across the top, then six cards,
+   three across from 1024px, two from 768px, one below, always in the same reading order. Their exact words are held in
+   tests/blueprintReviews.test.js; this is what a browser makes of them. */
+const REVIEWERS = ['TERRY H.', 'JOHN D.', 'BRYCE P.', 'CARLOS M.', 'MATT S.', 'RICK M.', 'ANDREW S.'];
+const TAGS = { 'TERRY H.': 'COACHING + THE BLUEPRINT', 'JOHN D.': '6 MONTHS ON THE BLUEPRINT', 'BRYCE P.': '3 MONTHS OF PELVIC FLOOR WORK',
+    'MATT S.': '8 MONTHS ON GIRTH ROUTINE', 'RICK M.': '2 MONTHS OF MANUAL ROUTINES' };
+const columnsAt = (w) => (w >= 1024 ? 3 : w >= 768 ? 2 : 1);
+
+/** WCAG 2 contrast ratio of two computed rgb() colours. */
+function contrast(a, b) {
+    const lum = (c) => {
+        const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Everything the brief fixes about the section, read from the page. */
+const reviewMetrics = () => {
+    const cs = (el) => getComputedStyle(el);
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top + scrollY, w: r.width, h: r.height, right: r.right, bottom: r.bottom + scrollY }; };
+    const grid = document.querySelector('#proof .quotes');
+    const cards = [...grid.children].map((f) => {
+        const who = f.querySelector('.who'), tag = f.querySelector('.tag'), dot = f.querySelector('.dot');
+        const cap = f.querySelector('figcaption'), q = f.querySelector('blockquote p');
+        /* Whether the dot is actually painted, clipping included: bring the caption on screen and hit-test the dot's
+           middle. A dot outside the caption's box but not clipped would still paint, in the card's padding. */
+        let dotPainted = null;
+        if (dot) {
+            cap.scrollIntoView({ behavior: 'instant', block: 'center' });
+            const d = dot.getBoundingClientRect(), hit = document.elementFromPoint(d.left + d.width / 2, d.top + d.height / 2);
+            dotPainted = !!hit && dot.contains(hit);
+        }
+        const capR = cap.getBoundingClientRect(), whoR = who.getBoundingClientRect();
+        return {
+            featured: f.classList.contains('featured'), box: box(f),
+            name: who.innerText.trim(), nameStyle: [cs(who).fontSize, cs(who).fontWeight, cs(who).color],
+            tag: tag ? tag.innerText.replace('·', '').trim() : null,
+            tagStyle: tag && [cs(tag).fontSize, cs(tag).fontWeight, cs(tag).color, cs(tag).letterSpacing],
+            /* A tag with no room beside the name drops beneath it; its dot must then be clipped, not start the line. */
+            tagBelow: tag ? tag.getBoundingClientRect().top > whoR.top + whoR.height / 2 : null,
+            dotPainted,
+            dotHidden: dot && dot.getAttribute('aria-hidden'),
+            /* The name is at the foot: below the caption there is only the card's own padding and border. */
+            footGap: f.getBoundingClientRect().bottom - capR.bottom - parseFloat(cs(f).paddingBottom) - parseFloat(cs(f).borderBottomWidth),
+            quote: { size: cs(q).fontSize, color: cs(q).color, clipped: q.scrollHeight > q.clientHeight + 1 || q.scrollWidth > q.clientWidth + 1 },
+            card: { bg: cs(f).backgroundColor, border: [cs(f).borderTopWidth, cs(f).borderTopColor], accent: [cs(f).borderLeftWidth, cs(f).borderLeftColor], radius: cs(f).borderTopLeftRadius, pad: cs(f).paddingTop },
+        };
+    });
+    const disclaimer = [...document.querySelectorAll('#proof p')].find((p) => /individual\s+results/.test(p.textContent));
+    const cta = document.querySelector('#proof .proof-cta .btn'), block = cta.parentElement, bs = cs(block);
+    return {
+        cols: cs(grid).gridTemplateColumns.split(' ').length, gap: [cs(grid).rowGap, cs(grid).columnGap], grid: box(grid), cards,
+        disclaimer: { box: box(disclaimer), size: cs(disclaimer).fontSize },
+        cta: { box: box(cta), text: cta.textContent.replace(/\s+/g, ' ').trim(), href: cta.getAttribute('href'), bg: cs(cta).backgroundColor, fg: cs(cta).color,
+            radius: cs(cta).borderTopLeftRadius, heading: block.querySelector('h3').innerText.trim(), block: box(block),
+            inner: block.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight) },
+        scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+    };
+};
+
+describe('/blueprint/ reviews: seven reports, Terry H. featured, in one reading order at every width', () => {
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: ${columnsAt(w)} across, rows of one height, names at the foot, no stray dot, nothing clipped, then the button to the offer`, async () => {
+            const page = await open('/blueprint/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const m = await page.evaluate(reviewMetrics);
+                const cols = columnsAt(w), wide = w >= 768;
+                expect(m.cards.map((c) => c.name)).toEqual(REVIEWERS);
+                expect(m.cards.map((c) => c.tag)).toEqual(REVIEWERS.map((n) => TAGS[n] ?? null));
+                expect(m.cols).toBe(cols);
+                expect(m.gap).toEqual(wide ? ['24px', '24px'] : ['16px', '16px']);
+
+                const [featured, ...six] = m.cards;
+                expect(featured.featured && six.every((c) => !c.featured)).toBe(true);
+                expect(Math.abs(featured.box.w - m.grid.w), 'the featured card spans the section').toBeLessThan(1);
+                expect(six[0].box.y).toBeGreaterThan(featured.box.bottom);
+                /* Row by row in the brief's order: one top and one height per row, left to right, rows one under another. */
+                for (let i = 0; i < six.length; i += cols) {
+                    const row = six.slice(i, i + cols), n = i / cols + 1;
+                    expect(Math.max(...row.map((c) => c.box.y)) - Math.min(...row.map((c) => c.box.y)), `row ${n} tops`).toBeLessThan(1);
+                    expect(Math.max(...row.map((c) => c.box.h)) - Math.min(...row.map((c) => c.box.h)), `row ${n} heights`).toBeLessThan(1);
+                    for (let j = 1; j < row.length; j++) expect(row[j].box.x, `row ${n} order`).toBeGreaterThan(row[j - 1].box.right);
+                    if (i) expect(row[0].box.y, `row ${n} sits below row ${n - 1}`).toBeGreaterThan(six[i - 1].box.bottom);
+                }
+
+                for (const c of m.cards) {
+                    expect(c.card, c.name).toEqual({ bg: 'rgb(20, 25, 35)', border: ['1px', 'rgb(35, 43, 58)'], accent: ['4px', 'rgb(37, 99, 235)'], radius: '8px',
+                        pad: c.featured ? (wide ? '32px' : '22px') : (wide ? '24px' : '20px') });
+                    expect(c.quote, c.name).toEqual({ size: c.featured && wide ? '18px' : '16px', color: 'rgb(245, 247, 250)', clipped: false });
+                    expect(c.nameStyle, c.name).toEqual(['14px', '700', 'rgb(245, 247, 250)']);
+                    expect(Math.abs(c.footGap), `${c.name}'s name is not at the foot of the card`).toBeLessThan(1);
+                    if (c.tag) {
+                        expect(c.tagStyle, c.name).toEqual(['12px', '600', 'rgb(148, 163, 184)', '0.48px']);
+                        expect(c.dotHidden, `${c.name}'s dot is read aloud`).toBe('true');
+                        expect(c.dotPainted, `${c.name}'s dot ${c.tagBelow ? 'shows beside the line under the name' : 'is missing between name and tag'}`).toBe(!c.tagBelow);
+                    }
+                }
+
+                expect(m.disclaimer.box.y, 'the disclaimer sits straight under the reports').toBeGreaterThan(m.cards.at(-1).box.bottom);
+                expect(m.disclaimer.size).toBe('14px');
+                expect(m.cta).toMatchObject({ text: 'Get The Blueprint · $99', href: '#get', bg: 'rgb(37, 99, 235)', fg: 'rgb(255, 255, 255)', radius: '4px', heading: 'READY TO PUT IN THE WORK?' });
+                expect(m.cta.box.h, 'the button is one line and a full thumb target').toBe(54);
+                expect(m.cta.block.y).toBeGreaterThan(m.disclaimer.box.bottom);
+                if (w <= 560) expect(Math.abs(m.cta.box.w - m.cta.inner), 'the button is full width on a phone').toBeLessThan(1);
+                expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
+                expect(page.errors).toEqual([]);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    test('the grid turns at the brief\'s widths: 767px one column, 768px and 1023px two, 1024px three', async () => {
+        const page = await open('/blueprint/', 767);
+        try {
+            for (const [w, cols] of [[767, 1], [768, 2], [1023, 2], [1024, 3]]) {
+                await page.setViewportSize({ width: w, height: 900 });
+                expect(await page.evaluate(() => getComputedStyle(document.querySelector('#proof .quotes')).gridTemplateColumns.split(' ').length), `${w}px`).toBe(cols);
+            }
+        } finally { await page.close(); }
+    }, 60_000);
+
+    test('every text colour in the section meets WCAG AA against what it sits on', async () => {
+        const page = await open('/blueprint/', 390, 844);
+        try {
+            const pairs = await page.evaluate(() => {
+                const cs = (el) => getComputedStyle(el);
+                const card = document.querySelector('#proof .quote'), block = document.querySelector('#proof .proof-cta');
+                const disclaimer = [...document.querySelectorAll('#proof p')].find((p) => /individual\s+results/.test(p.textContent));
+                return {
+                    quote: [cs(card.querySelector('blockquote p')).color, cs(card).backgroundColor],
+                    name: [cs(card.querySelector('.who')).color, cs(card).backgroundColor],
+                    tag: [cs(card.querySelector('.tag')).color, cs(card).backgroundColor],
+                    disclaimer: [cs(disclaimer).color, cs(document.body).backgroundColor],
+                    ctaHeading: [cs(block.querySelector('h3')).color, cs(block).backgroundColor],
+                    ctaCopy: [cs(block.querySelector('p')).color, cs(block).backgroundColor],
+                    button: [cs(block.querySelector('.btn')).color, cs(block.querySelector('.btn')).backgroundColor],
+                    assurance: [cs(block.querySelector('.purchase-assurance')).color, cs(block).backgroundColor],
+                };
+            });
+            for (const [what, [fg, bg]] of Object.entries(pairs)) expect(contrast(fg, bg), `${what}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        } finally { await page.close(); }
+    }, 60_000);
+
+    test('the button after the reports shows hover, press and keyboard focus, then opens the existing offer and checkout', async () => {
+        const page = await open('/blueprint/', 1440, 900);
+        try {
+            const cta = page.locator('#proof .proof-cta .btn');
+            const look = () => cta.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, outline: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor}`, transform: s.transform }; });
+            /* Keyboard: Tab on to the next link and Shift+Tab back, so the focus ring is the one a keyboard user sees. */
+            await cta.focus();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Shift+Tab');
+            expect(await cta.evaluate((el) => el === document.activeElement && el.matches(':focus-visible'))).toBe(true);
+            expect((await look()).outline).toBe('solid 2px rgb(245, 247, 250)');
+            await cta.hover();
+            expect((await look()).bg, 'hover').toBe('rgb(29, 78, 216)');
+            await page.mouse.down();
+            expect(await look(), 'press').toMatchObject({ bg: 'rgb(29, 78, 216)', transform: 'matrix(1, 0, 0, 1, 0, 1)' });
+            await page.mouse.up();
+            await page.waitForFunction(() => location.hash === '#get', null, { timeout: 10_000 });
+            const offer = await page.evaluate(() => { const b = document.getElementById('buy-onsite'); return { hidden: b.hidden, text: b.textContent.trim(), inOffer: !!b.closest('#get') }; });
+            expect(offer).toEqual({ hidden: false, text: 'Start The Blueprint, $99', inOffer: true });
+            expect(page.errors).toEqual([]);
+        } finally { await page.close(); }
+    }, 60_000);
+});
+
+describe('the menus work without JavaScript, on both pages', () => {
+    for (const p of ['/', '/blueprint/']) {
+        test(`${p} on a phone: Menu opens a sheet with both products, both ways back in and the help pages, by tap or keyboard`, async () => {
+            const page = await open(p, 390, 844, { javaScriptEnabled: false });
+            try {
+                const summary = page.locator('.st-menu > summary'), sheet = page.locator('.st-sheet');
+                expect(await page.locator('.st-nav').isVisible()).toBe(false);
+                expect(await sheet.isVisible()).toBe(false);
+                await summary.click();
+                await sheet.waitFor({ state: 'visible', timeout: 5_000 });
+                const links = await sheet.locator('a').evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { t: a.querySelector('b').textContent, href: a.getAttribute('href'), h: r.height, l: r.left, r: r.right }; }));
+                expect(links.map((l) => [l.t, l.href])).toEqual([
+                    ['Bedroom Athlete', BA], ['The Blueprint', '/blueprint/'], ['Blueprint member sign in', '/app/'], ['Bedroom Athlete access', BA],
+                    ['Safety', '/safety/'], ['FAQ and privacy', '/faq/'], ['Support', '/support/'],
+                ]);
+                for (const l of links) expect(l.h >= 44 && l.l >= 0 && l.r <= 390, `${l.t}: ${l.h}px tall, ${l.l} to ${l.r}`).toBe(true);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+                await summary.focus();
+                await page.keyboard.press('Enter');
+                expect(await page.locator('.st-menu').getAttribute('open')).toBeNull();
+                await page.keyboard.press('Enter');
+                expect(await page.locator('.st-menu').getAttribute('open')).not.toBeNull();
+            } finally { await page.close(); }
+        }, 60_000);
+
+        test(`${p} on a desktop: Customer access opens with Blueprint member sign in and Bedroom Athlete access`, async () => {
+            const page = await open(p, 1440, 900, { javaScriptEnabled: false });
+            try {
+                expect(await page.locator('.st-menu').isVisible()).toBe(false);
+                expect(await page.locator('.st-nav > a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')])))
+                    .toEqual([['Bedroom Athlete', BA], ['The Blueprint', '/blueprint/']]);
+                await page.locator('.st-drop > summary').click();
+                const pop = page.locator('.st-pop');
+                await pop.waitFor({ state: 'visible', timeout: 5_000 });
+                const links = await pop.locator('a').evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { t: a.querySelector('b').textContent, href: a.getAttribute('href'), h: r.height, r: r.right }; }));
+                expect(links.map((l) => [l.t, l.href])).toEqual([['Blueprint member sign in', '/app/'], ['Bedroom Athlete access', BA]]);
+                for (const l of links) expect(l.h >= 44 && l.r <= 1440, `${l.t}: ${l.h}px tall, right edge ${l.r}`).toBe(true);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+});
+
+describe('The Long Game is gone', () => {
+    test('/long-game/ answers 404, and neither shop page links to it or names it', async () => {
+        expect((await fetch(`${srv.origin}/long-game/`)).status).toBe(404);
+        for (const p of ['/', '/blueprint/']) {
+            const page = await open(p, 1440, 900);
+            try {
+                expect(await page.locator('a[href*="long-game"]').count(), p).toBe(0);
+                expect(await page.evaluate(() => document.documentElement.textContent), p).not.toMatch(/long game/i);
+            } finally { await page.close(); }
+        }
     }, 60_000);
 });
