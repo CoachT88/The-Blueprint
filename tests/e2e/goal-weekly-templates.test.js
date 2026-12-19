@@ -378,3 +378,68 @@ describe('a member who skipped the goal question still gets their first choice i
         expect(app.errors).toEqual([]);
     });
 });
+
+describe('a zero-session member can change their mind, and only they can', () => {
+    /* In version 1 the Size preset WAS the default week, so a member with no
+       sessions who chose Size stayed "untouched" and their next choice
+       applied today too. The new Size week restores that by being one of the
+       two weeks selectGoal treats as the app's own. A member with a session,
+       or one on another goal's week, is still asked and queued for Monday. */
+    const freshAccount = async (id) => {
+        const app = await openApp({ row: null, clock: DAY(1), timezoneId: 'UTC' });
+        await app.page.evaluate((id) => { window.__members = [id + '@example.com']; }, id);
+        await authSignIn(app.page, { id, email: id + '@example.com', row: null });
+        await app.page.evaluate(() => { finishOnboarding(); renderDashboard(); });
+        return app;
+    };
+    const choose = (app, goal) => app.page.evaluate((goal) => {
+        let asked = 0; const original = window.confirm;
+        window.confirm = () => { asked++; return true; };
+        try { selectGoal(goal); } finally { window.confirm = original; }
+        return { asked, key: persisted.programme.key, pending: persisted.programme.pendingChange || null,
+                 schedule: persisted.schedule.slice(), goal: persisted.primaryGoal,
+                 note: document.getElementById('goal-confirm').textContent };
+    }, goal);
+    const apps = [];
+    afterAll(async () => { for (const a of apps) await a.close().catch(() => {}); });
+
+    test('chooses Size, then Lasting longer: both apply today, no confirmation, nothing queued', async () => {
+        const app = await freshAccount('MIND1'); apps.push(app);
+        const first = await choose(app, 'size');
+        expect(first.asked).toBe(0);
+        expect(first.key).toBe('size');
+        expect(first.schedule).toEqual(legacyScheduleFor('size'));
+        const second = await choose(app, 'stamina');
+        expect(second.asked).toBe(0);
+        expect(second.key).toBe('lastLonger');
+        expect(second.pending).toBe(null);
+        expect(second.schedule).toEqual(legacyScheduleFor('stamina'));
+        expect(second.note).toBe('Weekly schedule set for lasting longer.');
+        expect(app.errors).toEqual([]);
+    }, 60_000);
+
+    test('a member with one session is asked, and the change waits for Monday', async () => {
+        const app = await freshAccount('MIND2'); apps.push(app);
+        await app.page.evaluate(() => {
+            persisted.allTimeSessionCount = 1;
+            persisted.sessionLog = [{ date: new Date(Date.now() - 864e5).toISOString(), routineType: 'length', xpEarned: 10, sid: 'one' }];
+        });
+        const r = await choose(app, 'stamina');
+        expect(r.asked).toBe(1);
+        expect(r.key).toBe('size');
+        expect(r.pending).not.toBe(null);
+        expect(r.pending.key).toBe('lastLonger');
+    }, 60_000);
+
+    test('a zero-session member on the Last Longer week choosing Size is asked, and it waits for Monday', async () => {
+        const app = await freshAccount('MIND3'); apps.push(app);
+        const first = await choose(app, 'stamina');
+        expect(first.asked).toBe(0);
+        expect(first.schedule).toEqual(legacyScheduleFor('stamina'));
+        const r = await choose(app, 'size');
+        expect(r.asked).toBe(1);
+        expect(r.key).toBe('lastLonger');
+        expect(r.pending).not.toBe(null);
+        expect(r.pending.key).toBe('size');
+    }, 60_000);
+});
