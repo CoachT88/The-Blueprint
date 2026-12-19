@@ -1356,6 +1356,15 @@
                      something else would route around a safety block. -->
                 <button id="today-alt-btn" class="hidden flex-1 text-[11px] font-bold u-text-2 py-2 underline decoration-slate-700 underline-offset-4">Something else</button>
                 </div>
+                <!-- Optional extra work. Hidden unless the
+                     EXTRA_SESSIONS_ENABLED flag is on AND today's plan offers
+                     one (see todaysExtra). Never a primary action: it is a
+                     quiet line beside the day, and nothing counts it. -->
+                <div id="today-extra" class="hidden pt-1" role="group" aria-labelledby="today-extra-label">
+                    <p id="today-extra-label" class="text-[9px] font-black u-text-2 uppercase tracking-widest text-center mb-1.5">Optional extra</p>
+                    <button id="today-extra-btn" type="button" class="w-full text-[11px] font-black uppercase tracking-widest text-slate-400 py-2.5 rounded-xl" style="background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2)">Add a Stamina session</button>
+                    <p id="today-extra-note" class="text-[10px] u-text-2 text-center mt-1.5 leading-relaxed"></p>
+                </div>
             </div>
             <section id="daily-pelvic-card" class="hidden" aria-labelledby="daily-pelvic-title">
                 <h3 id="daily-pelvic-title">Daily practice</h3>
@@ -4865,6 +4874,7 @@ function resetSession(){
     session.recoveryQueue=null;session.recoveryQueuePos=0;
     session.dailyPelvicPhase=false;session.dailyPelvicDone=false;
     session.dailyPracticeOnly=false;session.dailyPracticeRecoveryDay=false;session.practiceFeedback='';
+    session.isExtra=false;   // an optional extra is marked AFTER the engine opens, by startExtra()
     session.practiceCompletedIndices=[];session.pelvicPracticeIndex=0;session.recoveryDoseByIndex={};
     session.pelvicPracticePlan=dailyPelvicCareDone()?null:currentPelvicPracticePlan();
     // Derive from the tier. Hardcoding 3 here silently overrode the round count
@@ -6055,7 +6065,9 @@ function goToStep(step){
             pelvicPracticeIndex:session.pelvicPracticeIndex||0,practiceCompletedIndices:session.practiceCompletedIndices||[],
             recoveryDoseByIndex:session.recoveryDoseByIndex||{},
             recoveryQueue:session.recoveryQueue||null,recoveryQueuePos:session.recoveryQueuePos||0,
-            sessionStartTime:_sessionStartTime,savedAt:Date.now(),prescription:_launchedPrescription||null};
+            sessionStartTime:_sessionStartTime,savedAt:Date.now(),prescription:_launchedPrescription||null,
+            /* Present only for an optional extra, so resuming it cannot turn it into the day's session. */
+            ...(session.isExtra===true?{extra:true}:{})};
         localStorage.setItem('bp_session_draft_'+currentUser.id,JSON.stringify(draft));
     }
     if(session.timer){session.timer.cancel();session.timer=null}
@@ -6556,6 +6568,22 @@ function isFullRestDate(dateKey){
    would inflate the only number a member watches. */
 function isRecoveryRoutine(){
     return session.routineType==='recovery'||session.routineType==='eq';
+}
+/* Which sessions earn the small recovery award instead of a tier's XP: the
+   recovery rules above, and an optional extra. An extra is real work, but it
+   is bonus work that nothing counts, so it must not inflate the number a
+   member watches. Difficulty is a separate question and stays on
+   isRecoveryRoutine(). One place, so the live figure, the success screen and
+   the recorded award cannot disagree. */
+function earnsRecoveryXp(){
+    return isRecoveryRoutine()||session.isExtra===true;
+}
+/* What a history row calls an entry. An extra says what kind it was ("stamina
+   extra"), so it is never read as the day's own Stamina session. Every other
+   entry reads exactly as it always did. */
+function logTypeLabel(entry){
+    if(entry&&window.BP&&entry.routineType===window.BP.EXTRA_TYPE) return `${entry.extraOf==='stamina'?'stamina ':''}extra`;
+    return entry?entry.routineType:'';
 }
 const RECOVERY_EX_IDS = ROUTINES.recovery.map(ex=>ex.title);
 // The 6 Coach Tee recommends (indices into ROUTINES.recovery)
@@ -7155,7 +7183,7 @@ function startSet(){
         const timerEl=document.getElementById('ex-timer');
         timerEl.innerText=fmtDuration(rem);
         timerEl.classList.toggle('timer-urgent',rem>0&&rem<=10);
-        document.getElementById('live-xp').innerText=`+${isRecoveryRoutine()?SESSION_XP.recovery:(SESSION_XP[getDiff().id]||100)} XP`;
+        document.getElementById('live-xp').innerText=`+${earnsRecoveryXp()?SESSION_XP.recovery:(SESSION_XP[getDiff().id]||100)} XP`;
         // Uli: cue stays static. Wet Jelq: pacer interval owns cue updates.
         if(ex.pelvicRhythm)updateActiveCue(pelvicRhythmCue(ex,rem));
         else if(!isUli&&!isWetJelq){
@@ -7379,7 +7407,7 @@ function completeRoutineWithPelvicCare(){
     if(startRemainingPelvicPractice())return;
     session.dailyPelvicPhase=false;
     haptic([100,50,100,50,300]);
-    document.getElementById('success-xp-text').innerText=`+${isRecoveryRoutine()?SESSION_XP.recovery:(SESSION_XP[getDiff().id]||100)} XP EARNED`;
+    document.getElementById('success-xp-text').innerText=`+${earnsRecoveryXp()?SESSION_XP.recovery:(SESSION_XP[getDiff().id]||100)} XP EARNED`;
     goToStep(5);
 }
 function advanceEx(){
@@ -8420,6 +8448,7 @@ function renderToday(){
 
     const card=document.getElementById('hq-today-card');
     if(card) card.dataset.state=r.state;
+    renderTodayExtra(r);
     renderDailyPelvicCare(r);
 }
 
@@ -8458,6 +8487,76 @@ function templateEntryForPlan(plan){
     if(!goal)return null;
     const slot=plan.mode==='rest'?'rest':(plan.primarySession&&plan.primarySession.type);
     return window.BP.templateEntryFor(goal,plan.date,slot);
+}
+/* ── Optional extra work ─────────────────────────────────────────────────
+   THE ACTIVATION GATE. The shipped value is false and every path below is
+   dead while it is, so a member sees and runs exactly what they did before.
+   Same role EQ_SESSIONS_ENABLED plays; flipped in the page by tests only.
+
+   A goal's weekday may offer one extra session beside its primary
+   (WEEK_EXTRAS in src/weeklyTemplates.js: All of It offers Stamina on
+   Saturday, beside Girth). An extra is bonus work, and the design is that
+   nothing counts it:
+
+     - it is in no schedule slot and in no weekly target;
+     - it is logged as routineType 'extra', a type no progression reader
+       recognises as mechanical, so qualifying days, the RPE window, lifetime
+       exposure, the progression ledger and the deload count never see it;
+     - it is never attributed to a prescription (attributeEntry), so it
+       satisfies no day however it is done and shows on no week strip;
+     - it ticks no completedDays weekday and earns the recovery award.
+
+   It is offered only on an ordinary prescribed training day (TRAIN, or
+   COMPLETE once the day's own session is done): never when the plan was
+   modified or protective, in a deload week, with moderate or high soreness
+   reported, or while a pelvic comfort review is open. Anything less than a
+   template plan from the current content, under a preset programme, offers
+   nothing, which is the same scope the weekly templates have. */
+let EXTRA_SESSIONS_ENABLED=false;
+function todaysExtra(r){
+    if(!EXTRA_SESSIONS_ENABLED||!currentUser||!_persistedLoaded||!r) return null;
+    if(!window.BP||!window.BP.extraTypeFor) return null;
+    if(r.state!=='TRAIN'&&r.state!=='COMPLETE') return null;
+    const plan=todayPlan();
+    if(!plan||plan.mode!=='prescribed'||!plan.primarySession) return null;
+    if(!templateEntryForPlan(plan)) return null;
+    if(isDeloadWeek()||pelvicPracticeNeedsReview()) return null;
+    let sore='';
+    try{ sore=localStorage.getItem(getTodaySorenessKey())||''; }catch(e){}
+    if(sore==='moderate'||sore==='high') return null;
+    const goal=templateGoalFor(plan.generatedFrom.programmeKey);
+    const type=goal?window.BP.extraTypeFor(goal,plan.date,plan.primarySession.type,EXTRA_SESSIONS_ENABLED):null;
+    if(!type||eqRoutineFor(type)!==type) return null;
+    const done=(persisted.sessionLog||[]).some(e=>e&&e.routineType===window.BP.EXTRA_TYPE
+        &&window.BP.planDateKey(new Date(e.date))===plan.date);
+    return {type,date:plan.date,done};
+}
+const EXTRA_COPY={
+    stamina:{button:'Add a Stamina session',note:"Bonus work beside today's session. Your weekly target stays the same.",done:'Stamina extra done today.'},
+};
+function renderTodayExtra(r){
+    const box=document.getElementById('today-extra');
+    if(!box) return;
+    const x=todaysExtra(r);
+    box.classList.toggle('hidden',!x);
+    if(!x) return;
+    const copy=EXTRA_COPY[x.type];
+    const btn=document.getElementById('today-extra-btn');
+    btn.textContent=copy.button;
+    btn.classList.toggle('hidden',x.done);
+    document.getElementById('today-extra-note').textContent=x.done?copy.done:copy.note;
+}
+/* Start today's extra through the same door as any session, so it carries
+   every guard that door has, then mark the running session as an extra. The
+   mark lives on `session`, which resetSession() clears at every fresh engine
+   start, goes into the resumable draft, and is read once by finishSession().
+   Nothing is marked unless the engine actually opened. */
+function startExtra(){
+    const r=window.BP.nextBestAction(buildResolverInput());
+    const x=todaysExtra(r);
+    if(!x||x.done) return;
+    startMission(x.type,'extra');
+    if(session.step===4&&session.routineType===x.type) session.isExtra=true;
 }
 function plannedPelvicItems(date,slot,key){
     /* A genuine rest day requires nothing. A 'rest' slot cannot say that on its
@@ -8697,7 +8796,8 @@ function renderGreeting(show){
 /** Today's finished session, the week, and what is next. */
 function completeSummaryHtml(){
     const todayKey=new Date().toISOString().split('T')[0];
-    const log=(persisted.sessionLog||[]).filter(e=>(e.date||'').startsWith(todayKey));
+    /* The day's own session. An optional extra done after it is not what the day completed. */
+    const log=(persisted.sessionLog||[]).filter(e=>(e.date||'').startsWith(todayKey)&&e.routineType!==(window.BP&&window.BP.EXTRA_TYPE));
     const last=log.length?log[log.length-1]:null;
     const w=currentWeekCompletion();
     const cell=(label,value)=>`<div class="stat-chip"><p class="text-[9px] font-black u-text-2 uppercase tracking-widest mb-1">${label}</p><p class="text-base font-black text-white">${value}</p></div>`;
@@ -9522,6 +9622,8 @@ function resumeSession(){
     session.dailyPelvicPhase=draft.dailyPelvicPhase===true;
     session.dailyPelvicDone=draft.dailyPelvicDone===true;
     session.dailyPracticeOnly=draft.dailyPracticeOnly===true;session.dailyPracticeRecoveryDay=draft.dailyPracticeRecoveryDay===true;session.practiceFeedback='';
+    /* From the draft and never from the flag: a half-finished extra must finish as an extra even if the flag has gone off since. */
+    session.isExtra=draft.extra===true;
     session.pelvicPracticePlan=window.BP.normalisePelvicPracticePlan(draft.pelvicPracticePlan);
     if(!Object.prototype.hasOwnProperty.call(draft,'pelvicPracticePlan')&&!dailyPelvicCareDone())session.pelvicPracticePlan=currentPelvicPracticePlan(session.dailyPelvicPhase);
     /* A saved practice step is not a permit either: a contraction the gate
@@ -9612,7 +9714,7 @@ function renderLog(){
         const icon=log.routineType==='length'?'fa-up-right-and-down-left-from-center':log.routineType==='girth'?'fa-expand':log.routineType==='stamina'?'fa-fire-flame-curved':'fa-heart-pulse';
         const color=log.routineType==='length'?'text-blue-400':log.routineType==='girth'?'text-emerald-400':log.routineType==='stamina'?'text-purple-400':'text-amber-400';
         const note=log.note?`<span class="w-full u-text-2 text-[10px] italic mt-0.5 truncate">${esc(log.note)}</span>`:'';
-        return`<div class="log-entry"><i class="fas ${icon} ${color} text-xs w-4 text-center"></i><span class="text-slate-300 capitalize text-[11px]">${log.routineType}</span><span class="u-text-2 text-[10px]">${lbl}</span><span class="text-yellow-400 text-[10px] font-bold ml-auto">+${log.xpEarned} XP</span>${note}</div>`;
+        return`<div class="log-entry"><i class="fas ${icon} ${color} text-xs w-4 text-center"></i><span class="text-slate-300 capitalize text-[11px]">${logTypeLabel(log)}</span><span class="u-text-2 text-[10px]">${lbl}</span><span class="text-yellow-400 text-[10px] font-bold ml-auto">+${log.xpEarned} XP</span>${note}</div>`;
     }).join('');
     c.innerHTML=html;
 }
@@ -9656,7 +9758,7 @@ function finishSession(){
        durable history derived from a mutable tier, so a tier change between
        launch and completion used to rewrite what was recorded. */
     const _xpTier=(_launchedPrescription&&_launchedPrescription.xpTier)||getDiff().id;
-    const earnedXp=isRecoveryRoutine()?SESSION_XP.recovery:(SESSION_XP[_xpTier]||100);
+    const earnedXp=earnsRecoveryXp()?SESSION_XP.recovery:(SESSION_XP[_xpTier]||100);
     /* ONE clock read for the whole completion. finishSession() used to call
        new Date() four separate times, so a rollover mid-function could make
        its own fields describe different days. */
@@ -9702,7 +9804,13 @@ function finishSession(){
     const _nextCompletedDays=_authoritative
         ? persisted.completedDays
         : [...(persisted.completedDays||[])];
-    if(!_authoritative&&!session.dailyPracticeOnly) _nextCompletedDays[completedAt.getDay()]=true;
+    /* An optional extra is bonus work and nothing counts it, so it is recorded
+       under its own type and ticks no weekday. Read from the session, which
+       carries the mark from launch (and from the draft on a resume), never
+       from the flag: switching the flag off must not turn a half-finished
+       extra into the day's session. */
+    const _isExtra=session.isExtra===true&&!session.dailyPracticeOnly;
+    if(!_authoritative&&!session.dailyPracticeOnly&&!_isExtra) _nextCompletedDays[completedAt.getDay()]=true;
 
     const _entry={
         /* A stable identity, so recovery can tell a session that is already
@@ -9711,9 +9819,11 @@ function finishSession(){
         /* The real completion timestamp, never rewritten to the prescription
            date. Performed-when and prescribed-for are two separate truths. */
         date:completedAt.toISOString(),
-        routineType:session.routineType,
+        routineType:_isExtra?window.BP.EXTRA_TYPE:session.routineType,
         pelvicCare:session.dailyPelvicDone===true,
         ...(session.dailyPracticeOnly?{workKind:'dailyPractice',trainingRestSatisfied:session.dailyPracticeRecoveryDay===true}:{}),
+        /* What kind of extra it was, kept beside the type that fails closed. */
+        ...(_isExtra?{workKind:'extra',extraOf:session.routineType}:{}),
         ...(session.dailyPelvicDone?{pelvicPractice:{v:1,date:session.pelvicPracticePlan?.date||null,
             mode:session.pelvicPracticePlan?.mode||'daily',completedIndices:[...(session.practiceCompletedIndices||[])],feedback:session.practiceFeedback||null}}:{}),
         /* Which dated prescription this session belongs to. The stable
@@ -9724,7 +9834,7 @@ function finishSession(){
            because the snapshot is captured in startMission() BEFORE
            session.routineType is assigned. */
         scheduledType:_scheduledType,
-        manualOverride:!session.dailyPracticeOnly&&!!_scheduledType&&session.routineType!==_scheduledType,
+        manualOverride:!_isExtra&&!session.dailyPracticeOnly&&!!_scheduledType&&session.routineType!==_scheduledType,
         xpEarned:earnedXp,
         note,
         eq:selectedEQ,
@@ -9748,7 +9858,7 @@ function finishSession(){
         _entry.appliedModifiers=_snap.appliedModifiers||[];
         _entry.planMode=_snap.planMode||null;
         _entry.readinessInput=_snap.readinessInput||'';
-        if(_snap.source==='substitution'||_snap.performedType!==_snap.scheduledType){
+        if(!_isExtra&&(_snap.source==='substitution'||_snap.performedType!==_snap.scheduledType)){
             _entry.substituted=true;
         }
     }
@@ -9788,6 +9898,7 @@ function finishSession(){
     if(_nextMeasurements) persisted.measurements=_nextMeasurements;
     if(!_authoritative) persisted.completedDays=_nextCompletedDays;
     _manualMission=null;
+    session.isExtra=false;
     _launchedPrescription=null;
     _launchLegacyDraft=false;
     _frozenSteps=null;_frozenFor=null;
@@ -9871,6 +9982,7 @@ function finishSession(){
     syncProgression('session-completed');
     track('session_completed',{
         mission:session.routineType, xp:earnedXp,
+        ...(_isExtra?{extra:true}:{}),
         duration:_sessionStartTime?Math.round((completedAt.getTime()-_sessionStartTime)/60000):0,
         eq:selectedEQ||0, rpe:selectedRPE||0,
         sessionNumber:persisted.allTimeSessionCount||0,
@@ -10319,7 +10431,7 @@ function showWeeklyReport(){
             ${weekSessions.length===0?'<p class="u-text-2 text-sm italic">No sessions this week yet.</p>':
             weekSessions.slice(-5).reverse().map(s=>{
                 const d=new Date(s.date).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
-                return `<div class="flex items-center gap-2 py-1.5 border-b border-slate-800/50"><span class="text-[10px] text-slate-400 w-24 flex-shrink-0">${d}</span><span class="text-[10px] font-bold capitalize ${s.routineType==='length'?'text-blue-400':s.routineType==='girth'?'text-emerald-400':s.routineType==='stamina'?'text-purple-400':'text-amber-400'}">${s.routineType}</span>${s.eq?`<span class="text-[10px] u-text-2 ml-auto">EQ ${s.eq}</span>`:''}</div>`;
+                return `<div class="flex items-center gap-2 py-1.5 border-b border-slate-800/50"><span class="text-[10px] text-slate-400 w-24 flex-shrink-0">${d}</span><span class="text-[10px] font-bold capitalize ${s.routineType==='length'?'text-blue-400':s.routineType==='girth'?'text-emerald-400':s.routineType==='stamina'?'text-purple-400':'text-amber-400'}">${logTypeLabel(s)}</span>${s.eq?`<span class="text-[10px] u-text-2 ml-auto">EQ ${s.eq}</span>`:''}</div>`;
             }).join('')}
         </div>
         <button id="view-all-sessions-btn" class="btn-outline py-3 text-sm w-full">View Full History</button>
@@ -10435,7 +10547,7 @@ function historyRow(s){
                     <i class="fas ${icon} ${color} text-sm w-5 text-center flex-shrink-0"></i>
                     <div class="flex-1 min-w-0">
                         <div class="flex justify-between items-center">
-                            <p class="text-sm font-black text-white capitalize">${s.routineType}</p>
+                            <p class="text-sm font-black text-white capitalize">${logTypeLabel(s)}</p>
                             <span class="text-yellow-400 text-[11px] font-bold">+${s.xpEarned} XP</span>
                         </div>
                         <p class="text-[10px] u-text-2 mt-0.5">${dateStr} · ${timeStr}</p>
@@ -12107,6 +12219,8 @@ function init(){
         renderDashboard();
     });
     document.querySelectorAll('[data-pelvic-comfort]').forEach(b=>b.addEventListener('click',()=>recordPelvicComfort(b.dataset.pelvicComfort)));
+    const _extraBtn=document.getElementById('today-extra-btn');
+    if(_extraBtn) _extraBtn.addEventListener('click',startExtra);
     const _optBtn=document.getElementById('today-optional-btn');
     if(_optBtn) _optBtn.addEventListener('click',()=>{
         session.routineType='recovery';
@@ -12583,7 +12697,7 @@ import { cutoverPlan, goalChangePlan, pendingProgrammeChange, horizonFor, progra
          PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, resolveDose, presetKeyFor } from '../src/programmeGenerate.js';
 /* The goal-based weekly templates: each weekday's primary, practice items and
    Support flag. Data only; the practice engine and isExerciseBlocked decide. */
-import { templateEntryFor, templateItemsFor } from '../src/weeklyTemplates.js';
+import { templateEntryFor, templateItemsFor, extraTypeFor } from '../src/weeklyTemplates.js';
 /* The validator, so a reader can tell a prescription from a data-integrity
    condition instead of trusting a raw object's shape. */
 import { normaliseDayPlan } from '../src/dayPlan.js';
@@ -12601,7 +12715,7 @@ import { nextTrainingDay, NEXT_UP_HORIZON_DAYS } from '../src/nextUp.js';
 import { todayPrescription, primarySatisfied, launchSnapshotFrom,
          normaliseLaunchSnapshot, DAY_KIND, PRESCRIPTION_REFUSAL,
          PRESCRIPTION_SOURCE, SNAPSHOT_REFUSAL } from '../src/todayPrescription.js';
-import { attributeEntry, ATTRIBUTION } from '../src/sessionAttribution.js';
+import { attributeEntry, ATTRIBUTION, EXTRA_TYPE } from '../src/sessionAttribution.js';
 /* Phase 3C.5. The stored dose becomes the execution baseline: one validator,
    one modifier application, one expansion into steps. resolveDose is imported
    for the ONE case current tables may still generate a dose, a manual
@@ -12629,7 +12743,7 @@ window.BP = { mergeRecovery,recordTrim,normaliseMeta,entryKey,classifyOutcome,is
               PROGRAMME_SOURCE, CLASSIFY_REASON,
               cutoverPlan, goalChangePlan, pendingProgrammeChange, horizonFor, programmeKeyFor, planDateKey, PROGRAMME_KEY,
               PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, normaliseDayPlan, resolveDose, presetKeyFor,
-              templateEntryFor, templateItemsFor,
+              templateEntryFor, templateItemsFor, extraTypeFor, EXTRA_TYPE,
               weekStripSlots, buildWeekStripModel, WEEK_STRIP_STATE, WEEK_STRIP_DAYS,
               nextTrainingDay, NEXT_UP_HORIZON_DAYS,
               todayPrescription, primarySatisfied, launchSnapshotFrom,

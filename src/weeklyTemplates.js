@@ -25,6 +25,10 @@
  * primary and no supporting work, so the legacy projection and the
  * notification function keep reading them as `rest`.
  *
+ * Optional extra work, a session offered beside a primary that is never part
+ * of the week, is a separate table (WEEK_EXTRAS, below) so that nothing above
+ * can be affected by it.
+ *
  * Pure: no DOM, no clock, no globals.
  */
 
@@ -102,6 +106,38 @@ const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
 export const mondayIndex = (sundayFirst) => (sundayFirst + 6) % 7;
 
 /**
+ * OPTIONAL EXTRA WORK
+ *
+ * A goal's weekday may offer one extra session beside its primary. An extra
+ * is not a second primary. It is never scheduled, so it is in no legacy
+ * `schedule` slot and in no weekly target; it never satisfies a day, never
+ * qualifies a week and is never read by progression. The page records it
+ * under its own type (EXTRA_TYPE in sessionAttribution.js) for exactly that
+ * reason. This table only says which weekday offers which kind of extra.
+ *
+ * MONDAY-FIRST, like WEEK_TEMPLATES, and only goals that offer an extra are
+ * listed. All of It (Goal D) offers Stamina on Saturday, beside Girth.
+ *
+ * Nothing here is reachable until a caller passes `enabled: true` to
+ * extraTypeFor(), and the page does so only behind its code flag, which ships
+ * false. The week above is unchanged either way, which is the point: the
+ * flag adds an offer and removes nothing.
+ */
+export const EXTRA_TYPES = Object.freeze(['stamina']);
+export const WEEK_EXTRAS = Object.freeze({
+    all: Object.freeze([null, null, null, null, null, 'stamina', null]),
+});
+
+/** A 'YYYY-MM-DD' key to a Monday-first weekday index, or -1. Local noon, like the generator. */
+function weekdayIndexFor(dateKey) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof dateKey === 'string' ? dateKey : '');
+    if (!m) return -1;
+    const when = new Date(+m[1], +m[2] - 1, +m[3], 12);
+    if (when.getFullYear() !== +m[1] || when.getMonth() !== +m[2] - 1 || when.getDate() !== +m[3]) return -1;
+    return mondayIndex(when.getDay());
+}
+
+/**
  * The legacy seven-slot week for a goal, SUNDAY-FIRST, as GOALS stores it.
  * Returns a fresh array, or null for an unknown goal.
  */
@@ -133,13 +169,29 @@ export function supportDaysFor(goal) {
  */
 export function templateEntryFor(goal, dateKey, slot) {
     if (typeof goal !== 'string' || !has(WEEK_TEMPLATES, goal)) return null;
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof dateKey === 'string' ? dateKey : '');
-    if (!m) return null;
-    const when = new Date(+m[1], +m[2] - 1, +m[3], 12);
-    if (when.getFullYear() !== +m[1] || when.getMonth() !== +m[2] - 1 || when.getDate() !== +m[3]) return null;
-    const entry = WEEK_TEMPLATES[goal][mondayIndex(when.getDay())];
+    const at = weekdayIndexFor(dateKey);
+    if (at < 0) return null;
+    const entry = WEEK_TEMPLATES[goal][at];
     if ((entry.primary || 'rest') !== slot) return null;
     return entry;
+}
+
+/**
+ * The kind of extra a date offers, or null. Always null unless `enabled` is
+ * exactly true, so a caller that forgets the flag gets no extra rather than
+ * every extra.
+ *
+ * `slot` is the legacy slot the day's plan carries, as for templateEntryFor():
+ * the extra is returned only on a day whose template agrees with it and which
+ * has a primary, and never when the extra would repeat that primary.
+ */
+export function extraTypeFor(goal, dateKey, slot, enabled) {
+    if (enabled !== true) return null;
+    if (typeof goal !== 'string' || !has(WEEK_EXTRAS, goal)) return null;
+    const entry = templateEntryFor(goal, dateKey, slot);
+    if (!entry || !entry.primary) return null;
+    const type = WEEK_EXTRAS[goal][weekdayIndexFor(dateKey)];
+    return EXTRA_TYPES.includes(type) && type !== entry.primary ? type : null;
 }
 
 /** The practice items a date lists (breathing excluded), or null. A fresh array. */
@@ -214,6 +266,25 @@ export function pairingViolations(week) {
         if (!d || !Array.isArray(d.items)) return;
         if (!d.items.some(id => CONTRACTION_ITEM_IDS.includes(id))) return;
         if (!hasRelease(d) && !hasRelease(week[(i + 1) % 7])) out.push(`${WEEKDAYS[i]}: contraction without release that day or the next`);
+    });
+    return out;
+}
+
+/**
+ * One goal's extras row against its week. An extra sits only on a day that
+ * has a primary, is a known kind, and is never the day's own primary. Returns
+ * a list of violations, empty when sound.
+ */
+export function extraViolations(extras, week) {
+    if (!Array.isArray(extras) || extras.length !== 7 || !Array.isArray(week) || week.length !== 7) return ['not seven days'];
+    const out = [];
+    extras.forEach((x, i) => {
+        if (x === null) return;
+        const at = WEEKDAYS[i];
+        if (!EXTRA_TYPES.includes(x)) { out.push(`${at}: unknown extra ${x}`); return; }
+        const p = week[i] && week[i].primary;
+        if (!p) out.push(`${at}: extra on a day with no primary`);
+        else if (p === x) out.push(`${at}: extra repeats the primary`);
     });
     return out;
 }
