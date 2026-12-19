@@ -593,3 +593,73 @@ describe('a goal change queued before the deploy keeps the plans and the column 
         expect(app.errors).toEqual([]);
     });
 });
+
+describe('a saved practice step is not a permit: resume re-applies the gate', () => {
+    /* normalisePelvicPracticePlan accepts Kegel (0) and Endurance Hold (3),
+       so a draft saved while contractions were allowed carries them back in.
+       The resume-time check against isExerciseBlocked is the only barrier
+       for a member whose state changed between pausing and resuming. */
+    const CONTRACTIONS = [PRACTICE.kegel, PRACTICE.enduranceHold];
+    const CASES = [
+        ['re-screened tight', () => { persisted.pelvicProfile = 'tight'; }],
+        ['no longer screened', () => { persisted.pelvicProfile = ''; }],
+        ['last practice reported tense', () => {
+            /* Yesterday's practice, so today's is still to do. */
+            const yesterday = new Date(Date.now() - 864e5);
+            persisted.sessionLog = [{ date: yesterday.toISOString(), routineType: 'recovery', pelvicCare: true,
+                pelvicPractice: { v: 1, date: window.BP.planDateKey(yesterday), mode: 'daily', completedIndices: [8], feedback: 'tense' } }];
+        }],
+    ];
+    const apps = [];
+    afterAll(async () => { for (const a of apps) await a.close().catch(() => {}); });
+
+    for (const [label, change] of CASES) {
+        test(`${label}: the resumed plan holds no contraction and the runner never serves one`, async () => {
+            const app = await openApp({ clock: DAY(4), timezoneId: 'UTC' }); apps.push(app);
+            await signIn(app.page, { id: 'gw-resume' });
+            const r = await app.page.evaluate(({ changeSrc }) => {
+                persisted.pelvicProfile = 'standard';
+                persisted.sessionLog = [];
+                const today = window.BP.planDateKey(new Date());
+                const plan = { v: 1, date: today, mode: 'daily', steps: [
+                    { id: 'breathing', index: 8, sets: 1, duration: 120, restDur: 0 },
+                    { id: 'kegel', index: 0, sets: 1, duration: 60, restDur: 0 },
+                    { id: 'enduranceHold', index: 3, sets: 1, duration: 60, restDur: 0 },
+                ] };
+                const savedAllowed = [0, 3].map(i => isExerciseBlocked(i));
+                const accepted = window.BP.normalisePelvicPracticePlan(plan);
+                localStorage.setItem('bp_session_draft_' + currentUser.id, JSON.stringify({
+                    v: DRAFT_SCHEMA_VERSION, exerciseIndex: 0, setIndex: 0, routineType: 'stamina',
+                    directionalIndex: 0, xp: 0, eqStepIndices: null, girthRound: 0, girthTotalRounds: 0,
+                    dailyPelvicPhase: true, dailyPelvicDone: false, dailyPracticeOnly: false, dailyPracticeRecoveryDay: false,
+                    pelvicPracticePlan: plan, pelvicPracticeIndex: 1, practiceCompletedIndices: [8],
+                    recoveryDoseByIndex: {}, recoveryQueue: null, recoveryQueuePos: 0,
+                    sessionStartTime: Date.now() - 3e5, savedAt: Date.now(), prescription: null,
+                }));
+                eval(`(${changeSrc})()`);
+                const blockedNow = [0, 3].map(i => isExerciseBlocked(i));
+                resumeSession();
+                const resumed = session.pelvicPracticePlan ? session.pelvicPracticePlan.steps.map(s => s.index) : [];
+                const served = [];
+                const saved = session.pelvicPracticeIndex;
+                session.dailyPelvicPhase = true;
+                for (let n = 0; n < (session.pelvicPracticePlan ? session.pelvicPracticePlan.steps.length : 0); n++) {
+                    session.pelvicPracticeIndex = n;
+                    served.push(getCurEx().title);
+                }
+                session.pelvicPracticeIndex = saved;
+                return { savedAllowed, accepted: !!accepted && accepted.steps.map(s => s.index),
+                         blockedNow, resumed, served,
+                         contractionTitles: [0, 3].map(i => ROUTINES.recovery[i].title) };
+            }, { changeSrc: change.toString() });
+            /* The draft really carried contractions the member was allowed when it was saved. */
+            expect(r.savedAllowed).toEqual([false, false]);
+            expect(r.accepted).toEqual([8, 0, 3]);
+            expect(r.blockedNow).toEqual([true, true]);
+            expect(r.served.length).toBeGreaterThan(0);
+            for (const i of CONTRACTIONS) expect(r.resumed, `index ${i}`).not.toContain(i);
+            for (const t of r.contractionTitles) expect(r.served, t).not.toContain(t);
+            expect(app.errors).toEqual([]);
+        }, 60_000);
+    }
+});
