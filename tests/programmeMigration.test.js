@@ -609,9 +609,9 @@ describe('the current presets, and members still holding a version-1 week', () =
     const EXPECT = {
         default:   { '': [D, R.DEFAULT_NO_GOAL, null], size: preset('size'), stamina: contradicts, eq: contradicts, all: contradicts },
         v1size:    { '': [D, R.DEFAULT_NO_GOAL, null], size: preset('size'), stamina: contradicts, eq: contradicts, all: contradicts },
-        v1stamina: { '': none, size: none, stamina: preset('stamina'), eq: none, all: none },
-        v1eq:      { '': none, size: none, stamina: none, eq: preset('eq'), all: none },
-        v1all:     { '': none, size: none, stamina: none, eq: none, all: preset('all') },
+        v1stamina: { '': without, size: without, stamina: preset('stamina'), eq: without, all: without },
+        v1eq:      { '': without, size: without, stamina: without, eq: preset('eq'), all: without },
+        v1all:     { '': without, size: without, stamina: without, eq: without, all: preset('all') },
         size:      { '': without, size: preset('size'), stamina: without, eq: without, all: without },
         stamina:   { '': without, size: without, stamina: preset('stamina'), eq: preset('eq'), all: without },
         all:       { '': without, size: without, stamina: without, eq: without, all: preset('all') },

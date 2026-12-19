@@ -1,5 +1,6 @@
 import {beforeAll, afterAll, beforeEach, describe, test, expect} from 'vitest';
 import {openApp, signIn} from './harness.js';
+import {legacyScheduleFor} from '../../src/weeklyTemplates.js';
 
 /**
  * The EQ foundation, from the member's side.
@@ -12,7 +13,12 @@ import {openApp, signIn} from './harness.js';
  * The flag is restored to false in beforeEach so one half cannot leak into the
  * other, and the file leaves it false.
  */
-const OLD_EQ = ['stamina', 'rest', 'length', 'rest', 'stamina', 'rest', 'rest'];
+/* The disabled-state Erection quality week, GOALS.eq.schedule: what the goal
+   offers while the flag is off. Set by the goal-based weekly templates (it
+   was ['stamina','rest','length','rest','stamina','rest','rest'] before them),
+   so it is read from src/weeklyTemplates.js rather than restated here. The EQ
+   migration below treats it as the untouched preset it replaces. */
+const OLD_EQ = legacyScheduleFor('eq');
 const NEW_EQ = ['stamina', 'rest', 'rest', 'stamina', 'rest', 'stamina', 'rest'];
 
 /* The EQ mobility step rotates by the PRESCRIBED weekday: Sunday Cat-Cow,
@@ -33,10 +39,10 @@ describe('the EQ foundation', () => {
     afterAll(async () => { await app?.close(); });
 
     beforeEach(async () => {
-        await app.page.evaluate(() => {
+        await app.page.evaluate((preset) => {
             EQ_SESSIONS_ENABLED = false;
             persisted.primaryGoal = 'eq';
-            persisted.schedule = ['stamina', 'rest', 'length', 'rest', 'stamina', 'rest', 'rest'];
+            persisted.schedule = preset.slice();
             persisted.sessionLog = [];
             persisted.dayPlans = [];
             /* No programme.key: onAuthoritativePlans() is false, so the live
@@ -44,7 +50,7 @@ describe('the EQ foundation', () => {
                need a key, so the migration tests are unaffected. */
             persisted.programme = {custom: false,
                 migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
-        });
+        }, OLD_EQ);
     });
 
     /* ── Flag off: nothing moves ─────────────────────────────────────────── */
@@ -60,9 +66,9 @@ describe('the EQ foundation', () => {
             all: goalSchedule('all'),
         }));
         expect(r.eq).toEqual(OLD_EQ);
-        // The other goals are untouched either way, which is the point.
-        expect(r.size).toEqual(['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest']);
-        expect(r.all).toEqual(['length', 'girth', 'rest', 'stamina', 'length', 'rest', 'rest']);
+        // The other goals are untouched by the flag either way, which is the point.
+        expect(r.size).toEqual(legacyScheduleFor('size'));
+        expect(r.all).toEqual(legacyScheduleFor('all'));
     });
 
     test('no day is a full-rest day and no day is EQ-satisfiable', async () => {
@@ -109,7 +115,7 @@ describe('the EQ foundation', () => {
     test('the EQ week is offered, and only to EQ', async () => {
         const r = await on(() => ({eq: goalSchedule('eq'), size: goalSchedule('size')}));
         expect(r.eq).toEqual(NEW_EQ);
-        expect(r.size).toEqual(['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest']);
+        expect(r.size).toEqual(legacyScheduleFor('size'));
     });
 
     test('Tuesday and Saturday are genuine rest, and the stored plan asks nothing', async () => {

@@ -277,7 +277,9 @@ describe('importing a backup goes through the same boundary', () => {
     test('an import whose programme is a string is refused and then classified', async () => {
         const r = await importBackup({ sessionLog: [], totalXp: 8, programme: 'size' });
         expect(typeof r.programme).toBe('object');
-        expect(r.programme.version).toBe(1);
+        /* Classified, then cut over in importData's render, which stamps the
+           programme content version: 2 since the goal-based weekly schedules. */
+        expect(r.programme.version).toBe(2);
         expect(r.programme.migration.source).toBe('default');
     }, 30_000);
 

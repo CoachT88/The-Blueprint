@@ -223,9 +223,9 @@ export function classifyLegacySchedule(input) {
           same way, because the version-1 selectGoal wrote it together with
           that goal (LEGACY_PRESET_WEEKS). That is also the route for the
           previous Size week, which is byte-identical to the default. */
-    const legacyMatch = goal !== '' && Object.prototype.hasOwnProperty.call(LEGACY_PRESET_WEEKS, goal)
-        && sameWeek(schedule, LEGACY_PRESET_WEEKS[goal]);
-    if (goal !== '' && (matched.includes(goal) || legacyMatch)) {
+    const legacyMatched = Object.keys(LEGACY_PRESET_WEEKS)
+        .filter(k => sameWeek(schedule, LEGACY_PRESET_WEEKS[k]));
+    if (goal !== '' && (matched.includes(goal) || legacyMatched.includes(goal))) {
         return {
             verdict: PROGRAMME_SOURCE.PRESET,
             reason: CLASSIFY_REASON.PRESET_MATCHES_GOAL,
@@ -256,8 +256,10 @@ export function classifyLegacySchedule(input) {
           answer and the product consequence differ from rule 7. */
     if (isDefault) return custom(CLASSIFY_REASON.DEFAULT_CONTRADICTS_GOAL);
 
-    /* 7. A preset week that is not the one their goal would have applied. */
-    if (matched.length > 0) return custom(CLASSIFY_REASON.PRESET_WITHOUT_GOAL);
+    /* 7. A preset week that is not the one their goal would have applied,
+          current or version 1. Same verdict either way; the version-1 weeks
+          keep the reason code they were given before the templates. */
+    if (matched.length > 0 || legacyMatched.length > 0) return custom(CLASSIFY_REASON.PRESET_WITHOUT_GOAL);
 
     /* 8. A week they arranged themselves. */
     return custom(CLASSIFY_REASON.NO_RECOGNISED_SHAPE);

@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { openApp, signIn } from './harness.js';
+import { legacyScheduleFor } from '../../src/weeklyTemplates.js';
 
 /**
  * The WeekStrip, through the real HQ.
@@ -17,8 +18,14 @@ import { openApp, signIn } from './harness.js';
 
 /* 2026-03-12 is a Thursday, 2026-03-15 the Sunday that ends its ISO week. */
 const THURSDAY = new Date(Date.UTC(2026, 2, 12, 12));
+const FRIDAY   = new Date(Date.UTC(2026, 2, 13, 12));
 const SUNDAY   = new Date(Date.UTC(2026, 2, 15, 12));
+/* The VERSION 1 Size week: what the fixture row stores before cutover. */
 const SIZE     = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
+/* The current Size week (content version 2), Sunday-first, which cutover
+   projects: Mon Length, Tue Girth, Wed Length, Thu rest, Fri Girth,
+   Sat Length, Sun rest. */
+const SIZE_NOW = legacyScheduleFor('size');
 
 const row = (over = {}) => ({
     id: 'ws', total_xp: 500, difficulty: 'intermediate',
@@ -118,12 +125,13 @@ describe('the four states, and nothing resembling a fifth', () => {
     });
 
     test('a prescribed training day reads as pending, with its own colour', () => {
-        /* Thursday is girth in the size week, and the plan for it was
-           generated at cutover. */
-        expect(cell('THU').state).toBe('pending');
-        expect(cell('THU').cls).toContain('type-girth');
-        expect(cell('THU').icon).toContain('fa-expand');
-        expect(cell('THU').aria).toBe('Today, Girth');
+        /* Friday is girth in the current size week, and the plan for it was
+           generated at cutover. (Thursday was, at content version 1; it is a
+           rest day now.) */
+        expect(cell('FRI').state).toBe('pending');
+        expect(cell('FRI').cls).toContain('type-girth');
+        expect(cell('FRI').icon).toContain('fa-expand');
+        expect(cell('FRI').aria).toBe('FRI, Girth');
     });
 
     test('a prescribed rest day reads as rest and never as unfinished', () => {
@@ -131,12 +139,12 @@ describe('the four states, and nothing resembling a fifth', () => {
            borrow nothing from the day that still owes a session. It carries
            no tick, because there was nothing to satisfy, and it is not the
            pending treatment either. */
-        const fri = cell('FRI');
-        expect(fri.state).toBe('rest');
-        expect(fri.cls).toContain('type-rest');
-        expect(fri.icon).toContain('fa-bed');
-        expect(fri.aria).toBe('FRI, rest day');
-        expect(fri.state).not.toBe('pending');
+        const sun = cell('SUN');
+        expect(sun.state).toBe('rest');
+        expect(sun.cls).toContain('type-rest');
+        expect(sun.icon).toContain('fa-bed');
+        expect(sun.aria).toBe('SUN, rest day');
+        expect(sun.state).not.toBe('pending');
     });
 
     test('a date with no attributable plan reads as unknown, not as rest', () => {
@@ -204,15 +212,18 @@ describe('the four states, and nothing resembling a fifth', () => {
 });
 
 describe('a finished session marks its own day and no other', () => {
+    /* FRIDAY, a Girth day in the current Size week. This ran on Thursday
+       until content version 2 made Thursday a rest day. From a Friday
+       cutover the attributable training days are Friday and Saturday. */
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ws', loaded: false });
         await load(app.page, row());
     }, 90_000);
     afterAll(async () => { await app?.close(); });
 
-    test('through the real finishSession, Thursday ticks and the label moves', async () => {
+    test('through the real finishSession, Friday ticks and the label moves', async () => {
         /* The REAL session path, not a seeded log entry: the point is that
            what the member does writes the thing the strip reads. */
         const after = await app.page.evaluate(() => {
@@ -228,23 +239,23 @@ describe('a finished session marks its own day and no other', () => {
             renderDashboard();
             return window.__weekStrip();
         });
-        const thu = after.days.find(d => d.name === 'THU');
-        expect(thu.state).toBe('satisfied');
-        expect(thu.aria).toBe('Today, Girth, done');
-        /* One day, not the week. Sunday is the other training day and it is
-           still owed. */
+        const fri = after.days.find(d => d.name === 'FRI');
+        expect(fri.state).toBe('satisfied');
+        expect(fri.aria).toBe('Today, Girth, done');
+        /* One day, not the week. Saturday is the other training day and it
+           is still owed. */
         expect(after.satisfied).toBe(1);
-        expect(after.days.find(d => d.name === 'SUN').state).toBe('pending');
+        expect(after.days.find(d => d.name === 'SAT').state).toBe('pending');
         expect(after.label).toBe('1 of 2 this week');
         expect(after.complete).toBe(false);
     }, 60_000);
 
     test('and finishing the second one completes the week, quietly', async () => {
         const after = await app.page.evaluate(() => {
-            /* Sunday's session, logged on Sunday's date. weekCompletion
+            /* Saturday's session, logged on Saturday's date. weekCompletion
                cross-checks the log by date, so this is the honest way to say
                "the other prescribed session happened". */
-            persisted.sessionLog.push({ date: '2026-03-15T12:00:00.000Z',
+            persisted.sessionLog.push({ date: '2026-03-14T12:00:00.000Z',
                 routineType: 'length', duration: 30 });
             renderDashboard();
             return window.__weekStrip();
@@ -252,8 +263,11 @@ describe('a finished session marks its own day and no other', () => {
         expect(after.satisfied).toBe(2);
         expect(after.label).toBe('Week complete · 2 of 2');
         expect(after.complete).toBe(true);
-        /* Rest days are still rest. Completing the week does not tick them. */
-        expect(after.days.filter(d => d.state === 'rest')).toHaveLength(2);
+        /* Rest days are still rest. Completing the week does not tick them.
+           Sunday is the one prescribed rest day after a Friday cutover;
+           Monday to Thursday have no plan and read as unknown. */
+        expect(after.days.filter(d => d.state === 'rest').map(d => d.name)).toEqual(['SUN']);
+        expect(after.days.find(d => d.name === 'SUN').state).toBe('rest');
         expect(app.errors).toEqual([]);
     }, 60_000);
 });
@@ -295,7 +309,7 @@ describe('an authoritative strip is orientation, not a control', () => {
             };
         });
         expect(r.modal).toBe(true);                    // still hidden
-        expect(r.schedule).toBe(SIZE.join(','));       // and nothing written
+        expect(r.schedule).toBe(SIZE_NOW.join(','));   // and nothing written: still the cut-over projection
     });
 
     test('pressing Enter on a cell opens nothing either', async () => {
@@ -459,6 +473,16 @@ describe('Next up on a Sunday reads the week that was generated', () => {
 
     test('it names Monday of the next week, from the plan that exists', async () => {
         const summary = await app.page.evaluate(() => {
+            /* Sunday is a rest day in every current preset week (it was a
+               Length day in the version-1 Size week), so today's plan is made
+               a training day to finish a session on, using the real Length
+               dose generated for Monday. A seeded plan, not a seeded answer:
+               Next up still has to read next week's plans. */
+            const todayPlan = persisted.dayPlans.find(p => p.date === '2026-03-15');
+            const mon = persisted.dayPlans.find(p => p.date === '2026-03-16');
+            todayPlan.mode = 'prescribed';
+            todayPlan.primarySession = JSON.parse(JSON.stringify(mon.primarySession));
+            renderDashboard();
             captureLaunchPrescription();   /* the production launch capture: finishSession records the prescription the session LAUNCHED under, so a harness that sets routineType by hand must freeze it the same way the real startMission() does */
             session.routineType = 'length';
             _sessionStartTime = Date.now() - 30 * 60000;
@@ -472,16 +496,17 @@ describe('Next up on a Sunday reads the week that was generated', () => {
             return document.getElementById('today-complete-summary').textContent;
         });
         expect(summary).toContain('Next up');
-        /* Monday, which is girth in the size week.
+        /* Monday, which is length in the current size week (girth at
+           content version 1).
            NOT a discriminating assertion on its own, and saying otherwise
            would be the kind of comment that makes a test look stronger than
            it is: the old loop also walked forward from i=1, so from a Sunday
-           it reached Monday too. In version one the projection IS the preset
-           the plans were generated from, so the two sources agree on the
-           type as well. What separates them is whether a plan exists at all,
-           which the next two tests are for. */
+           it reached Monday too. The projection IS the preset the plans were
+           generated from, so the two sources agree on the type as well. What
+           separates them is whether a plan exists at all, which the next two
+           tests are for. */
         expect(summary).toContain('MON');
-        expect(summary).toContain('Girth');
+        expect(summary).toContain('Length');
     }, 60_000);
 
     test('a gap in the week is honoured: it names the day that has a plan', async () => {
@@ -492,9 +517,9 @@ describe('Next up on a Sunday reads the week that was generated', () => {
         const summary = await app.page.evaluate(() => {
             persisted.dayPlans = persisted.dayPlans.filter(p => p.date !== '2026-03-16');
             const tue = persisted.dayPlans.find(p => p.date === '2026-03-17');
-            /* Tuesday is rest in the size week, so it is made a training day
-               to be findable. A seeded plan, not a seeded answer: the page
-               still has to go and read it. */
+            /* Tuesday is made a Stamina day, a type the size week never
+               prescribes, so the answer can only come from this plan. A seeded
+               plan, not a seeded answer: the page still has to go and read it. */
             tue.mode = 'prescribed';
             tue.primarySession = { type: 'stamina', title: 'Stamina', durationSec: 900 };
             document.getElementById('today-complete-summary').innerHTML = completeSummaryHtml();

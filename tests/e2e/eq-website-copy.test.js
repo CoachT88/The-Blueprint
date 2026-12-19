@@ -259,9 +259,11 @@ describe('the pain sentence in the activation copy is what a member actually exp
 describe('an EQ member who reports pain is treated exactly as every other member is', () => {
     test('the same day after a Stamina session and after an EQ session reads the same: closed, paused, nothing startable', async () => {
         // Stamina is the control because its session carries the daily practice, and with it the comfort question.
+        // Wednesday, because it is a session day in both weeks: the EQ week (Sun, Wed, Fri) and, since the
+        // goal-based weekly schedules, the Last Longer week (Mon, Wed, Fri), which no longer trains on Sunday.
         const seen = {};
         for (const goal of ['stamina', 'eq']) {
-            const app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+            const app = await openApp({ row: null, clock: WED, timezoneId: 'UTC' });
             try {
                 await newEqMember(app, goal, 'standard');
                 await sessionReportingPain(app.page);
