@@ -186,17 +186,19 @@ describe('each bridge says what is there, then the most useful thing against it'
         expect(visible(b)).toMatch(/One payment, no subscription/);
     });
 
-    test.skipIf(EQ_LIVE)('the erection section tells a buyer the goal schedules a length session', () => {
+    test.skipIf(EQ_LIVE)('the erection section tells a buyer the week the goal schedules', () => {
         /* THE P0 FROM #177, AND THE PART THE FIRST DRAFT MISSED.
-           GOALS.eq.schedule is ['stamina','rest','length','rest','stamina',
-           'rest','rest']. Saying only that no erection-quality session
-           exists left a man free to assume the goal therefore schedules
-           nothing he did not ask for, and it schedules a length day. A
-           purchase decision made without that is not an informed one, so the
-           page states the actual mix and the way to change it. */
+           Saying only that no erection-quality session exists left a man free
+           to assume the goal therefore schedules nothing he did not ask for,
+           and it used to schedule a length day. The goal-based weekly
+           templates removed that length day: GOALS.eq.schedule is now three
+           stamina sessions, Monday, Wednesday and Friday. A purchase decision
+           made without the actual mix is not an informed one, so the page
+           states it, and states that days cannot be swapped. */
         const b = visible(bridge('for-erections'));
         expect(b).toMatch(/no erection quality session type/i);
-        expect(b).toMatch(/two stamina sessions and one length session/i);
+        expect(b).toMatch(/three stamina sessions a week, on Monday, Wednesday and Friday/i);
+        expect(b).not.toMatch(/length session/i);
         expect(b).toMatch(/cannot currently be swapped/i);
         expect(b).toMatch(/treats erectile dysfunction/i);
         expect(b).toMatch(/medical assessment/i);
@@ -211,12 +213,12 @@ describe('each bridge says what is there, then the most useful thing against it'
            direct purchase invitation until #177 addresses the mismatch."
 
            The condition turned out to be met, and only after the second
-           pass. The goal schedules a length session, and the day-editing
+           pass. The goal scheduled a length session then, and the day-editing
            escape I first offered as the remedy does not exist for anyone on
-           authoritative plans. So the truthful version is: we will schedule
-           you penile length work you did not ask for and cannot remove.
-           Inviting payment inside that same box is the part that does not
-           sit right, so the section ends in free reading instead.
+           authoritative plans. The weekly templates have since removed that
+           length session; the hold itself is the owner's decision and stays
+           until it is lifted deliberately, so the section still ends in free
+           reading.
 
            ONE LINE TO REVERSE. Restoring the CTA means adding the anchor
            back and moving this anchor into SELLING. The page's own two
@@ -270,10 +272,10 @@ describe('each bridge says what is there, then the most useful thing against it'
     });
 
     test('the combined section does not announce the unshipped schedule', () => {
-        /* #180 and #177 are open. Five activity days, an independent EQ
-           support day and a new validated week are not production
-           capabilities, so none of them may be described here as if they
-           were. */
+        /* #180 and #177 are open. The combined section does not describe a
+           validated week or an independent EQ support day, and it does not
+           announce the activity-day count either: none of them is a claim
+           this section is the place to make. */
         const b = visible(bridge('for-multiple-goals'));
         expect(b).toMatch(/not a fifth kind of training/i);
         expect(b).toMatch(/does not add a separate erection quality session/i);
@@ -356,10 +358,13 @@ describe('THE PAGE IS CHECKED AGAINST THE APP, NOT AGAINST ITSELF', () => {
     test.skipIf(EQ_LIVE)('the erection section states the real GOALS.eq week', () => {
         const eq = goalSchedule('eq');
         const why = 'GOALS.eq.schedule changed; rewrite the #for-erections day mix to match';
-        expect(count(eq, 'stamina'), why).toBe(2);
-        expect(count(eq, 'length'), why).toBe(1);
+        expect(count(eq, 'stamina'), why).toBe(3);
+        expect(count(eq, 'length'), why).toBe(0);
         expect(count(eq, 'girth'), why).toBe(0);
-        expect(visible(bridge('for-erections'))).toMatch(/two stamina sessions and one length session/i);
+        const days = eq.flatMap((t, i) => t === 'stamina'
+            ? [['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i]] : []);
+        expect(days, why).toEqual(['Monday', 'Wednesday', 'Friday']);
+        expect(visible(bridge('for-erections'))).toMatch(/three stamina sessions a week, on Monday, Wednesday and Friday/i);
     });
 
     test.skipIf(EQ_LIVE)('and the claim that no erection quality session type exists is still true', () => {
@@ -584,7 +589,7 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
         expect(main.match(/href="\/#get"/g) || []).toHaveLength(6);
         expect(main.match(/<a class="(?:cta|btn|daily-cta)"/g) || []).toHaveLength(2);
         const t = visible(main);
-        expect(t).not.toMatch(/no erection quality session type|two stamina sessions and one length session|not asking you to buy on this goal yet|under review/i);
+        expect(t).not.toMatch(/no erection quality session type|three stamina sessions a week|not asking you to buy on this goal yet|under review/i);
         for (const claim of FORBIDDEN_CLAIMS) expect(t, `forbidden claim ${claim}`).not.toMatch(claim);
         expect(visible(out.hub)).not.toMatch(/no separate erection quality session/i);
         expect(visible(out.hub)).toMatch(/three days a week/i);

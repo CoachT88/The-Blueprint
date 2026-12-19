@@ -40,7 +40,7 @@
  * most seven and at least one day away.
  *
  * That is sound only while every week is the same week, which is true in
- * version 1 because the weekly prescription is the member's fixed preset
+ * versions 1 and 2 because the weekly prescription is the member's fixed preset
  * array. A programme with week-varying orchestration cannot be represented
  * indefinitely by one recurring seven-slot column, and before that lands
  * either the external consumers migrate or there is a reviewed compatibility
@@ -92,12 +92,15 @@ export const PROGRAMME_KEY = Object.freeze({
 /**
  * The content version these plans were generated from.
  *
- * 1 means: the authoritative dated representation of the legacy prescription.
- * The frozen Last Longer stage track, and any real Size, EQ or Everything
- * programme design, are later versions. A stored plan's
+ * 1 meant: the authoritative dated representation of the legacy prescription.
+ * 2 means: the goal-based weekly templates in src/weeklyTemplates.js, which
+ * set each goal's week and each day's practice items. Bumping it is what
+ * makes every stored plan dated after today regenerate on the next load
+ * (retainPlans keeps a future plan only when its content is identical), while
+ * today and the past stay as they were written. A stored plan's
  * generatedFrom.version is how a reader knows which it is looking at.
  */
-export const PROGRAMME_CONTENT_VERSION = 1;
+export const PROGRAMME_CONTENT_VERSION = 2;
 
 /** Why a cutover produced nothing. */
 export const GENERATE_REFUSAL = Object.freeze({
@@ -129,6 +132,12 @@ const PRESET_FOR_KEY = Object.freeze({
     [PROGRAMME_KEY.EVERYTHING]: 'all',
 });
 
+/** The legacy goal key a programme key was generated from, or null. */
+export function presetKeyFor(key) {
+    return typeof key === 'string' && Object.prototype.hasOwnProperty.call(PRESET_FOR_KEY, key)
+        ? PRESET_FOR_KEY[key] : null;
+}
+
 const DAY_MS = 86400000;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const KEYS = Object.freeze(Object.values(PROGRAMME_KEY));
@@ -150,10 +159,12 @@ export function programmeKeyFor(programme) {
     if (KEYS.includes(programme.key)) return programme.key;
     const m = programme.migration;
     if (!isPlainObject(m)) return null;
-    /* The default cohort's stored week is byte-identical to the Size preset,
-       so Size reproduces it exactly. This establishes a programme. It does
-       NOT claim the member chose Size as a goal, and primaryGoal is left
-       exactly as it is. */
+    /* The default cohort's stored week is byte-identical to the version-1
+       Size preset, so Size is the programme that week came from; from
+       content version 2 they are generated onto the current Size week like
+       every other Size member. This establishes a programme. It does NOT
+       claim the member chose Size as a goal, and primaryGoal is left exactly
+       as it is. */
     if (m.source === 'default') return PROGRAMME_KEY.SIZE;
     if (m.source === 'preset') return KEY_FOR_PRESET[m.presetKey] || null;
     return null;
@@ -309,7 +320,11 @@ function planFor(date, slot, opts) {
     const base = {
         date,
         supportingWork: [],
-        dailyPractice: typeof dailyPracticeFor==='function' ? dailyPracticeFor(date,slot) : [],
+        /* The programme key is passed so the practice for a date comes from
+           the template of the programme this plan is generated under, which
+           for a queued goal change is the NEW one, not the member's current
+           goal. Callers taking two arguments are unaffected. */
+        dailyPractice: typeof dailyPracticeFor==='function' ? dailyPracticeFor(date,slot,key) : [],
         status: PLAN_STATUS.PENDING,
         generatedAt,
         generatedFrom: { programmeKey: key, version: PROGRAMME_CONTENT_VERSION },
@@ -325,8 +340,10 @@ function planFor(date, slot, opts) {
  * The plans for the horizon, forward only.
  *
  * The slot for a date is the weekly shape indexed by that date's weekday, so
- * the generated week IS the member's existing week. That is what makes the
- * projection a no-op on the compatibility column in version 1.
+ * the generated week IS the programme's preset week. For a member whose
+ * column already holds that preset, the projection is a no-op on it; a member
+ * still holding a previous version's week has the column moved to the
+ * current preset along with the regenerated plans.
  */
 export function generatePlans(input) {
     const i = isPlainObject(input) ? input : {};
@@ -477,8 +494,15 @@ export function cutoverPlan(input) {
         const stored = new Map((Array.isArray(i.existingPlans) ? i.existingPlans : [])
             .filter(isPlainObject).map(p => [p.date, p]));
         const future = new Map(next.plans.map(p => [p.date, p]));
+        /* Before the effective date a stored plan is kept only if it was
+           written under the current content version; an older one is
+           replaced by the fresh plan for the current key, so the plans agree
+           with the column projected from that key below. retainPlans still
+           keeps today and the past exactly as written. */
+        const current = (p) => p && isPlainObject(p.generatedFrom)
+            && p.generatedFrom.version === PROGRAMME_CONTENT_VERSION ? p : null;
         gen.plans = gen.plans.filter(p => key || p.date >= pending.effectiveDate)
-            .map(p => p.date >= pending.effectiveDate ? future.get(p.date) : (stored.get(p.date) || p));
+            .map(p => p.date >= pending.effectiveDate ? future.get(p.date) : (current(stored.get(p.date)) || p));
     }
 
     const dayPlans = retainPlans(i.existingPlans, gen.plans, {

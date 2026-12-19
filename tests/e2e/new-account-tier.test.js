@@ -22,11 +22,13 @@ import { openApp, signIn, authSignIn } from './harness.js';
  * every explicit choice, every returning member, and the 17 production
  * accounts that already carry Intermediate with no sessions.
  *
- * The first mechanical session is Monday's girth circuit, because its numbers
+ * The first mechanical session is Tuesday's girth circuit, because its numbers
  * differ by tier in four independent places: rounds, jelq seconds, uli seconds
- * and XP.
+ * and XP. (It was Monday's until the goal-based weekly schedules, content
+ * version 2, moved Monday to Length and Girth to Tuesday in the Size week.)
  */
-const MON = new Date('2026-11-23T10:00:00Z');       // Monday, in both the Size and All of It weeks: girth
+const MON = new Date('2026-11-23T10:00:00Z');       // Monday
+const TUE = new Date('2026-11-24T10:00:00Z');       // Tuesday, same week, in both the Size and All of It weeks: girth
 const BEGINNER = { rounds: 3, durations: [60, 30], restDur: 30, xp: 10 };       // GIRTH_CIRCUIT.beginner, SESSION_XP.beginner
 const INTERMEDIATE = { rounds: 4, durations: [120, 45], restDur: 45, xp: 15 };  // GIRTH_CIRCUIT.intermediate, SESSION_XP.intermediate
 
@@ -43,8 +45,8 @@ const apps = [];
 afterAll(async () => { for (const a of apps) await a.close().catch(() => {}); });
 
 /** A new browser, a real sign-in, the row as given. */
-async function signUp(row, { id = row ? row.id : 'NEW1', onDevice = null } = {}) {
-    const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+async function signUp(row, { id = row ? row.id : 'NEW1', onDevice = null, clock = MON } = {}) {
+    const app = await openApp({ row: null, clock, timezoneId: 'UTC' });
     apps.push(app);
     if (onDevice) await app.page.evaluate(onDevice);
     await authSignIn(app.page, { id, email: 'new@example.com', row });
@@ -124,7 +126,7 @@ const NEW_ACCOUNTS = [
 ];
 describe('a genuinely new account begins at Beginner', () => {
     test.each(NEW_ACCOUNTS)('%s', async (_name, row, wholeSession) => {
-        const app = await signUp(row);
+        const app = await signUp(row, { clock: TUE });
         expect(await tierOf(app.page), 'the tier at sign-in').toBe('beginner');
         await chooseGoal(app.page, 'size');
         expect(await todayCard(app.page)).toEqual({ state: 'TRAIN', headline: 'Girth Day' });
@@ -155,7 +157,7 @@ describe('a member who chooses Intermediate keeps it', () => {
     let first, second, server;
 
     test('the choice is made through the real tier selector on a new account', async () => {
-        first = await signUp(initial);
+        first = await signUp(initial, { clock: TUE });
         expect(await tierOf(first.page)).toBe('beginner');                          // the account began at Beginner...
         const chosen = await first.page.evaluate(async () => {
             goToStep(3);                                                             // ...and the member opens mission select
@@ -179,7 +181,7 @@ describe('a member who chooses Intermediate keeps it', () => {
     }, 120_000);
 
     test('on another device the same account is still Intermediate: it is not decided again', async () => {
-        second = await signUp(server, { onDevice: () => { localStorage.setItem('bp_welcomed_NEW1', '1'); localStorage.setItem('bp_onboarded_NEW1', '1'); } });
+        second = await signUp(server, { clock: TUE, onDevice: () => { localStorage.setItem('bp_welcomed_NEW1', '1'); localStorage.setItem('bp_onboarded_NEW1', '1'); } });
         expect(await tierOf(second.page)).toBe('intermediate');
         expect(await todayCard(second.page)).toEqual({ state: 'TRAIN', headline: 'Girth Day' });
     }, 120_000);

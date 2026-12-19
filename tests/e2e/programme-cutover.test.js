@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { openApp, signIn, authSignIn } from './harness.js';
+import { legacyScheduleFor } from '../../src/weeklyTemplates.js';
 
 /**
  * The authority transition, through the real load.
@@ -10,10 +11,13 @@ import { openApp, signIn, authSignIn } from './harness.js';
  * which used to write the seven-slot column directly can no longer create a
  * second programme truth.
  *
- * The property that matters most in version 1 is that the compatibility write
- * is a NO-OP on the column. The generated week is the member's existing week,
- * so the seven slots written back are the seven already there, which is why
- * the server-side notification contract cannot break for the migrated cohort.
+ * In content version 1 the compatibility write was a NO-OP on the column: the
+ * generated week was the member's existing week. Content version 2 (PR #1,
+ * goal-based weekly schedules) changes every preset week by owner decision, so
+ * a migrated preset member's column now moves to their goal's CURRENT week,
+ * still in the closed legacy vocabulary the notification function reads.
+ * What these tests hold is that the column the page keeps and the column the
+ * next upsert sends are both exactly that projection, and nothing else.
  */
 
 const DEFAULT_WEEK = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
@@ -21,6 +25,21 @@ const STAMINA_WEEK = ['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', '
 const EQ_WEEK      = ['stamina', 'rest', 'length', 'rest', 'stamina', 'rest', 'rest'];
 const ALL_WEEK     = ['length', 'girth', 'rest', 'stamina', 'length', 'rest', 'rest'];
 const HANDMADE     = ['girth', 'girth', 'rest', 'girth', 'rest', 'stamina', 'rest'];
+/* The four rows above are the VERSION 1 preset weeks: what a member's stored
+   column holds before cutover. Cutover at content version 2 projects the
+   goal's current week, Sunday-first, from src/weeklyTemplates.js. */
+const NOW = {
+    size: legacyScheduleFor('size'), stamina: legacyScheduleFor('stamina'),
+    eq: legacyScheduleFor('eq'), all: legacyScheduleFor('all'),
+};
+/* Pinned clocks for the describes whose arithmetic depends on the weekday: how
+   many sessions a mid-week cutover still owes. Sunday is a rest day in every
+   current preset week, so on a real Sunday the Size target is 0 and the week
+   label reads "No sessions scheduled" rather than "N of M this week". Pinning
+   keeps those describes deterministic; the Sunday case is asserted on its own
+   at the end of the file. 2026-03-11 is a Wednesday, 2026-03-15 a Sunday. */
+const WEDNESDAY = new Date(Date.UTC(2026, 2, 11, 12));
+const SUNDAY    = new Date(Date.UTC(2026, 2, 15, 12));
 
 const row = (over = {}) => ({
     id: 'c', total_xp: 500, difficulty: 'intermediate',
@@ -106,9 +125,9 @@ describe('a preset member cuts over on load', () => {
     }, 60_000);
     afterAll(async () => { await app?.close(); });
 
-    test('they are on the Last Longer programme at content version 1', () => {
+    test('they are on the Last Longer programme at content version 2', () => {
         expect(state.programme.key).toBe('lastLonger');
-        expect(state.programme.version).toBe(1);
+        expect(state.programme.version).toBe(2);
         expect(state.programme.cyclePosition).toBe(null);
     });
 
@@ -120,11 +139,12 @@ describe('a preset member cuts over on load', () => {
         expect(state.programme.migration.reason).toBe('preset_shape_matches_stated_goal');
     });
 
-    test('their week is derived from plans and is byte-identical to what it was', () => {
-        /* VERSION 1. The generated week IS their week, so the compatibility
-           write changes nothing. The day a programme varies week to week this
-           stops being true, and this test is where that shows up. */
-        expect(state.schedule).toEqual(STAMINA_WEEK);
+    test('their week is derived from plans and is the current Last Longer week', () => {
+        /* VERSION 1 asserted byte-identity with the stored column, and said
+           this is where a change to the programme week would show up. Version
+           2 is that change: the projection is the current stamina preset. */
+        expect(state.schedule).toEqual(NOW.stamina);
+        expect(state.schedule).not.toEqual(STAMINA_WEEK);
     });
 
     test('the plans start today and run to the end of next week', () => {
@@ -140,7 +160,7 @@ describe('a preset member cuts over on load', () => {
 
     test('every plan carries resolved provenance and a resolved dose', () => {
         state.plans.forEach(p => {
-            expect(p.generatedFrom).toEqual({ programmeKey: 'lastLonger', version: 1 });
+            expect(p.generatedFrom).toEqual({ programmeKey: 'lastLonger', version: 2 });
             expect(p.status).toBe('pending');
             expect(p.supportingWork).toEqual([]);
             expect(p.dailyPractice).toHaveLength(1);
@@ -208,16 +228,20 @@ describe('a preset member cuts over on load', () => {
     });
 });
 
-describe('every migrated cohort keeps the week it already had', () => {
+describe('every migrated cohort moves to its goal\'s current week, and only that', () => {
     /* The notification contract depends on this: notifyRules reads the
-       column, Sunday-indexed, and suppresses on 'rest'. If cutover moved a
-       slot, a reminder would start or stop arriving on the wrong day. */
+       column, Sunday-indexed, and suppresses on 'rest'. VERSION 1 asserted
+       the column did not move at all. Version 2 moves every preset week by
+       owner decision, so what must hold now is that the column is EXACTLY
+       the goal's current preset (Support days project as 'rest'), in memory
+       and in the upsert, so a reminder arrives on a training day and only
+       there. The default cohort has no goal and is on the Size programme. */
     const CASES = [
-        ['default week, no goal', DEFAULT_WEEK, '', 'size'],
-        ['size preset',           DEFAULT_WEEK, 'size', 'size'],
-        ['stamina preset',        STAMINA_WEEK, 'stamina', 'lastLonger'],
-        ['eq preset',             EQ_WEEK, 'eq', 'erectionQuality'],
-        ['all preset',            ALL_WEEK, 'all', 'everything'],
+        ['default week, no goal', DEFAULT_WEEK, '', 'size', NOW.size],
+        ['size preset',           DEFAULT_WEEK, 'size', 'size', NOW.size],
+        ['stamina preset',        STAMINA_WEEK, 'stamina', 'lastLonger', NOW.stamina],
+        ['eq preset',             EQ_WEEK, 'eq', 'erectionQuality', NOW.eq],
+        ['all preset',            ALL_WEEK, 'all', 'everything', NOW.all],
     ];
     let app, results;
     beforeAll(async () => {
@@ -225,7 +249,7 @@ describe('every migrated cohort keeps the week it already had', () => {
         await signIn(app.page, { id: 'c', loaded: false });
         results = await app.page.evaluate(async (cases) => {
             const out = [];
-            for (const [label, schedule, goal, key] of cases) {
+            for (const [label, schedule, goal, key, want] of cases) {
                 window.__row = {
                     id: 'c', total_xp: 500, difficulty: 'intermediate', schedule,
                     primary_goal: goal, programme: null, day_plans: [],
@@ -240,7 +264,7 @@ describe('every migrated cohort keeps the week it already had', () => {
                 _flushSaveNow();
                 await new Promise(r => setTimeout(r, 60));
                 out.push({
-                    label, key, before, after: persisted.schedule,
+                    label, key, want, before, after: persisted.schedule,
                     written: (window.__writes[0] || {}).schedule,
                     gotKey: persisted.programme && persisted.programme.key,
                     plans: persisted.dayPlans.length,
@@ -259,13 +283,16 @@ describe('every migrated cohort keeps the week it already had', () => {
         });
     });
 
-    test('the column is identical in memory after cutover', () => {
-        const moved = results.filter(r => JSON.stringify(r.before) !== JSON.stringify(r.after));
-        expect(moved.map(r => r.label)).toEqual([]);
+    test('the column in memory after cutover is the goal\'s current week', () => {
+        const wrong = results.filter(r => JSON.stringify(r.after) !== JSON.stringify(r.want));
+        expect(wrong.map(r => r.label)).toEqual([]);
+        /* Closed vocabulary, which is all the notification function reads. */
+        results.forEach(r => r.after.forEach(t =>
+            expect(['length', 'girth', 'stamina', 'rest'], r.label).toContain(t)));
     });
 
-    test('and the column the next upsert sends is identical too', () => {
-        const wrong = results.filter(r => JSON.stringify(r.written) !== JSON.stringify(r.before));
+    test('and the column the next upsert sends is that same week', () => {
+        const wrong = results.filter(r => JSON.stringify(r.written) !== JSON.stringify(r.want));
         expect(wrong.map(r => r.label)).toEqual([]);
         expect(app.errors).toEqual([]);
     });
@@ -389,7 +416,7 @@ describe('a broken authoritative Today fails closed, loudly', () => {
     test('a healthy Today never takes the fallback and reports nothing', async () => {
         const r = await probe('healthy');
         expect(r.reports).toBe(0);
-        const want = ALL_WEEK[new Date().getDay()];
+        const want = NOW.all[new Date().getDay()];
         expect(r.today).toBe(want === 'rest' ? null : want);
     }, 30_000);
 
@@ -456,7 +483,8 @@ describe('a broken authoritative Today fails closed, loudly', () => {
 
     test('the fallback does not rewrite the compatibility column either', async () => {
         const r = await probe('corrupt');
-        expect(r.column).toEqual(ALL_WEEK);
+        /* The cut-over projection, which the fallback must leave alone. */
+        expect(r.column).toEqual(NOW.all);
         expect(app.errors).toEqual([]);
     }, 30_000);
 });
@@ -583,7 +611,7 @@ describe('after cutover the week cannot be edited directly', () => {
             return { before, after: persisted.schedule, rendered };
         });
         expect(r.after).toEqual(r.before);
-        expect(r.after).toEqual(ALL_WEEK);
+        expect(r.after).toEqual(NOW.all);
         /* It short-circuited before doing any of its normal work. */
         expect(r.rendered).toBe(0);
     });
@@ -599,7 +627,7 @@ describe('after cutover the week cannot be edited directly', () => {
         expect(r.goal).toBe('stamina');        // the stated preference is still recorded
         expect(r.asked).toBe(1);               // the program transition needs confirmation
         expect(r.after).toEqual(r.before);     // the week is derived, so it did not move
-        expect(r.after).toEqual(ALL_WEEK);
+        expect(r.after).toEqual(NOW.all);
     });
 
     test('the confirmation does not claim their programme changed', async () => {
@@ -719,7 +747,7 @@ describe('cutover is write-once per local date', () => {
 describe('the week denominator follows authority, not the projection', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp();
+        app = await openApp({ clock: WEDNESDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'wk', loaded: false });
     }, 60_000);
     afterAll(async () => { await app?.close(); });
@@ -735,6 +763,11 @@ describe('the week denominator follows authority, not the projection', () => {
             session_log: o.sessionLog || [], all_time_session_count: 9,
             xp_migrated: true, week_key: '', updated_at: new Date().toISOString(),
         };
+        /* With the clock pinned, every fixture is stamped the same instant, so
+           the previous render's local backup is never OLDER than this row and
+           loadPersisted would keep it. Clear it, so each call really loads the
+           row it is given (see the same note in week-strip.test.js). */
+        try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
         await loadPersisted();
         renderDashboard();
         const w = currentWeekCompletion();
@@ -784,9 +817,11 @@ describe('the week denominator follows authority, not the projection', () => {
         expect(r.key).toBe('size');
         /* Generation runs from today, so the current week holds a plan only
            from today onward. The denominator is the non-rest subset of
-           those, which is at most the four the projection would claim. */
-        const projectionTarget = SIZE.filter(t => t !== 'rest').length;
-        expect(projectionTarget).toBe(4);
+           those, which is at most the five the projection would claim
+           (the current Size week; it was four at content version 1). */
+        expect(r.schedule).toEqual(NOW.size);
+        const projectionTarget = r.schedule.filter(t => t !== 'rest').length;
+        expect(projectionTarget).toBe(5);
         expect(r.target).toBeLessThanOrEqual(projectionTarget);
         expect(r.pending).toBe(r.target);
         expect(r.weekLabel).toBe(`${r.completed} of ${r.target} this week`);
@@ -814,6 +849,19 @@ describe('the week denominator follows authority, not the projection', () => {
         /* The proof the audit rests on, asserted rather than reasoned: the
            same member, read as legacy and as authoritative, gets different
            week numbers and the SAME mission, duration and modifiers. */
+        /* The duration estimate includes today's daily practice unless it is
+           done. At content version 2 a preset programme's practice carries
+           that weekday's template items, and a legacy (custom) member's does
+           not, by design. So the SESSION part of the duration is what must
+           not move; the practice difference is asserted separately below. */
+        await app.page.evaluate(() => {
+            window.__sessionOnlyMinutes = () => {
+                const real = window.dailyPelvicCareDone;
+                window.dailyPelvicCareDone = () => true;   // practice adds 0
+                try { return window.BP.nextBestAction(buildResolverInput()).duration; }
+                finally { window.dailyPelvicCareDone = real; }
+            };
+        });
         const legacy = await app.page.evaluate(async (sched) => {
             window.__row = {
                 id: 'wk', total_xp: 100, difficulty: 'intermediate', schedule: sched,
@@ -829,15 +877,34 @@ describe('the week denominator follows authority, not the projection', () => {
             const w = currentWeekCompletion();
             const r = window.BP.nextBestAction(buildResolverInput());
             return { target: w.target, state: r.state, mission: r.mission,
-                     duration: r.duration, modifiers: r.modifiers };
-        }, SIZE);
+                     duration: r.duration, modifiers: r.modifiers,
+                     sessionOnly: window.__sessionOnlyMinutes(),
+                     practice: currentPelvicPracticePlan().steps };
+        }, NOW.size);
 
-        const auth = await observe({ schedule: SIZE, goal: 'size' });
+        /* Both reads use the CURRENT Size week. At content version 1 the old
+           preset column was the projection; at version 2 cutover moves a v1
+           column to the current week, so the legacy read has to hold that
+           same week for "same member, two authorities" to stay true. */
+        const auth = await observe({ schedule: NOW.size, goal: 'size' });
+        expect(auth.schedule).toEqual(NOW.size);
+        const authExtra = await app.page.evaluate(() => ({
+            sessionOnly: window.__sessionOnlyMinutes(),
+            practice: currentPelvicPracticePlan().steps,
+        }));
 
         expect(auth.state).toBe(legacy.state);
         expect(auth.mission).toBe(legacy.mission);
-        expect(auth.duration).toBe(legacy.duration);
+        expect(authExtra.sessionOnly).toBe(legacy.sessionOnly);
         expect(auth.modifiers).toEqual(legacy.modifiers);
+        /* The whole-duration difference, if any, is the template practice
+           and nothing else: with identical practice steps the durations are
+           identical too. Both practices open with breathing. */
+        expect(authExtra.practice[0].id).toBe('breathing');
+        expect(legacy.practice[0].id).toBe('breathing');
+        if (JSON.stringify(authExtra.practice) === JSON.stringify(legacy.practice)) {
+            expect(auth.duration).toBe(legacy.duration);
+        }
     }, 30_000);
 
     test('weekComplete is echoed by the resolver and nothing else', async () => {
@@ -864,7 +931,7 @@ describe('the week denominator follows authority, not the projection', () => {
 describe('every week surface in one render sees the same authority state', () => {
     let app, obs;
     beforeAll(async () => {
-        app = await openApp();
+        app = await openApp({ clock: WEDNESDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ord', loaded: false });
         obs = await app.page.evaluate(async () => {
             /* Unclassified, so THIS render is the cutover render: the only
@@ -1029,7 +1096,7 @@ describe('the earlier sync changes no behaviour but the ordering', () => {
  *   plans exist from Thursday    Thu girth, Fri rest, Sat rest, Sun length
  *   attributable non-rest        Thu, Sun                        = 2
  */
-describe('a Thursday cutover counts exactly two sessions, not four', () => {
+describe('a Thursday cutover counts exactly two sessions, not five', () => {
     const THURSDAY = new Date(Date.UTC(2026, 2, 12, 12));   // 2026-03-12 is a Thursday
     const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
     let app, obs;
@@ -1071,35 +1138,88 @@ describe('a Thursday cutover counts exactly two sessions, not four', () => {
     });
 
     test('Monday, Tuesday and Wednesday have no attributable prescription', () => {
-        /* Sunday-indexed: 1 Mon, 2 Tue, 3 Wed. */
+        /* Sunday-indexed: 1 Mon, 2 Tue, 3 Wed. The current Size week (content
+           version 2) rests Thursday and Sunday and trains Friday and Saturday;
+           at version 1 it was the reverse, Thursday girth and Sunday length. */
         expect(obs.slots[1]).toBeUndefined();
         expect(obs.slots[2]).toBeUndefined();
         expect(obs.slots[3]).toBeUndefined();
-        expect(obs.slots[4]).toBe('girth');      // Thu
-        expect(obs.slots[0]).toBe('length');     // Sun
+        expect(obs.slots[4]).toBe('rest');       // Thu
+        expect(obs.slots[5]).toBe('girth');      // Fri
+        expect(obs.slots[6]).toBe('length');     // Sat
+        expect(obs.slots[0]).toBe('rest');       // Sun
     });
 
-    test('the target is EXACTLY two, where the projection would say four', () => {
+    test('the target is EXACTLY two, where the projection would say five', () => {
         /* The assertion that kills "ignore authority, use the projection". */
-        const projectionTarget = SIZE.filter(t => t !== 'rest').length;
-        expect(projectionTarget).toBe(4);
+        const projectionTarget = NOW.size.filter(t => t !== 'rest').length;
+        expect(projectionTarget).toBe(5);
         expect(obs.target).toBe(2);
         expect(obs.target).toBeLessThan(projectionTarget);
     });
 
     test('the strip and the label carry the same two', () => {
-        /* Thursday and Sunday are the attributable training days, so exactly
+        /* Friday and Saturday are the attributable training days, so exactly
            two cells read as pending. The three days before cutover read as
            unknown, which is the strip refusing to claim a prescription for a
-           date that has no plan, and Friday and Saturday are rest. */
+           date that has no plan, and Thursday and Sunday are rest. */
         expect(obs.strip.days.filter(d => d.state === 'pending').length).toBe(2);
         expect(obs.strip.days.filter(d => d.state === 'unknown').length).toBe(3);
         expect(obs.strip.days.filter(d => d.state === 'rest').length).toBe(2);
         expect(obs.strip.bySunday).toMatchObject({
             1: 'unknown', 2: 'unknown', 3: 'unknown',
-            4: 'pending', 5: 'rest', 6: 'rest', 0: 'pending',
+            4: 'rest', 5: 'pending', 6: 'pending', 0: 'rest',
         });
         expect(obs.label).toBe('0 of 2 this week');
+        expect(app.errors).toEqual([]);
+    });
+});
+
+/**
+ * A Sunday cutover. Sunday is a rest day in every current preset week (it was
+ * a Length day in the version-1 Size week), so a Size member who cuts over on
+ * one has no attributable training day left in that week. The week says so
+ * instead of "0 of 0 this week". The describes above that assert
+ * "N of M this week" are pinned to a Wednesday for exactly this reason; this
+ * one pins the case they cannot reach.
+ */
+describe('a Sunday cutover has no session left that week, and the week says so', () => {
+    const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
+    let app, obs;
+    beforeAll(async () => {
+        app = await openApp({ clock: SUNDAY, timezoneId: 'UTC' });
+        await signIn(app.page, { id: 'sun', loaded: false });
+        obs = await app.page.evaluate(async (schedule) => {
+            window.__row = {
+                id: 'sun', total_xp: 100, difficulty: 'intermediate', schedule,
+                primary_goal: 'size', programme: null, day_plans: [],
+                completed_days: [false, false, false, false, false, false, false],
+                session_log: [], all_time_session_count: 9, xp_migrated: true,
+                week_key: '', updated_at: new Date().toISOString(),
+            };
+            await loadPersisted();
+            renderDashboard();
+            const w = currentWeekCompletion();
+            return {
+                weekday: new Date().getDay(),
+                key: persisted.programme && persisted.programme.key,
+                target: w.target,
+                pending: window.__weekStrip().days.filter(d => d.state === 'pending').length,
+                label: document.getElementById('hq-week-label').textContent,
+            };
+        }, SIZE);
+    }, 90_000);
+    afterAll(async () => { await app?.close(); });
+
+    test('the clock really is pinned to the Sunday, and the member is cut over', () => {
+        expect(obs.weekday).toBe(0);
+        expect(obs.key).toBe('size');
+    });
+
+    test('nothing is owed, nothing is pending, and the label does not claim a denominator', () => {
+        expect(obs.target).toBe(0);
+        expect(obs.pending).toBe(0);
+        expect(obs.label).toBe('No sessions scheduled');
         expect(app.errors).toEqual([]);
     });
 });

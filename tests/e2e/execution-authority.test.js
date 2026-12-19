@@ -15,9 +15,12 @@ import { openApp, signIn } from './harness.js';
  * themselves. Then read what the engine actually runs.
  */
 
-const THU       = new Date(Date.UTC(2026, 2, 12, 12));
-const THU_2350  = new Date(Date.UTC(2026, 2, 12, 23, 50));
-const FRI_0010  = new Date(Date.UTC(2026, 2, 13, 0, 10));
+/* A Friday: a Girth day in the Size week. (Thursday was, until the goal-based
+   weekly templates made Thursday a rest day for every goal.) The midnight
+   case crosses into Saturday, a Length day. */
+const FRI       = new Date(Date.UTC(2026, 2, 13, 12));
+const FRI_2350  = new Date(Date.UTC(2026, 2, 13, 23, 50));
+const SAT_0010  = new Date(Date.UTC(2026, 2, 14, 0, 10));
 const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
 
 const row = (over = {}) => ({
@@ -26,7 +29,7 @@ const row = (over = {}) => ({
     session_log: [], measurements: [], seen_milestones: [],
     all_time_session_count: 20, xp_migrated: true, week_key: '',
     primary_goal: 'size', programme: null, day_plans: [], pelvic_profile: 'standard',
-    updated_at: '2026-03-12T00:00:00.000Z', ...over,
+    updated_at: '2026-03-13T00:00:00.000Z', ...over,
 });
 
 /** Load through the real loadPersisted, then render once. */
@@ -69,7 +72,7 @@ const engineSteps = (page) => page.evaluate(() => {
 describe('the stored dose is what executes', () => {
     let app, loaded;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
         loaded = await load(app.page, row());
     }, 90_000);
@@ -184,7 +187,7 @@ describe('the stored dose is what executes', () => {
 describe('the modifiers reach execution exactly once', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -299,7 +302,7 @@ describe('the modifiers reach execution exactly once', () => {
         const o = await withLive(false, 'high');
         expect(o.routineType).toBe('recovery');
         expect(o.snapshotPresent).toBe(true);
-        expect(o.prescriptionDate).toBe('2026-03-12');
+        expect(o.prescriptionDate).toBe('2026-03-13');
         expect(o.scheduledType).toBe('girth');
         /* And still no dose, so capturing identity did not smuggle one in. */
         expect(o.executed).toBeNull();
@@ -321,7 +324,7 @@ describe('the modifiers reach execution exactly once', () => {
 describe('a manual substitution never inherits the scheduled dose', () => {
     let app, o;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
         await load(app.page, row());
         o = await app.page.evaluate(() => {
@@ -398,7 +401,7 @@ describe('a manual substitution never inherits the scheduled dose', () => {
 describe('fail closed: no reconstruction from current tables', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -461,7 +464,7 @@ describe('fail closed: no reconstruction from current tables', () => {
         const o = await broken(how);
         expect(o.cta).toBe(false);
         expect(o.prepareCta).toBe(false);
-        /* The projection for that Thursday is girth and the tables would
+        /* The projection for that Friday is girth and the tables would
            happily have produced a girth circuit. Neither reached the member. */
         expect(o.reports).toBeGreaterThanOrEqual(1);
     }, 90_000);
@@ -481,7 +484,7 @@ describe('fail closed: no reconstruction from current tables', () => {
 describe('a legacy member keeps dynamic execution', () => {
     let app, o;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex' });        // classified custom
         o = await app.page.evaluate(() => {
             persisted.primaryGoal = 'size';
@@ -522,9 +525,9 @@ describe('a legacy member keeps dynamic execution', () => {
 describe('the execution survives midnight, a reload and a resume', () => {
     let app, before, after;
     beforeAll(async () => {
-        app = await openApp({ clock: THU_2350, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI_2350, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
-        await app.page.clock.setFixedTime(THU_2350);
+        await app.page.clock.setFixedTime(FRI_2350);
         before = await app.page.evaluate(async (r) => {
             try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
             window.__row = r;
@@ -542,7 +545,7 @@ describe('the execution survives midnight, a reload and a resume', () => {
                      draftHasDose: !!(draft.prescription && draft.prescription.executionDose) };
         }, row());
         /* Cross midnight, advance the tier, and regenerate the plans. */
-        await app.page.clock.setFixedTime(FRI_0010);
+        await app.page.clock.setFixedTime(SAT_0010);
         after = await app.page.evaluate(() => {
             persisted.difficulty = 'elite';
             persisted.dayPlans = [];
@@ -575,20 +578,20 @@ describe('the execution survives midnight, a reload and a resume', () => {
     });
 
     test('the world really did move: new day, new tier, no plans', () => {
-        expect(after.clock.startsWith('2026-03-13')).toBe(true);
+        expect(after.clock.startsWith('2026-03-14')).toBe(true);
         expect(after.tier).toBe('elite');
     });
 
     test('and the resumed session runs the SAME dose it launched with', () => {
         expect(after.duration).toBe(120);     // not elite's 180
         expect(after.rounds).toBe(4);         // not elite's 5
-        expect(after.snap.prescriptionDate).toBe('2026-03-12');
+        expect(after.snap.prescriptionDate).toBe('2026-03-13');
         expect(after.snap.scheduledType).toBe('girth');
     });
 
-    test('history records the launch truth, not Friday and not elite', () => {
-        expect(after.recorded.date.startsWith('2026-03-13')).toBe(true);
-        expect(after.recorded.prescriptionDate).toBe('2026-03-12');
+    test('history records the launch truth, not Saturday and not elite', () => {
+        expect(after.recorded.date.startsWith('2026-03-14')).toBe(true);
+        expect(after.recorded.prescriptionDate).toBe('2026-03-13');
         expect(after.recorded.scheduledType).toBe('girth');
         expect(after.recorded.doseVersion).toBe(1);
         expect(after.recorded.appliedModifiers).toEqual([]);
@@ -601,7 +604,7 @@ describe('the execution survives midnight, a reload and a resume', () => {
 describe('draft compatibility across the upgrade', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
         await load(app.page, row());
     }, 90_000);
@@ -630,7 +633,7 @@ describe('draft compatibility across the upgrade', () => {
         } finally { console.error = realError; }
     }, { prescription, v });
 
-    const GOOD = { source: 'dated-plan', prescriptionDate: '2026-03-12', scheduledType: 'girth' };
+    const GOOD = { source: 'dated-plan', prescriptionDate: '2026-03-13', scheduledType: 'girth' };
     const DOSE = { v: 1, shape: 'circuit', tier: 'beginner', rounds: 3, restDur: 30,
                    stations: [{ title: 'Wet Jelq', duration: 60 },
                               { title: 'Uli — Manual Clamp', duration: 30 }] };
@@ -642,7 +645,7 @@ describe('draft compatibility across the upgrade', () => {
         const o = await resumeWith(GOOD);
         expect(o.snapshot).not.toBeNull();
         expect(o.snapshot.executionDose).toBeNull();
-        expect(o.snapshot.prescriptionDate).toBe('2026-03-12');
+        expect(o.snapshot.prescriptionDate).toBe('2026-03-13');
         expect(o.duration).toBe(120);      // the current table, which is the fallback
         expect(o.reports).toBe(0);
     }, 60_000);
@@ -702,7 +705,7 @@ describe('draft compatibility across the upgrade', () => {
 describe('no post-launch function reconstructs dose from current state', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -761,7 +764,7 @@ describe('no post-launch function reconstructs dose from current state', () => {
 describe('the frozen dose decides, even where the tables would agree', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
         await load(app.page, row());
     }, 90_000);
@@ -771,7 +774,7 @@ describe('the frozen dose decides, even where the tables would agree', () => {
     const resumeOn = (routineType, executionDose) => app.page.evaluate(({ routineType, executionDose }) => {
         const d = { v: 1, exerciseIndex: 0, setIndex: 1, routineType, directionalIndex: 0, xp: 0,
                     sessionStartTime: Date.now() - 6e5, savedAt: Date.now(),
-                    prescription: { source: 'dated-plan', prescriptionDate: '2026-03-12',
+                    prescription: { source: 'dated-plan', prescriptionDate: '2026-03-13',
                                     scheduledType: routineType, performedType: routineType,
                                     executionDose, prescribedDose: executionDose, doseVersion: 1 } };
         localStorage.setItem('bp_session_draft_' + currentUser.id, JSON.stringify(d));
@@ -900,7 +903,7 @@ describe('a resumed circuit comes back to the round the member was on', () => {
        asserted is what the production save and restore do with it. */
     let app, before, after;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
         await load(app.page, row());
         before = await app.page.evaluate(() => {

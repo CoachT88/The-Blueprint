@@ -6,6 +6,7 @@ import {
     PROGRAMME_KEY, PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL,
 } from '../src/programmeGenerate.js';
 import { normaliseDayPlan } from '../src/dayPlan.js';
+import { legacyScheduleFor } from '../src/weeklyTemplates.js';
 
 /**
  * The authority transition, decided purely.
@@ -19,15 +20,20 @@ import { normaliseDayPlan } from '../src/dayPlan.js';
  *   generated the whole current week and would have written three dates that
  *   had already passed.
  *
- *   In version 1 the projection is a no-op on the compatibility column. The
- *   generated week IS the member's existing week, so the seven slots written
- *   back are the seven slots already there, which is why the server-side
- *   notification contract cannot break for the migrated cohort.
+ *   For a member whose column already holds their preset, the projection is
+ *   a no-op on it. The generated week IS that preset week, so the seven
+ *   slots written back are the seven slots already there, which is why the
+ *   server-side notification contract cannot break for the migrated cohort.
+ *   (A member still holding a previous content version's week has the
+ *   column moved to the current preset, in the same legacy vocabulary.)
  */
 
-/* The real tables, copied from app/index.html. A browser test asserts the
-   page passes these exact values, so a drift between the page and this file
-   fails there rather than quietly making these tests meaningless. */
+/* The preset weeks as they shipped in content version 1, kept as the
+   fixture: the generator takes its presets injected, so any seven-slot week
+   exercises it equally. The page's CURRENT presets are the goal-based weekly
+   templates, held to src/weeklyTemplates.js by tests/weeklyTemplates.test.js
+   and checked in the browser by tests/e2e/programme-migration.test.js. The
+   routine tables below are still copied from app/index.html. */
 const PRESETS = {
     size:    ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'],
     stamina: ['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', 'rest'],
@@ -1047,5 +1053,131 @@ describe('confirmed goal transitions', () => {
                 { env:{...process.env,TZ:zone}, encoding:'utf8' }).trim();
             expect(out).toBe('2026-03-09');
         }
+    });
+});
+
+describe('content version 2: the goal-based weekly templates', () => {
+    test('plans are stamped with version 2', () => {
+        expect(PROGRAMME_CONTENT_VERSION).toBe(2);
+        const r = cutover();
+        expect(r.programme.version).toBe(2);
+        r.dayPlans.forEach(p => expect(p.generatedFrom.version).toBe(2));
+    });
+
+    test('dailyPracticeFor receives the programme key each plan is generated under', () => {
+        const calls = [];
+        const spy = (date, slot, key) => { calls.push([date, slot, key]); return []; };
+        cutover({ dailyPracticeFor: spy });
+        expect(calls.length).toBeGreaterThan(0);
+        calls.forEach(c => expect(c[2]).toBe('size'));
+        /* A queued change generates next week under the NEW key, which is
+           why the page must not read the member's goal instead. */
+        const old = cutover({ now: at(0) });
+        calls.length = 0;
+        const queued = goalChangePlan({ goal: 'stamina', programme: old.programme, existingPlans: old.dayPlans,
+            legacySchedule: old.schedule, presets: PRESETS, tables: TABLES, tier: 'intermediate',
+            now: at(3), dailyPracticeFor: spy });
+        expect(queued.ok).toBe(true);
+        /* Every next-week date is generated under the new key (the current
+           key is also generated for comparison, and discarded for those dates). */
+        const next = calls.filter(c => c[0] >= '2026-03-16' && c[2] === 'lastLonger');
+        expect(next.map(c => c[0])).toEqual(['2026-03-16', '2026-03-17', '2026-03-18', '2026-03-19', '2026-03-20', '2026-03-21', '2026-03-22']);
+        const stored = queued.dayPlans.filter(p => p.date >= '2026-03-16');
+        stored.forEach(p => expect(p.generatedFrom).toEqual({ programmeKey: 'lastLonger', version: 2 }));
+    });
+
+    test('a two-argument dailyPracticeFor still works', () => {
+        const r = cutover({ dailyPracticeFor: (date, slot) => [{ type: 'pelvic-practice', required: true, dose: { v: 1, mode: 'daily', steps: [] }, slot }] });
+        expect(r.ok).toBe(true);
+        r.dayPlans.forEach(p => expect(p.dailyPractice).toHaveLength(1));
+    });
+
+    test('regeneration is idempotent: a second run on the same day changes nothing', () => {
+        const practice = (date, slot, key) => [{ type: 'pelvic-practice', required: true, dose: { v: 1, mode: 'daily', steps: [], key, slot } }];
+        const first = cutover({ dailyPracticeFor: practice });
+        const second = cutover({ programme: first.programme, existingPlans: first.dayPlans,
+            legacySchedule: first.schedule, dailyPracticeFor: practice });
+        expect(second.dayPlans).toEqual(first.dayPlans);
+        expect(second.schedule).toEqual(first.schedule);
+        expect(second.programme).toEqual(first.programme);
+    });
+
+    test('version-1 plans after today are replaced; today and the past are kept as written', () => {
+        /* What an existing member's stored plans look like on the first load
+           after this change: everything generated from version 1. */
+        const v1 = cutover({ now: at(0) }).dayPlans.map(p => ({ ...p, generatedFrom: { ...p.generatedFrom, version: 1 } }));
+        const today = '2026-03-12';
+        const r = cutover({ programme: programme({ key: 'size', version: 1 }), existingPlans: v1 });
+        expect(r.ok).toBe(true);
+        expect(r.programme.version).toBe(2);
+        for (const p of r.dayPlans) {
+            const before = v1.find(o => o.date === p.date);
+            if (p.date <= today) expect(p, p.date).toEqual(before);
+            else expect(p.generatedFrom.version, p.date).toBe(2);
+        }
+    });
+});
+
+describe('a goal change queued before the deploy', () => {
+    /* A Last Longer member queued a switch to Size under content version 1,
+       so every stored plan, this week's and next week's, is version 1 and
+       this week's are the OLD stamina week. On the first load after the
+       deploy (a Thursday) the column is projected from the CURRENT stamina
+       week, so the plans between today and the effective date have to be
+       that week too, or the notification function (which reads the column)
+       and the plans disagree. Today's plan is immutable and stays as written. */
+    const NEW = { size: legacyScheduleFor('size'), stamina: legacyScheduleFor('stamina'),
+                  eq: legacyScheduleFor('eq'), all: legacyScheduleFor('all') };
+    const slotOf = (p) => p.mode === 'rest' || !p.primarySession ? 'rest' : p.primarySession.type;
+    const weekday = (date) => new Date(date + 'T12:00:00').getDay();
+    const stamp1 = (plans) => plans.map(p => ({ ...p, generatedFrom: { ...p.generatedFrom, version: 1 } }));
+    const queuedUnderV1 = () => {
+        const stamina = programme({ migration: { source: 'preset', presetKey: 'stamina',
+            reason: 'preset_shape_matches_stated_goal', classifiedAt: '2026-03-01' } });
+        const old = cutover({ programme: stamina, now: at(0) });                 // Monday, v1 presets
+        const queued = goalChangePlan({ goal: 'size', programme: old.programme, existingPlans: old.dayPlans,
+            legacySchedule: old.schedule, presets: PRESETS, tables: TABLES, tier: 'intermediate', now: at(1) });
+        return { programme: { ...queued.programme, version: 1 }, dayPlans: stamp1(queued.dayPlans),
+                 schedule: queued.schedule, effectiveDate: queued.effectiveDate };
+    };
+
+    test('plans before the effective date are the current week, under the current key, and match the column', () => {
+        const q = queuedUnderV1();
+        expect(q.effectiveDate).toBe('2026-03-16');
+        expect(q.programme.key).toBe('lastLonger');
+        const today = '2026-03-12';
+        const r = cutoverPlan({ permitted: true, programme: q.programme, existingPlans: q.dayPlans,
+            legacySchedule: q.schedule, presets: NEW, tables: TABLES, tier: 'intermediate', now: at(3) });
+        expect(r.ok).toBe(true);
+        expect(r.programme.pendingChange.key).toBe('size');
+        expect(r.schedule).toEqual(NEW.stamina);
+
+        /* Today's plan is immutable: exactly as stored, version 1, and on the
+           old week it disagrees with the column. That is the one exception. */
+        const storedToday = q.dayPlans.find(p => p.date === today);
+        const todayPlan = r.dayPlans.find(p => p.date === today);
+        expect(todayPlan).toEqual(storedToday);
+        expect(todayPlan.generatedFrom.version).toBe(1);
+        expect(slotOf(todayPlan)).not.toBe(r.schedule[weekday(today)]);
+
+        const between = r.dayPlans.filter(p => p.date > today && p.date < q.effectiveDate);
+        expect(between.map(p => p.date)).toEqual(['2026-03-13', '2026-03-14', '2026-03-15']);
+        for (const p of between) {
+            expect(p.generatedFrom, p.date).toEqual({ programmeKey: 'lastLonger', version: 2 });
+            expect(slotOf(p), p.date).toBe(r.schedule[weekday(p.date)]);
+        }
+        const after = r.dayPlans.filter(p => p.date >= q.effectiveDate);
+        expect(after.length).toBe(7);
+        for (const p of after) expect(p.generatedFrom.programmeKey, p.date).toBe('size');
+    });
+
+    test('plans already at the current content version are kept, as before', () => {
+        const q = queuedUnderV1();
+        const first = cutoverPlan({ permitted: true, programme: q.programme, existingPlans: q.dayPlans,
+            legacySchedule: q.schedule, presets: NEW, tables: TABLES, tier: 'intermediate', now: at(3) });
+        const again = cutoverPlan({ permitted: true, programme: first.programme, existingPlans: first.dayPlans,
+            legacySchedule: first.schedule, presets: NEW, tables: TABLES, tier: 'elite', now: at(4) });
+        first.dayPlans.filter(p => p.date >= '2026-03-13' && p.date < '2026-03-16').forEach(p =>
+            expect(again.dayPlans.find(n => n.date === p.date), p.date).toEqual(p));
     });
 });
