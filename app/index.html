@@ -1800,7 +1800,7 @@
             <i class="fas fa-heart-pulse text-2xl text-amber-400 flex-shrink-0"></i>
             <div class="text-left">
                 <p class="text-xl font-black uppercase italic text-amber-300">Recovery</p>
-                <p class="text-[10px] u-text-2 font-semibold mt-0.5">9 exercises — breathing, pelvic-floor skills and mobility</p>
+                <p class="text-[10px] u-text-2 font-semibold mt-0.5">10 exercises — breathing, pelvic-floor skills and mobility</p>
             </div>
             <i class="fas fa-chevron-right u-text-3 text-xs ml-auto flex-shrink-0"></i>
         </button>
@@ -1830,7 +1830,7 @@
             <p class="text-amber-300 text-[10px] font-black uppercase tracking-widest mb-1">CoachTee Recommends</p>
             <p class="text-slate-400 text-[11px] leading-relaxed">Today’s practice starts with dedicated breathing, then the release and mobility work planned for your day. Some days include contraction work; release work takes its place until your pelvic check is done, and whenever your check or recent practice feedback call for it. The full library is optional.</p>
             <div class="flex gap-2 mt-2 flex-wrap">
-                <button id="recovery-select-all-btn" class="text-amber-400 text-[10px] font-black uppercase tracking-widest border border-amber-500/30 px-3 py-1 rounded-full" style="background:rgba(245,158,11,.05)">Select All 9</button>
+                <button id="recovery-select-all-btn" class="text-amber-400 text-[10px] font-black uppercase tracking-widest border border-amber-500/30 px-3 py-1 rounded-full" style="background:rgba(245,158,11,.05)">Select All 10</button>
                 <button id="recovery-select-daily-btn" class="text-amber-300 text-[10px] font-black uppercase tracking-widest border border-amber-400/50 px-3 py-1 rounded-full" style="background:rgba(245,158,11,.12)"><i class="fas fa-star mr-1"></i>Today's Pick</button>
             </div>
         </div>
@@ -2434,7 +2434,7 @@
             <div class="flex justify-between items-center">
                 <div class="flex items-center gap-3">
                     <div class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0"><i class="fas fa-heart-pulse text-amber-400 text-xs"></i></div>
-                    <div><p class="text-sm font-black text-white">Recovery Protocol</p><p class="text-[10px] u-text-2">9 exercises — breathing, release, strength and mobility</p></div>
+                    <div><p class="text-sm font-black text-white">Recovery Protocol</p><p class="text-[10px] u-text-2">10 exercises — breathing, release, strength and mobility</p></div>
                 </div>
                 <i id="m-recovery-chevron" class="fas fa-chevron-down u-text-2 text-xs transition-transform"></i>
             </div>
@@ -2456,6 +2456,10 @@
                         <p class="mb-2"><strong class="text-slate-300">Happy Baby</strong> — A quick way to take tension out of the hips and pelvic floor. On your back, feet grabbed, knees toward armpits. Rock side to side. 2 sets × 45s.</p>
                         <p class="mb-2"><strong class="text-slate-300">Pigeon Pose</strong> — Targets the glutes and deep hip rotators that pull on the pelvis from sitting. One leg folded in front, other stretched back. 2 sets × 60s (switch sides each set).</p>
                         <p><strong class="text-slate-300">Butterfly Stretch</strong> — Releases the adductors (inner thighs), which sit close to the pelvic floor and commonly get tight from sitting. Soles together, knees out, hinge forward at the hips. 2 sets × 45s.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                        <p class="text-white font-bold text-xs mb-2">Movement (1 exercise)</p>
+                        <p><strong class="text-slate-300">Cat-Cow</strong> — A slow, breath-led movement for the spine and hips: one easy shape per breath, nothing held or pushed. On hands and knees, 2 sets × 45s. Stop for wrist, knee, hip, back or pelvic pain rather than working around it.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20">
                         <p class="text-amber-300 font-bold text-xs mb-1">Daily Recommendations</p>
@@ -6602,6 +6606,8 @@ const RECOVERY_META = [
     },
     {icon:'fa-wind',color:'text-cyan-400',category:'Breathing',tod:['morning','afternoon','night'],
         benefit:'Practice gentle lower-rib and belly breathing. No forced depth, squeezing or breath-holding.'},
+    {icon:'fa-cat',color:'text-teal-400',category:'Spine + Hips',tod:['morning','afternoon'],
+        benefit:'A slow, breath-led movement for the spine and hips: one easy shape per breath, nothing held or pushed. A comfortable way to loosen up after a long spell sitting.'},
 ];
 
 // Time-of-day recommendation
@@ -6617,6 +6623,10 @@ function recoveryExerciseFor(i){
 function buildRecoveryPicker(){
     const list = document.getElementById('recovery-ex-list');
     list.innerHTML = '';
+    /* The count comes from the library, so the label cannot go stale when an
+       exercise is added: it said 9 for a while after Cat-Cow made 10. */
+    const allBtn = document.getElementById('recovery-select-all-btn');
+    if(allBtn) allBtn.textContent = 'Select All ' + ROUTINES.recovery.length;
     const recommended = getDailyRecommended();
     const hour = new Date().getHours();
     const todLabel = 'Today’s Practice';
@@ -7381,9 +7391,11 @@ function advanceEx(){
     if(session.routineType==='recovery'&&!session.practiceCompletedIndices.includes(session.exerciseIndex))session.practiceCompletedIndices.push(session.exerciseIndex);
     /* An EQ session's own exercises are practice too, recorded as each one
        finishes so a session that is left and resumed keeps them. exerciseIndex
-       points into the EQ step list, so the practice index comes from there;
-       Cat-Cow is not a daily-practice exercise and is not recorded as one. The
-       record says what was actually done, not what the plan listed. */
+       points into the EQ step list, so the practice index comes from there.
+       Cat-Cow is a practice exercise now (it joined PRACTICE_EXERCISES when it
+       was promoted into the shared library), so Sunday's EQ session records it
+       like the others. The record says what was actually done, not what the
+       plan listed. */
     if(session.routineType==='eq'){
         const practiceIdx=(session.eqStepIndices||[])[session.exerciseIndex];
         if(Object.values(window.BP.PRACTICE_EXERCISES).includes(practiceIdx)&&!session.practiceCompletedIndices.includes(practiceIdx))session.practiceCompletedIndices.push(practiceIdx);
@@ -8527,7 +8539,7 @@ function practiceSummary(plan){
     const parts=['Breathing'];
     if(has(['kegel','enduranceHold']))parts.push('contraction work');
     if(has(['reverseRelease','floorRelease']))parts.push('release');
-    if(has(['squat','happyBaby','pigeon','butterfly']))parts.push('mobility');
+    if(has(['squat','happyBaby','pigeon','butterfly','catCow']))parts.push('mobility');
     if(parts.length===2)return `${parts[0]}, ${parts[1]}.`;
     return `${parts[0]}, ${parts.slice(1,-1).join(', ')} & ${parts[parts.length-1]}.`;
 }

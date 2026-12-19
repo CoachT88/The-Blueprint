@@ -213,7 +213,9 @@ describe('an EQ session day, from the Today card to done (new buyer, phone viewp
     });
 
     test('the daily practice is credited by the session, not asked for again', () => {
-        expect(done.entry.completedPractice).toEqual([8, 2]);
+        /* Sunday's mobility step is Cat-Cow (index 9). It is a practice exercise
+           now, so the credit says what was done: breathing, release, Cat-Cow. */
+        expect(done.entry.completedPractice).toEqual([8, 2, 9]);
     });
 
     test('no uncaught page errors', () => { expect(app.errors).toEqual([]); });

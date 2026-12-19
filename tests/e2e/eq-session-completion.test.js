@@ -98,7 +98,9 @@ describe('an EQ session does not repeat the daily pelvic practice', () => {
         expect(f.entry.routineType).toBe('eq');
         expect(f.entry.pelvicCare, 'today\'s daily practice is recorded as done').toBe(true);
         expect(f.entry.pelvicPractice.mode).toBe('daily');
-        expect(f.entry.pelvicPractice.completedIndices, 'the practice actually performed, not a repeat').toEqual([8, 2]);
+        /* Sunday's mobility step is Cat-Cow (index 9). It is a practice exercise
+           now, so the record says what was done: breathing, release, Cat-Cow. */
+        expect(f.entry.pelvicPractice.completedIndices, 'the practice actually performed, not a repeat').toEqual([8, 2, 9]);
         expect(f.count).toBe(1);
         expect(f.xp, 'XP awarded once').toBe(f.entry.xpEarned);
         expect(await app.page.evaluate(() => dailyPelvicCareDone())).toBe(true);

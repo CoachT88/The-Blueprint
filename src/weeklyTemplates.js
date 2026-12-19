@@ -28,10 +28,17 @@
  * Pure: no DOM, no clock, no globals.
  */
 
-/** Practice ids a template may list. Breathing is implied, Cat-Cow is excluded. */
+/**
+ * Practice ids a template may list. Breathing is implied.
+ *
+ * Cat-Cow is in the vocabulary, so a table CAN list it, but no table does:
+ * it is available in the library and the picker and is pinned to no weekday
+ * until the owner chooses days. tests/weeklyTemplates.test.js holds that
+ * decision, so pinning it is a deliberate edit rather than a side effect.
+ */
 export const TEMPLATE_ITEM_IDS = Object.freeze([
     'kegel', 'reverseRelease', 'floorRelease', 'enduranceHold',
-    'squat', 'happyBaby', 'pigeon', 'butterfly',
+    'squat', 'happyBaby', 'pigeon', 'butterfly', 'catCow',
 ]);
 /** The contraction items. The page's gate decides whether a member may do them. */
 export const CONTRACTION_ITEM_IDS = Object.freeze(['kegel', 'enduranceHold']);
@@ -211,21 +218,10 @@ export function pairingViolations(week) {
     return out;
 }
 
-/** No Cat-Cow anywhere, by id or by name. */
-export function catCowViolations(week) {
-    const out = [];
-    (Array.isArray(week) ? week : []).forEach((d, i) => {
-        for (const id of (d && Array.isArray(d.items) ? d.items : [])) {
-            if (/cat.?cow/i.test(String(id))) out.push(`${WEEKDAYS[i]}: Cat-Cow`);
-        }
-    });
-    return out;
-}
-
 /** Every validator, for one week. */
 export function weekViolations(week) {
     return [
         ...shapeViolations(week), ...primaryViolations(week), ...restDayViolations(week),
-        ...supportViolations(week), ...pairingViolations(week), ...catCowViolations(week),
+        ...supportViolations(week), ...pairingViolations(week),
     ];
 }

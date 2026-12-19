@@ -13,17 +13,24 @@ export const PRACTICE_EXERCISES = Object.freeze({
        (src/weeklyTemplates.js) and only for a member the page's gate allows.
        See buildPelvicPracticePlan. */
     kegel:0, enduranceHold:3,
+    /* Cat-Cow, ROUTINES.recovery[9]. Appended to the library, so no stored
+       index moved. A template may list it; no table does yet, and none of the
+       automatic rotations below includes it, so promoting it into this map
+       puts it in nobody's plan by itself. */
+    catCow:9,
 });
 /** Breathing first, then at most three items: four steps in all. */
 export const MAX_PRACTICE_STEPS = 4;
 const CONTRACTION_IDS = new Set(['kegel','enduranceHold']);
 /* Template doses: [sets, seconds, rest between sets]. Release keeps the
    existing 1 x 45 s and mobility the existing 2 x 45 s with 20 s rest; the two
-   contraction items take the library defaults, 1 x 60 s. */
+   contraction items take the library defaults, 1 x 60 s, and Cat-Cow its own
+   library default, 2 x 45 s with 15 s rest. */
 const TEMPLATE_DOSE = Object.freeze({
     reverseRelease:[1,45,0], floorRelease:[1,45,0],
     squat:[2,45,20], happyBaby:[2,45,20], pigeon:[2,45,20], butterfly:[2,45,20],
     kegel:[1,60,0], enduranceHold:[1,60,0],
+    catCow:[2,45,15],
 });
 const TEMPLATE_MAX_ITEMS = MAX_PRACTICE_STEPS - 1;
 /* A template's item list, or null when it is not one this engine will run

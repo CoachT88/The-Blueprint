@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import {
     WEEK_TEMPLATES, legacyScheduleFor, supportDaysFor, templateEntryFor, templateItemsFor,
     shapeViolations, primaryViolations, restDayViolations, supportViolations,
-    pairingViolations, catCowViolations, weekViolations, TEMPLATE_ITEM_IDS,
+    pairingViolations, weekViolations, TEMPLATE_ITEM_IDS,
 } from '../src/weeklyTemplates.js';
 import { PRACTICE_EXERCISES } from '../src/pelvicPractice.js';
 
@@ -134,13 +134,23 @@ describe('the validators hold over all four tables', () => {
         expect(pairingViolations(s)).toEqual(['Sun: contraction without release that day or the next']);
     });
 
-    test('unknown ids, Cat-Cow, duplicates and a fourth item are caught', () => {
+    test('unknown ids, duplicates and a fourth item are caught', () => {
         const w = week('size');
         w[1] = { ...w[1], items: ['floorRelease', 'floorRelease'] };
-        w[2] = { ...w[2], items: ['catCow'] };
+        w[2] = { ...w[2], items: ['plank'] };
         w[3] = { ...w[3], items: ['reverseRelease', 'happyBaby', 'squat', 'pigeon'] };
-        expect(shapeViolations(w)).toEqual(['Tue: duplicate item', 'Wed: unknown item catCow', 'Thu: more than 3 items']);
-        expect(catCowViolations(w)).toEqual(['Wed: Cat-Cow']);
+        expect(shapeViolations(w)).toEqual(['Tue: duplicate item', 'Wed: unknown item plank', 'Thu: more than 3 items']);
+    });
+
+    test('Cat-Cow is a valid item for a table to list, and no table lists it', () => {
+        /* Available, pinned to no weekday: the owner will choose days later.
+           Listing it is then a deliberate edit to this test, not a side effect. */
+        expect(TEMPLATE_ITEM_IDS).toContain('catCow');
+        const w = week('stamina');
+        w[1] = { ...w[1], items: ['enduranceHold', 'squat', 'catCow'] };          // a Support day, three items
+        expect(weekViolations(w)).toEqual([]);
+        for (const g of GOAL_KEYS) WEEK_TEMPLATES[g].forEach((d, i) =>
+            expect(d.items, `${g} day ${i}`).not.toContain('catCow'));
     });
 
     test('a Support day with a primary or with nothing in it is caught', () => {
