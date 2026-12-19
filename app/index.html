@@ -1355,6 +1355,7 @@
             <section id="daily-pelvic-card" class="hidden" aria-labelledby="daily-pelvic-title">
                 <h3 id="daily-pelvic-title">Daily practice</h3>
                 <p id="daily-pelvic-note"></p>
+                <p id="daily-pelvic-adjusted" class="hidden"></p>
                 <details id="daily-pelvic-details" class="hq-practice-details">
                     <summary>View exercises</summary>
                     <p id="daily-pelvic-exercises"></p>
@@ -1765,6 +1766,15 @@
         <div>
             <p class="text-indigo-300 text-[10px] font-black uppercase tracking-widest">Rest Day — Blackout Active</p>
             <p class="text-slate-400 text-[11px] mt-0.5">Rest day. Recovery Protocol is what is on offer: the Big Four and pelvic work.</p>
+        </div>
+    </div>
+    <!-- Support / Mobility day banner: replaces the blackout banner on a
+         goal's Support day. Same gating; different words. -->
+    <div id="support-day-banner" class="blackout-banner mx-2 hidden">
+        <i class="fas fa-person-walking text-indigo-400 text-lg flex-shrink-0"></i>
+        <div>
+            <p class="text-indigo-300 text-[10px] font-black uppercase tracking-widest">Support / Mobility Day</p>
+            <p class="text-slate-400 text-[11px] mt-0.5">Today is for your daily practice and the Recovery Protocol. Mechanical sessions pick up on your next training day.</p>
         </div>
     </div>
     <div class="grid grid-cols-1 gap-4 px-2 w-full">
@@ -2903,20 +2913,33 @@ function dayTypeLabel(t){
 // question leaves the app working the way it always has.
 const GOALS={
     size:    {label:'Size',            blurb:'Length and girth work',        icon:'fa-up-right-and-down-left-from-center', color:'blue',
-              schedule:['length','girth','rest','length','girth','rest','rest'],
+              schedule:['rest','length','girth','length','rest','girth','length'],
               mission:'length', coach:'Their focus is size. Lead with length and girth work, tissue adaptation and measurement progress.'},
     stamina: {label:'Lasting longer',  blurb:'Control and endurance',        icon:'fa-fire-flame-curved', color:'purple',
-              schedule:['stamina','rest','stamina','rest','stamina','rest','rest'],
+              schedule:['rest','stamina','rest','stamina','rest','stamina','rest'],
+              /* Weekday indices (Sunday = 0) that are Support / Mobility days:
+                 Tuesday and Saturday. Each is a 'rest' slot carrying a fuller
+                 practice, so the legacy column and the notification function
+                 still read it as rest. Presentation metadata, in the style of
+                 GOALS.eq.fullRestDays; WEEK_TEMPLATES in
+                 src/weeklyTemplates.js is the source and a unit test holds
+                 the two together. */
+              supportDays:[2,6],
               mission:'stamina', coach:'Their focus is lasting longer. Lead with ejaculatory control, pelvic floor state (assess hypertonic vs weak before recommending anything), arousal management and stamina work. Do not push size training unless they ask.'},
     eq:      {label:'Erection quality',blurb:'Firmness and blood flow',      icon:'fa-heart-pulse', color:'emerald',
-              schedule:['stamina','rest','length','rest','stamina','rest','rest'],
-              /* Above is the DISABLED-STATE answer, left exactly as it shipped:
-                 index 2 is 'length', the substitution the EQ week replaces. It
-                 stays so that with EQ_SESSIONS_ENABLED false the preset offered
-                 is byte-for-byte today's. Kept directly under the key because
-                 tests/goalBridge.test.js parses this schedule out of the source
-                 with a 400-character window, to hold the website copy to the
-                 shipped week. */
+              schedule:['rest','stamina','rest','stamina','rest','stamina','rest'],
+              /* Above is the DISABLED-STATE answer, the week offered while
+                 EQ_SESSIONS_ENABLED is false: three stamina sessions (Monday,
+                 Wednesday, Friday) and no Length session, derived from
+                 WEEK_TEMPLATES.eq in src/weeklyTemplates.js. Kept directly
+                 under the key because tests/goalBridge.test.js parses this
+                 schedule out of the source with a 400-character window, to
+                 hold the website copy to the shipped week. */
+              /* Weekday indices (Sunday = 0) that are Support / Mobility days
+                 in the disabled-state week: Tuesday and Saturday, 'rest' slots
+                 carrying a fuller practice. Read only while the flag is off;
+                 the EQ week below uses fullRestDays instead. */
+              supportDays:[2,6],
               /* The EQ week, offered only through goalSchedule() and only when
                  the flag is on. Three session days with a day between each, two
                  supporting-practice days, two genuine rest days. Every slot is
@@ -2931,7 +2954,7 @@ const GOALS={
               fullRestDays:[2,6],
               mission:'stamina', coach:'Their focus is erection quality. Lead with vascular health, nitric oxide and endothelial function, sleep, and pelvic floor blood flow. Do not push size training unless they ask.'},
     all:     {label:'All of it',       blurb:'The complete protocol',        icon:'fa-layer-group', color:'amber',
-              schedule:['length','girth','rest','stamina','length','rest','rest'],
+              schedule:['rest','length','girth','stamina','rest','length','girth'],
               mission:'length', coach:'They want the complete protocol. Balance size, stamina and erection quality rather than favouring one.'},
 };
 // ── Pelvic floor screener ──────────────────────────────────────────────────
@@ -6051,7 +6074,12 @@ function goToStep(step){
         const _r=window.BP?window.BP.nextBestAction(buildResolverInput()):null;
         const _sorenessBlocked=!!_r&&_r.state==='RECOVER';
         const _blocked=blackout||_sorenessBlocked;
-        document.getElementById('blackout-banner').classList.toggle('hidden',!blackout);
+        /* A Support day shows its own banner instead of the blackout one.
+           The missions below stay disabled exactly as on any rest day. */
+        const _support=blackout&&!!supportDayGoal();
+        document.getElementById('blackout-banner').classList.toggle('hidden',!blackout||_support);
+        const _supportBanner=document.getElementById('support-day-banner');
+        if(_supportBanner) _supportBanner.classList.toggle('hidden',!_support);
         ['mission-length-btn','mission-girth-btn','mission-stamina-btn'].forEach(id=>{
             const b=document.getElementById(id);
             b.disabled=_blocked;
@@ -6591,6 +6619,16 @@ function buildRecoveryPicker(){
 
     // Daily recommended header
     if(recommended.length){
+        /* The adjustment line sits at the top of the practice header, the
+           same render-time line the Today card shows. */
+        const adjusted = practiceAdjustmentNote(currentPelvicPracticePlan());
+        if(adjusted){
+            const note = document.createElement('p');
+            note.id = 'recovery-practice-adjusted';
+            note.className = 'text-[10px] u-text-2 leading-relaxed px-1';
+            note.textContent = adjusted;
+            list.appendChild(note);
+        }
         const hdr = document.createElement('div');
         hdr.className = 'tod-header px-1';
         hdr.innerHTML = `<i class="fas ${todIcon} text-amber-400 text-xs"></i><span class="text-[10px] font-black text-amber-400 uppercase tracking-widest">${todLabel}</span><span class="text-[9px] u-text-2 ml-auto">${recommended.length} recommended</span>`;
@@ -8174,7 +8212,10 @@ function renderToday(){
         if(text!==undefined) el.textContent=text;
         if(show!==undefined) el.classList.toggle('hidden',!show);
     };
-    const copy=TODAY_COPY[r.state]||{};
+    /* A Support day keeps the REST state and changes only its words. */
+    const supportGoal=r.state==='REST'?supportDayGoal():null;
+    const copy=supportGoal?{...TODAY_COPY.REST,eyebrow:SUPPORT_DAY_COPY.eyebrow,icon:SUPPORT_DAY_COPY.icon,headline:SUPPORT_DAY_COPY.headline}
+        :(TODAY_COPY[r.state]||{});
     const prep=r.state==='PREPARE'?(PREPARE_COPY[r.prepare]||PREPARE_COPY.loading):null;
 
     const practiceClosed=r.state==='RECOVER'&&dailyPelvicCareDone();
@@ -8203,7 +8244,7 @@ function renderToday(){
             : `Today's focus: your ${dayTypeLabel(r.mission).toLowerCase()} protocol.`,
         MODIFIED:()=>`${sessionLabel(r.mission)} training, reduced today.`,
         RECOVER:()=>practiceClosed?'Recovery practice is complete. Mechanical training stays paused today.':'Pelvic floor and mobility work, no mechanical load.',
-        REST:()=>'',
+        REST:()=>supportGoal?SUPPORT_DAY_COPY.cue[supportGoal]:'',
         /* Says what is absent and nothing more. The supporting work on the
            day is deliberately not described, because that surface does not
            exist yet: claiming the day is empty would be the lie, and calling
@@ -8237,7 +8278,9 @@ function renderToday(){
        those carry information the headline does not, which is the whole
        distinction between repetition and context. */
     const trainEcho=r.state==='TRAIN'&&r.changes.length===0;
-    const echoes=r.state==='COMPLETE'||trainEcho||(!!headline&&norm(r.reason)===norm(headline));
+    /* A Support day's cue says what the day is for; the resolver's reason is
+       the rest sentence, which is not the day being shown. */
+    const echoes=r.state==='COMPLETE'||trainEcho||!!supportGoal||(!!headline&&norm(r.reason)===norm(headline));
     set('today-why',r.reason,!!r.reason&&!echoes);
 
     // Duration only when the resolver gives one. RESUME returns null until
@@ -8376,19 +8419,51 @@ function pelvicPracticeNeedsReview(){
     const last=lastPelvicFeedback();if(last?.pelvicPractice.feedback!=='painful')return false;
     try{return localStorage.getItem(pelvicReviewKey())!=='settled';}catch{return true;}
 }
-function plannedPelvicItems(date,slot){
+/* ── Goal weekly templates ───────────────────────────────────────────────
+   src/weeklyTemplates.js names each goal's weekday items; these decide WHEN
+   a template applies, and nothing else. A template applies only to a preset
+   programme (a custom week never generates, so it never reaches here), and
+   never to the flag-gated EQ week, which has its own days and rest rules. */
+function templateGoalFor(programmeKey){
+    const goal=window.BP&&window.BP.presetKeyFor?window.BP.presetKeyFor(programmeKey):null;
+    if(!goal||!GOALS[goal])return null;
+    if(goal==='eq'&&eqEnabled())return null;
+    return goal;
+}
+/* The template entry behind a validated dated plan, or null. Only a plan
+   generated from the current content version carries one: a plan written
+   before the templates keeps exactly the practice and presentation it had. */
+function templateEntryForPlan(plan){
+    if(!plan||!window.BP||!window.BP.templateEntryFor)return null;
+    const from=plan.generatedFrom;
+    if(!from||from.version!==window.BP.PROGRAMME_CONTENT_VERSION)return null;
+    const goal=templateGoalFor(from.programmeKey);
+    if(!goal)return null;
+    const slot=plan.mode==='rest'?'rest':(plan.primarySession&&plan.primarySession.type);
+    return window.BP.templateEntryFor(goal,plan.date,slot);
+}
+function plannedPelvicItems(date,slot,key){
     /* A genuine rest day requires nothing. A 'rest' slot cannot say that on its
        own, because a rest slot always carries a practice today, so the EQ week
        names its two no-task days and they return an empty list here.
 
-       The weekday comes from the date key rather than an extra parameter:
-       dailyPracticeFor(date,slot) is the generator's contract and widening it
-       would reach planFor() and two call chains for no gain. A key is
-       'YYYY-MM-DD' in local terms, so this is deterministic. */
+       The weekday comes from the date key. A key is 'YYYY-MM-DD' in local
+       terms, so this is deterministic.
+
+       `key` is the programme the plan is being generated UNDER, from the
+       generator, never persisted.primaryGoal: a queued goal change generates
+       next week's plans under the new programme while the goal still names
+       the old one. With a template for that programme and date, the day's
+       items come from it and every contraction the gate withholds is
+       replaced by release work; without one, the practice is exactly what it
+       was before templates existed. */
     if(isFullRestDate(date)) return [];
     const last=lastPelvicFeedback();
+    const goal=templateGoalFor(key);
+    const items=goal?window.BP.templateItemsFor(goal,date,slot):null;
     return window.BP.dailyPracticeItems(window.BP.buildPelvicPracticePlan({date,dayKind:slot==='rest'?'rest':'primary',profile:persisted.pelvicProfile,
-        feedback:last?.pelvicPractice.feedback||'',painCleared:!pelvicPracticeNeedsReview()}));
+        feedback:last?.pelvicPractice.feedback||'',painCleared:!pelvicPracticeNeedsReview(),
+        ...(items?{items,isBlocked:isExerciseBlocked}:{})}));
 }
 function currentPelvicPracticePlan(busy=false){
     if(!window.BP?.buildPelvicPracticePlan)return null;
@@ -8400,11 +8475,86 @@ function currentPelvicPracticePlan(busy=false){
     const last=lastPelvicFeedback();
     const pres=currentTodayPrescription();
     if(!pres||pres.ok!==true)return null;
-    const fresh=window.BP.buildPelvicPracticePlan({date,dayKind:pres.dayKind,profile:persisted.pelvicProfile,
-        feedback:last?.pelvicPractice.feedback||'',painCleared:!pelvicPracticeNeedsReview(),busy});
+    const args={date,dayKind:pres.dayKind,profile:persisted.pelvicProfile,
+        feedback:last?.pelvicPractice.feedback||'',painCleared:!pelvicPracticeNeedsReview(),busy};
+    const fresh=window.BP.buildPelvicPracticePlan(args);
     if(busy||fresh?.mode!=='daily')return fresh;
-    const stored=todayPlan()?.dailyPractice?.find(x=>x.type==='pelvic-practice');
-    return stored?window.BP.normalisePelvicPracticePlan({v:1,date,mode:stored.dose?.mode,steps:stored.dose?.steps}):fresh;
+    const today=todayPlan();
+    /* Today's template items, so a plan rebuilt here says what the stored one
+       would have said under the member's CURRENT gate. */
+    const entry=templateEntryForPlan(today);
+    const rebuilt=entry?window.BP.buildPelvicPracticePlan({...args,items:entry.items.slice(),isBlocked:isExerciseBlocked}):fresh;
+    const stored=today?.dailyPractice?.find(x=>x.type==='pelvic-practice');
+    if(!stored)return rebuilt;
+    const plan=window.BP.normalisePelvicPracticePlan({v:1,date,mode:stored.dose?.mode,steps:stored.dose?.steps});
+    /* THE SAFETY NET. A stored plan is what generation decided, and the gate
+       may have closed since: a re-screen to tight, say. A stored step the gate
+       now withholds is never handed out; today is rebuilt from the current
+       state instead, with the release substitute in its place. The stored
+       record itself is left exactly as written. */
+    if(plan&&plan.steps.some(s=>isExerciseBlocked(s.index)))return rebuilt;
+    return plan;
+}
+/* One calm line when today's template asked for contraction work and the gate
+   withheld it. Derived at render time from the template, the plan and the
+   gate; nothing about it is stored. Never a diagnosis, never clearance. */
+const PRACTICE_ADJUSTED_COPY={
+    tight:'Adjusted to Release work to protect pelvic-floor balance based on your screener.',
+    unscreened:'Adjusted to Release work to protect pelvic-floor balance until you take the quick pelvic check.',
+};
+function practiceAdjustmentNote(plan){
+    if(!plan||plan.mode!=='daily')return '';
+    const entry=templateEntryForPlan(todayPlan());
+    if(!entry||!entry.items.some(id=>id==='kegel'||id==='enduranceHold'))return '';
+    if(plan.steps.some(s=>isContractionExercise(s.index)))return '';   // nothing was substituted
+    if(isFloorTight())return PRACTICE_ADJUSTED_COPY.tight;
+    if(!hasPelvicScreen())return PRACTICE_ADJUSTED_COPY.unscreened;
+    return '';
+}
+/* What a practice plan contains, in the card's short form. Built from the
+   steps so a template day says what it actually holds; a plan without
+   template items reads exactly as it always has. */
+function practiceSummary(plan){
+    const steps=(plan&&plan.steps)||[];
+    if(steps.length<=1)return 'Gentle breathing.';
+    const P=window.BP.PRACTICE_EXERCISES;
+    const has=ids=>steps.some(s=>ids.some(id=>P[id]===s.index));
+    const parts=['Breathing'];
+    if(has(['kegel','enduranceHold']))parts.push('pelvic floor strength');
+    if(has(['reverseRelease','floorRelease']))parts.push('release');
+    if(has(['squat','happyBaby','pigeon','butterfly']))parts.push('mobility');
+    if(parts.length===2)return `${parts[0]}, ${parts[1]}.`;
+    return `${parts[0]}, ${parts.slice(1,-1).join(', ')} & ${parts[parts.length-1]}.`;
+}
+/* ── Support / Mobility days ──────────────────────────────────────────────
+   PRESENTATION ONLY. A Support day is a 'rest' plan whose template gives it a
+   fuller practice. The resolver still answers REST, isBlackoutDay() still
+   answers true, the mechanical missions stay disabled, and completion, the
+   ledger and XP read it as the rest day it is. Only the words change: a day
+   with a planned practice is not shown as "Rest Day -- Blackout Active".
+
+   Today's validated plan, under the member's current preset programme, from
+   the current template content, on a weekday the goal lists in supportDays
+   AND the template marks as support. Anything less, including a custom week
+   and a plan written before the templates, keeps the ordinary rest copy. */
+const SUPPORT_DAY_COPY={
+    eyebrow:'Today · Support', icon:'fa-person-walking', headline:'Support / Mobility Day',
+    cue:{
+        stamina:'Hip mobility and pelvic-floor release today: unhurried, comfortable work.',
+        eq:'Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.',
+    },
+};
+function supportDayGoal(){
+    const plan=todayPlan();
+    if(!plan||plan.mode!=='rest')return null;
+    const from=plan.generatedFrom;
+    if(!from||from.programmeKey!==(persisted.programme&&persisted.programme.key))return null;
+    const entry=templateEntryForPlan(plan);
+    if(!entry||entry.support!==true)return null;
+    const goal=templateGoalFor(from.programmeKey);
+    const days=goal&&Array.isArray(GOALS[goal].supportDays)?GOALS[goal].supportDays:[];
+    const weekday=new Date(plan.date+'T12:00:00').getDay();
+    return days.includes(weekday)&&SUPPORT_DAY_COPY.cue[goal]?goal:null;
 }
 function renderDailyPelvicCare(r){
     const card=document.getElementById('daily-pelvic-card');
@@ -8446,9 +8596,15 @@ function renderDailyPelvicCare(r){
         :done?'Daily practice complete today.'
         :r.state==='RESUME'?'Resume your unfinished routine above; its practice is saved.'
         :fullRest?EQ_COPY.fullRestPractice
-        :plan?`${minutes} min · ${integrated?'Daily practice included.':plan.steps.length===1?'Gentle breathing.':'Breathing, release'+(plan.steps.length>2?' & mobility.':'.')}`
+        :plan?`${minutes} min · ${integrated?'Daily practice included.':practiceSummary(plan)}`
         :'Daily practice could not be read. No extra work is assigned.';
     document.getElementById('daily-pelvic-exercises').textContent=labels;
+    const adjusted=document.getElementById('daily-pelvic-adjusted');
+    if(adjusted){
+        const line=(done||paused||r.state==='RESUME')?'':practiceAdjustmentNote(plan);
+        adjusted.textContent=line;
+        adjusted.classList.toggle('hidden',!line);
+    }
     const details=document.getElementById('daily-pelvic-details');
     details.classList.toggle('hidden',done||paused||!plan||r.state==='RESUME');
     if(done||paused||!plan||r.state==='RESUME')details.open=false;
@@ -9351,6 +9507,10 @@ function resumeSession(){
     session.dailyPracticeOnly=draft.dailyPracticeOnly===true;session.dailyPracticeRecoveryDay=draft.dailyPracticeRecoveryDay===true;session.practiceFeedback='';
     session.pelvicPracticePlan=window.BP.normalisePelvicPracticePlan(draft.pelvicPracticePlan);
     if(!Object.prototype.hasOwnProperty.call(draft,'pelvicPracticePlan')&&!dailyPelvicCareDone())session.pelvicPracticePlan=currentPelvicPracticePlan(session.dailyPelvicPhase);
+    /* A saved practice step is not a permit either: a contraction the gate
+       withholds now is not resumed because it was allowed when the draft was
+       saved. Today's practice is rebuilt under the current gate instead. */
+    if(session.pelvicPracticePlan?.steps.some(st=>isExerciseBlocked(st.index)))session.pelvicPracticePlan=dailyPelvicCareDone()?null:currentPelvicPracticePlan(session.dailyPelvicPhase);
     session.practiceCompletedIndices=Array.isArray(draft.practiceCompletedIndices)?draft.practiceCompletedIndices.filter(i=>Object.values(window.BP.PRACTICE_EXERCISES).includes(i)):[];
     session.pelvicPracticeIndex=Number.isInteger(draft.pelvicPracticeIndex)&&draft.pelvicPracticeIndex>=0&&draft.pelvicPracticeIndex<(session.pelvicPracticePlan?.steps.length||0)?draft.pelvicPracticeIndex:0;
     session.recoveryDoseByIndex=Object.fromEntries((session.pelvicPracticePlan?.steps||[]).map(x=>[x.index,x]));
@@ -12397,7 +12557,10 @@ import { classifyLegacySchedule, migrationProgramme, mayGenerateOver,
    programme and the seven-slot column becomes a projection derived from
    them. It changes no prescription, only where the prescription lives. */
 import { cutoverPlan, goalChangePlan, pendingProgrammeChange, horizonFor, programmeKeyFor, planDateKey, PROGRAMME_KEY,
-         PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, resolveDose } from '../src/programmeGenerate.js';
+         PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, resolveDose, presetKeyFor } from '../src/programmeGenerate.js';
+/* The goal-based weekly templates: each weekday's primary, practice items and
+   Support flag. Data only; the practice engine and isExerciseBlocked decide. */
+import { templateEntryFor, templateItemsFor } from '../src/weeklyTemplates.js';
 /* The validator, so a reader can tell a prescription from a data-integrity
    condition instead of trusting a raw object's shape. */
 import { normaliseDayPlan } from '../src/dayPlan.js';
@@ -12442,7 +12605,8 @@ window.BP = { mergeRecovery,recordTrim,normaliseMeta,entryKey,classifyOutcome,is
               classifyLegacySchedule, migrationProgramme, mayGenerateOver,
               PROGRAMME_SOURCE, CLASSIFY_REASON,
               cutoverPlan, goalChangePlan, pendingProgrammeChange, horizonFor, programmeKeyFor, planDateKey, PROGRAMME_KEY,
-              PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, normaliseDayPlan, resolveDose,
+              PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL, normaliseDayPlan, resolveDose, presetKeyFor,
+              templateEntryFor, templateItemsFor,
               weekStripSlots, buildWeekStripModel, WEEK_STRIP_STATE, WEEK_STRIP_DAYS,
               nextTrainingDay, NEXT_UP_HORIZON_DAYS,
               todayPrescription, primarySatisfied, launchSnapshotFrom,
