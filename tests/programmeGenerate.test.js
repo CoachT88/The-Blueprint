@@ -6,6 +6,7 @@ import {
     PROGRAMME_KEY, PROGRAMME_CONTENT_VERSION, GENERATE_REFUSAL,
 } from '../src/programmeGenerate.js';
 import { normaliseDayPlan } from '../src/dayPlan.js';
+import { legacyScheduleFor } from '../src/weeklyTemplates.js';
 
 /**
  * The authority transition, decided purely.
@@ -1114,5 +1115,69 @@ describe('content version 2: the goal-based weekly templates', () => {
             if (p.date <= today) expect(p, p.date).toEqual(before);
             else expect(p.generatedFrom.version, p.date).toBe(2);
         }
+    });
+});
+
+describe('a goal change queued before the deploy', () => {
+    /* A Last Longer member queued a switch to Size under content version 1,
+       so every stored plan, this week's and next week's, is version 1 and
+       this week's are the OLD stamina week. On the first load after the
+       deploy (a Thursday) the column is projected from the CURRENT stamina
+       week, so the plans between today and the effective date have to be
+       that week too, or the notification function (which reads the column)
+       and the plans disagree. Today's plan is immutable and stays as written. */
+    const NEW = { size: legacyScheduleFor('size'), stamina: legacyScheduleFor('stamina'),
+                  eq: legacyScheduleFor('eq'), all: legacyScheduleFor('all') };
+    const slotOf = (p) => p.mode === 'rest' || !p.primarySession ? 'rest' : p.primarySession.type;
+    const weekday = (date) => new Date(date + 'T12:00:00').getDay();
+    const stamp1 = (plans) => plans.map(p => ({ ...p, generatedFrom: { ...p.generatedFrom, version: 1 } }));
+    const queuedUnderV1 = () => {
+        const stamina = programme({ migration: { source: 'preset', presetKey: 'stamina',
+            reason: 'preset_shape_matches_stated_goal', classifiedAt: '2026-03-01' } });
+        const old = cutover({ programme: stamina, now: at(0) });                 // Monday, v1 presets
+        const queued = goalChangePlan({ goal: 'size', programme: old.programme, existingPlans: old.dayPlans,
+            legacySchedule: old.schedule, presets: PRESETS, tables: TABLES, tier: 'intermediate', now: at(1) });
+        return { programme: { ...queued.programme, version: 1 }, dayPlans: stamp1(queued.dayPlans),
+                 schedule: queued.schedule, effectiveDate: queued.effectiveDate };
+    };
+
+    test('plans before the effective date are the current week, under the current key, and match the column', () => {
+        const q = queuedUnderV1();
+        expect(q.effectiveDate).toBe('2026-03-16');
+        expect(q.programme.key).toBe('lastLonger');
+        const today = '2026-03-12';
+        const r = cutoverPlan({ permitted: true, programme: q.programme, existingPlans: q.dayPlans,
+            legacySchedule: q.schedule, presets: NEW, tables: TABLES, tier: 'intermediate', now: at(3) });
+        expect(r.ok).toBe(true);
+        expect(r.programme.pendingChange.key).toBe('size');
+        expect(r.schedule).toEqual(NEW.stamina);
+
+        /* Today's plan is immutable: exactly as stored, version 1, and on the
+           old week it disagrees with the column. That is the one exception. */
+        const storedToday = q.dayPlans.find(p => p.date === today);
+        const todayPlan = r.dayPlans.find(p => p.date === today);
+        expect(todayPlan).toEqual(storedToday);
+        expect(todayPlan.generatedFrom.version).toBe(1);
+        expect(slotOf(todayPlan)).not.toBe(r.schedule[weekday(today)]);
+
+        const between = r.dayPlans.filter(p => p.date > today && p.date < q.effectiveDate);
+        expect(between.map(p => p.date)).toEqual(['2026-03-13', '2026-03-14', '2026-03-15']);
+        for (const p of between) {
+            expect(p.generatedFrom, p.date).toEqual({ programmeKey: 'lastLonger', version: 2 });
+            expect(slotOf(p), p.date).toBe(r.schedule[weekday(p.date)]);
+        }
+        const after = r.dayPlans.filter(p => p.date >= q.effectiveDate);
+        expect(after.length).toBe(7);
+        for (const p of after) expect(p.generatedFrom.programmeKey, p.date).toBe('size');
+    });
+
+    test('plans already at the current content version are kept, as before', () => {
+        const q = queuedUnderV1();
+        const first = cutoverPlan({ permitted: true, programme: q.programme, existingPlans: q.dayPlans,
+            legacySchedule: q.schedule, presets: NEW, tables: TABLES, tier: 'intermediate', now: at(3) });
+        const again = cutoverPlan({ permitted: true, programme: first.programme, existingPlans: first.dayPlans,
+            legacySchedule: first.schedule, presets: NEW, tables: TABLES, tier: 'elite', now: at(4) });
+        first.dayPlans.filter(p => p.date >= '2026-03-13' && p.date < '2026-03-16').forEach(p =>
+            expect(again.dayPlans.find(n => n.date === p.date), p.date).toEqual(p));
     });
 });

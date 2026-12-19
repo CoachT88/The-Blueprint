@@ -497,3 +497,99 @@ describe('an unclassified member is migrated on the week the app wrote, never on
         }, 60_000);
     }
 });
+
+describe('a goal change queued before the deploy keeps the plans and the column in step', () => {
+    /* A Last Longer member queued a switch to Size on the previous release,
+       so every stored plan is version 1 and this week's are the OLD stamina
+       week. Today is Thursday 2026-12-17. The column is projected from the
+       CURRENT Last Longer week (the notification function reads it), so the
+       plans from tomorrow to Sunday must be that week too. Today's plan is
+       immutable and stays as written: the one stated exception. */
+    const THU = 3;
+    const OLD = { stamina: ['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', 'rest'],
+                  size: ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'] };
+    let app, before, after;
+    beforeAll(async () => {
+        app = await openApp({ clock: DAY(THU), timezoneId: 'UTC' });
+        await signIn(app.page, { id: 'gw-queued', loaded: false });
+        before = await app.page.evaluate(async ({ old, monday, tuesday }) => {
+            const tables = { routines: ROUTINES, difficulties: DIFFICULTIES, girthCircuit: GIRTH_CIRCUIT,
+                directionals: DIRECTIONALS, exExperience: EX_EXPERIENCE };
+            const practice = (date, slot) => window.BP.dailyPracticeItems(window.BP.buildPelvicPracticePlan(
+                { date, dayKind: slot === 'rest' ? 'rest' : 'primary', profile: 'standard' }));
+            const programme = { key: null, version: 1, adoptedAt: null, custom: false, cyclePosition: null,
+                migration: { source: 'preset', presetKey: 'stamina', reason: 'preset_shape_matches_stated_goal', classifiedAt: '2026-11-01' } };
+            const v1 = window.BP.cutoverPlan({ permitted: true, programme, existingPlans: [], presets: old,
+                tables, tier: 'intermediate', now: new Date(monday), dailyPracticeFor: practice });
+            const queued = window.BP.goalChangePlan({ goal: 'size', programme: v1.programme, existingPlans: v1.dayPlans,
+                legacySchedule: v1.schedule, presets: old, tables, tier: 'intermediate', now: new Date(tuesday),
+                dailyPracticeFor: practice });
+            const dayPlans = queued.dayPlans.map(p => ({ ...p, generatedFrom: { ...p.generatedFrom, version: 1 } }));
+            try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
+            window.__row = {
+                id: 'gw-queued', total_xp: 400, difficulty: 'intermediate', schedule: queued.schedule,
+                completed_days: [false, false, false, false, false, false, false],
+                session_log: [], measurements: [], seen_milestones: [], all_time_session_count: 12,
+                xp_migrated: true, week_key: '', primary_goal: 'size', pelvic_profile: 'standard',
+                programme: { ...queued.programme, version: 1 }, day_plans: dayPlans,
+                updated_at: new Date().toISOString(),
+            };
+            return JSON.parse(JSON.stringify({ dayPlans, programme: queued.programme }));
+        }, { old: OLD, monday: DAY(0).toISOString(), tuesday: DAY(1).toISOString() });
+        after = await app.page.evaluate(async () => {
+            await loadPersisted();
+            renderDashboard();
+            window.__writes = [];
+            _flushSaveNow();
+            await new Promise(r => setTimeout(r, 60));
+            return JSON.parse(JSON.stringify({ dayPlans: persisted.dayPlans, schedule: persisted.schedule,
+                programme: persisted.programme, written: (window.__writes[0] || {}).schedule }));
+        });
+    }, 90_000);
+    afterAll(async () => { await app?.close(); });
+
+    const slotOf = (p) => p.mode === 'rest' || !p.primarySession ? 'rest' : p.primarySession.type;
+    const weekday = (date) => new Date(date + 'T12:00:00Z').getUTCDay();
+
+    test('the fixture is a queued change from the previous release', () => {
+        expect(before.programme.key).toBe('lastLonger');
+        expect(before.programme.pendingChange).toMatchObject({ key: 'size', effectiveDate: '2026-12-21' });
+        expect(before.dayPlans.every(p => p.generatedFrom.version === 1)).toBe(true);
+    });
+
+    test('the column is the current Last Longer week, in memory and in the save', () => {
+        expect(after.programme.key).toBe('lastLonger');
+        expect(after.programme.pendingChange).toMatchObject({ key: 'size', effectiveDate: '2026-12-21' });
+        expect(after.schedule).toEqual(legacyScheduleFor('stamina'));
+        expect(after.written).toEqual(legacyScheduleFor('stamina'));
+    });
+
+    test('every plan from tomorrow to Sunday matches the column; today is kept as written', () => {
+        const today = DATE(THU);
+        const todayPlan = after.dayPlans.find(p => p.date === today);
+        expect(todayPlan).toEqual(before.dayPlans.find(p => p.date === today));
+        /* The stated exception: today's immutable version-1 plan is the old
+           week's Thursday Stamina, where the current week rests. */
+        expect(todayPlan.generatedFrom.version).toBe(1);
+        expect(slotOf(todayPlan)).toBe('stamina');
+        expect(after.schedule[weekday(today)]).toBe('rest');
+
+        const between = after.dayPlans.filter(p => p.date > today && p.date < '2026-12-21');
+        expect(between.map(p => p.date)).toEqual(['2026-12-18', '2026-12-19', '2026-12-20']);
+        for (const p of between) {
+            expect(p.generatedFrom, p.date).toEqual({ programmeKey: 'lastLonger', version: 2 });
+            expect(slotOf(p), p.date).toBe(after.schedule[weekday(p.date)]);
+        }
+    });
+
+    test('from the effective date the plans are the new goal\'s', () => {
+        const next = after.dayPlans.filter(p => p.date >= '2026-12-21');
+        expect(next.length).toBe(7);
+        const want = legacyScheduleFor('size');
+        for (const p of next) {
+            expect(p.generatedFrom, p.date).toEqual({ programmeKey: 'size', version: 2 });
+            expect(slotOf(p), p.date).toBe(want[weekday(p.date)]);
+        }
+        expect(app.errors).toEqual([]);
+    });
+});

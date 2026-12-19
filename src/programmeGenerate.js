@@ -494,8 +494,15 @@ export function cutoverPlan(input) {
         const stored = new Map((Array.isArray(i.existingPlans) ? i.existingPlans : [])
             .filter(isPlainObject).map(p => [p.date, p]));
         const future = new Map(next.plans.map(p => [p.date, p]));
+        /* Before the effective date a stored plan is kept only if it was
+           written under the current content version; an older one is
+           replaced by the fresh plan for the current key, so the plans agree
+           with the column projected from that key below. retainPlans still
+           keeps today and the past exactly as written. */
+        const current = (p) => p && isPlainObject(p.generatedFrom)
+            && p.generatedFrom.version === PROGRAMME_CONTENT_VERSION ? p : null;
         gen.plans = gen.plans.filter(p => key || p.date >= pending.effectiveDate)
-            .map(p => p.date >= pending.effectiveDate ? future.get(p.date) : (stored.get(p.date) || p));
+            .map(p => p.date >= pending.effectiveDate ? future.get(p.date) : (current(stored.get(p.date)) || p));
     }
 
     const dayPlans = retainPlans(i.existingPlans, gen.plans, {
