@@ -1,14 +1,18 @@
 import { describe, test, expect } from 'vitest';
 import { openApp, signIn } from './harness.js';
+import { LEGACY_PRESET_WEEKS } from '../../src/programmeMigration.js';
 
 const THURSDAY = new Date('2026-03-12T12:00:00Z');
 async function setup(opts = {}) {
     const app = await openApp({ clock:THURSDAY, timezoneId:'UTC', ...opts });
     await signIn(app.page, { id:'goal-change' });
-    await app.page.evaluate(() => {
+    /* Unclassified, so it holds what a real unclassified Size member holds:
+       the week the previous release wrote for Size. The classifier treats
+       only that as evidence; the render then moves them to the current week. */
+    await app.page.evaluate((legacySize) => {
         persisted.programme=null;
         persisted.primaryGoal='size';
-        persisted.schedule=GOALS.size.schedule.slice();
+        persisted.schedule=legacySize.slice();
         persisted.allTimeSessionCount=12;
         persisted.totalXp=1234;
         persisted.sessionLog=[{date:'2026-03-11T12:00:00Z',routineType:'length',duration:20}];
@@ -16,7 +20,7 @@ async function setup(opts = {}) {
         persisted.seenMilestones=['first-session'];
         persisted.streakPasses=2;
         renderDashboard();
-    });
+    }, LEGACY_PRESET_WEEKS.size);
     return app;
 }
 const snapshot = page => page.evaluate(() => JSON.stringify({

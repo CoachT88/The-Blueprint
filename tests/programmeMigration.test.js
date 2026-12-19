@@ -582,15 +582,19 @@ describe('the current presets, and members still holding a version-1 week', () =
         }
     });
 
-    test('stamina and eq now share a session shape, so the stated goal decides', () => {
-        /* The one collision in the current table. Rule 4 already requires the
-           stated goal, so the shared week attributes to whichever of the two
-           the member chose, and to neither without a goal. */
+    test('a current preset week is never evidence for an unclassified member', () => {
+        /* No build that could leave a member unclassified ever wrote the
+           current weeks, so a match is coincidence: a hand-arranged
+           Mon/Wed/Fri stamina week under goal stamina or eq stays custom
+           (prefer a false negative). Stamina and eq share that week, so it
+           could not single out a goal anyway. */
         expect(CURRENT.stamina).toEqual(CURRENT.eq);
-        expect(classifyNow({ schedule: CURRENT.stamina, primaryGoal: 'stamina' }).presetKey).toBe('stamina');
-        expect(classifyNow({ schedule: CURRENT.stamina, primaryGoal: 'eq' }).presetKey).toBe('eq');
-        expect(classifyNow({ schedule: CURRENT.stamina, primaryGoal: '' }))
-            .toEqual({ verdict: C, reason: R.PRESET_WITHOUT_GOAL, presetKey: null });
+        for (const goal of GOALS) {
+            for (const k of Object.keys(CURRENT)) {
+                expect(classifyNow({ schedule: CURRENT[k], primaryGoal: goal }), `${k}/${goal || 'none'}`)
+                    .toEqual({ verdict: C, reason: R.PRESET_WITHOUT_GOAL, presetKey: null });
+            }
+        }
     });
 
     const SHAPES = {
@@ -612,9 +616,10 @@ describe('the current presets, and members still holding a version-1 week', () =
         v1stamina: { '': without, size: without, stamina: preset('stamina'), eq: without, all: without },
         v1eq:      { '': without, size: without, stamina: without, eq: preset('eq'), all: without },
         v1all:     { '': without, size: without, stamina: without, eq: without, all: preset('all') },
-        size:      { '': without, size: preset('size'), stamina: without, eq: without, all: without },
-        stamina:   { '': without, size: without, stamina: preset('stamina'), eq: preset('eq'), all: without },
-        all:       { '': without, size: without, stamina: without, eq: without, all: preset('all') },
+        /* Current preset weeks: never evidence, whatever the goal (rule 4). */
+        size:      { '': without, size: without, stamina: without, eq: without, all: without },
+        stamina:   { '': without, size: without, stamina: without, eq: without, all: without },
+        all:       { '': without, size: without, stamina: without, eq: without, all: without },
         handmade:  { '': none, size: none, stamina: none, eq: none, all: none },
         oldHandmade: { '': none, size: none, stamina: none, eq: none, all: none },
     };

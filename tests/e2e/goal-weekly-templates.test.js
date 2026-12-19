@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { openApp, signIn, authSignIn } from './harness.js';
 import { WEEK_TEMPLATES, legacyScheduleFor } from '../../src/weeklyTemplates.js';
+import { LEGACY_PRESET_WEEKS } from '../../src/programmeMigration.js';
 
 /**
  * Goal-based weekly schedules, through the real page.
@@ -26,19 +27,21 @@ const CUE = {
     eq: 'Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.',
 };
 
-/** A preset member, cut over by the real classifier and generator on render. */
+/** A preset member, cut over by the real classifier and generator on render.
+    Unclassified, so they hold what a real unclassified member holds: the week
+    the previous release wrote for their goal. */
 async function presetMember(app, goal, profile) {
     await signIn(app.page, { id: 'gw-' + goal + '-' + (profile || 'none') });
-    await app.page.evaluate(({ goal, profile }) => {
+    await app.page.evaluate(({ goal, profile, week }) => {
         persisted.programme = null;
         persisted.dayPlans = [];
         persisted.primaryGoal = goal;
-        persisted.schedule = GOALS[goal].schedule.slice();
+        persisted.schedule = week.slice();
         persisted.pelvicProfile = profile;
         persisted.allTimeSessionCount = 12;
         persisted.sessionLog = [];
         renderDashboard();
-    }, { goal, profile });
+    }, { goal, profile, week: LEGACY_PRESET_WEEKS[goal] });
 }
 
 /** What the member sees on Today and on Mission Select, read off the page. */
@@ -442,4 +445,55 @@ describe('a zero-session member can change their mind, and only they can', () =>
         expect(r.pending).not.toBe(null);
         expect(r.pending.key).toBe('size');
     }, 60_000);
+});
+
+describe('an unclassified member is migrated on the week the app wrote, never on a coincidence', () => {
+    /* The classifier's own standard: prefer a false negative. No earlier
+       build wrote the CURRENT preset weeks, so an unclassified member holding
+       one arranged it themselves. Only the stated goal's legacy week is
+       evidence, and it moves them onto the goal's new week. */
+    const load = (app, goal, week) => app.page.evaluate(async ({ goal, week }) => {
+        try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
+        window.__row = {
+            id: 'gw-cls', total_xp: 300, difficulty: 'intermediate', schedule: week,
+            completed_days: [false, false, false, false, false, false, false],
+            session_log: [], measurements: [], seen_milestones: [], all_time_session_count: 8,
+            xp_migrated: true, week_key: '', primary_goal: goal, pelvic_profile: 'standard',
+            programme: null, day_plans: [], updated_at: new Date().toISOString(),
+        };
+        await loadPersisted();
+        renderDashboard();
+        return JSON.parse(JSON.stringify({ programme: persisted.programme, plans: persisted.dayPlans.length,
+            schedule: persisted.schedule }));
+    }, { goal, week });
+    let app;
+    beforeAll(async () => {
+        app = await openApp({ clock: DAY(1), timezoneId: 'UTC' });
+        await signIn(app.page, { id: 'gw-cls', loaded: false });
+    }, 60_000);
+    afterAll(async () => { await app?.close(); });
+
+    const KEYS = { size: 'size', stamina: 'lastLonger', eq: 'erectionQuality', all: 'everything' };
+    for (const goal of ['size', 'stamina', 'eq', 'all']) {
+        test(`${goal}: holding the CURRENT preset week, they stay custom, nothing generated, week untouched`, async () => {
+            const week = legacyScheduleFor(goal);
+            const r = await load(app, goal, week);
+            expect(r.programme.custom).toBe(true);
+            expect(r.programme.key).toBe(null);
+            expect(r.programme.migration.reason).toBe('preset_shape_without_matching_goal');
+            expect(r.plans).toBe(0);
+            expect(r.schedule).toEqual(week);
+        }, 60_000);
+
+        test(`${goal}: holding the legacy week, they migrate onto the new week`, async () => {
+            const r = await load(app, goal, LEGACY_PRESET_WEEKS[goal]);
+            expect(r.programme.custom).toBe(false);
+            expect(r.programme.migration.source).toBe('preset');
+            expect(r.programme.migration.presetKey).toBe(goal);
+            expect(r.programme.key).toBe(KEYS[goal]);
+            expect(r.plans).toBeGreaterThanOrEqual(8);
+            expect(r.schedule).toEqual(legacyScheduleFor(goal));
+            expect(app.errors).toEqual([]);
+        }, 60_000);
+    }
 });
