@@ -1356,15 +1356,17 @@
                      something else would route around a safety block. -->
                 <button id="today-alt-btn" class="hidden flex-1 text-[11px] font-bold u-text-2 py-2 underline decoration-slate-700 underline-offset-4">Something else</button>
                 </div>
-                <!-- Optional extra work. Hidden unless the
-                     EXTRA_SESSIONS_ENABLED flag is on AND today's plan offers
-                     one (see todaysExtra). Never a primary action: it is a
-                     quiet line beside the day, and nothing counts it. -->
-                <div id="today-extra" class="hidden pt-1" role="group" aria-labelledby="today-extra-label">
-                    <p id="today-extra-label" class="text-[9px] font-black u-text-2 uppercase tracking-widest text-center mb-1.5">Optional extra</p>
-                    <button id="today-extra-btn" type="button" class="w-full text-[11px] font-black uppercase tracking-widest text-slate-400 py-2.5 rounded-xl" style="background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2)">Add a Stamina session</button>
-                    <p id="today-extra-note" class="text-[10px] u-text-2 text-center mt-1.5 leading-relaxed"></p>
-                </div>
+            </div>
+            <!-- Optional extra work. Hidden unless the EXTRA_SESSIONS_ENABLED
+                 flag is on AND today's plan offers one (see todaysExtra).
+                 Never a primary action: a quiet line beside the day, and
+                 nothing counts it. Outside #today-actions on purpose: that
+                 container is hidden once the day is COMPLETE (the CSS above),
+                 and the extra is the one thing offered beside a finished day. -->
+            <div id="today-extra" class="hidden mt-3" role="group" aria-labelledby="today-extra-label">
+                <p id="today-extra-label" class="text-[9px] font-black u-text-2 uppercase tracking-widest text-center mb-1.5">Optional extra</p>
+                <button id="today-extra-btn" type="button" class="w-full text-[11px] font-black uppercase tracking-widest text-slate-400 py-2.5 rounded-xl" style="background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2)">Add a Stamina session</button>
+                <p id="today-extra-note" class="text-[10px] u-text-2 text-center mt-1.5 leading-relaxed"></p>
             </div>
             <section id="daily-pelvic-card" class="hidden" aria-labelledby="daily-pelvic-title">
                 <h3 id="daily-pelvic-title">Daily practice</h3>

@@ -45,7 +45,9 @@ const today = () => app.page.evaluate(() => {
     goToStep(0); renderDashboard();
     const r = window.BP.nextBestAction(buildResolverInput());
     const el = (id) => document.getElementById(id);
-    const shown = (id) => !el(id).classList.contains('hidden');
+    /* Seen, not merely un-hidden: an ancestor's display:none counts, and the card
+       hides its whole actions container once the day is COMPLETE. */
+    const shown = (id) => el(id).getClientRects().length > 0;
     return {
         state: r.state, mission: r.mission || null, headline: el('today-headline').textContent.trim(),
         launch: shown('launch-btn'), launchText: el('launch-btn').textContent.trim(),
