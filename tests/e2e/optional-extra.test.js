@@ -183,6 +183,19 @@ describe('with the flag on', () => {
         }
     });
 
+    test('and not when soreness is reported after the day\'s own session, where COMPLETE outranks it', async () => {
+        for (const level of ['moderate', 'high']) {
+            await member('all');
+            await doGirth();
+            expect((await today()).box, 'before the report').toBe(true);
+            await app.page.evaluate((level) => localStorage.setItem(getTodaySorenessKey(), level), level);
+            const t = await today();
+            expect(t.state, level).toBe('COMPLETE');
+            expect(t.box, level).toBe(false);
+            expect(t.offer, level).toBeNull();
+        }
+    });
+
     test('a custom week, or a plan from before the templates, is offered nothing', async () => {
         await member('all');
         await app.page.evaluate(() => { persisted.programme = { custom: true, migration: { source: 'custom' } }; persisted.dayPlans = []; });
@@ -202,6 +215,18 @@ describe('with the flag on', () => {
         expect(t.btn).toBe(true);
         const chip = await app.page.evaluate(() => completeSummaryHtml());
         expect(chip).toContain('Girth');
+    });
+
+    test('and with the extra done as well, the closure still names Girth and never the extra', async () => {
+        await member('all');
+        await doGirth();
+        await tapExtra(); await finishExtra();
+        const t = await today();
+        expect(t.state).toBe('COMPLETE');
+        const chip = await app.page.evaluate(() => completeSummaryHtml());
+        expect(chip).toContain('Girth');
+        expect(chip.toLowerCase()).not.toContain('extra');
+        expect(t.offer).toEqual({ type: 'stamina', date: SAT_KEY, done: true });
     });
 
     test('tapping it opens an ordinary Stamina session, marked as an extra', async () => {
