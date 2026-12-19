@@ -143,7 +143,10 @@ const practiceView = (page) => page.evaluate(() => {
     };
     goToStep(0); renderDashboard();
     const cardNote = document.getElementById('daily-pelvic-adjusted');
+    const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, width: b.width }; };
     return {
+        layout: { card: box('daily-pelvic-card'), note: box('daily-pelvic-note'), adjusted: box('daily-pelvic-adjusted'),
+                  start: box('daily-pelvic-start'), adjustedFontPx: parseFloat(getComputedStyle(cardNote).fontSize) },
         /* The card's one-line summary, e.g. "4 min · Breathing, release & mobility." */
         summary: document.getElementById('daily-pelvic-note').textContent.trim(),
         steps: plan ? plan.steps.map(s => s.index) : null, mode: plan && plan.mode,
@@ -203,6 +206,16 @@ describe('the Recovery picker recommends exactly the day\'s practice', () => {
         expect(tueTight.picker.note).toBe(TIGHT_LINE);
         expect(tueTight.card).toBe(TIGHT_LINE);
         expect(tueTight.summary).toMatch(/ · Breathing, release & mobility\.$/);
+    });
+
+    test('the screener line reads as a small note under the summary, across the card, above Start', () => {
+        /* The card is a two-column grid on the phone; the note once fell into a
+           narrow cell below Start, in body-sized type. */
+        const { card, note, adjusted, start, adjustedFontPx } = tueTight.layout;
+        expect(adjusted.width).toBeGreaterThan(card.width * 0.9);
+        expect(adjusted.top).toBeGreaterThanOrEqual(note.bottom - 1);
+        expect(adjusted.bottom).toBeLessThanOrEqual(start.top + 1);
+        expect(adjustedFontPx).toBeLessThanOrEqual(13);
     });
 
     test('Happy Baby can be swapped for Butterfly without changing what is recommended', () => {

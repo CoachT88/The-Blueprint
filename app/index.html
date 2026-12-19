@@ -536,15 +536,20 @@
             background:none;border:0;border-top:1px solid #ffffff12;
             border-radius:0;box-shadow:none;grid-template-columns:1fr 1fr}
         #step-0 #daily-pelvic-card:not(.hidden){display:grid}
-        #step-0 #daily-pelvic-title,#step-0 #daily-pelvic-note,
+        #step-0 #daily-pelvic-title,#step-0 #daily-pelvic-note,#step-0 #daily-pelvic-adjusted,
         #step-0 #daily-pelvic-start,#step-0 #daily-pelvic-review{grid-column:1 / -1}
-        #step-0 #daily-pelvic-start{grid-row:3}
-        #step-0 #daily-pelvic-details{grid-column:1;grid-row:4;margin-top:2px}
-        #step-0 #daily-pelvic-busy{grid-column:2;grid-row:4;text-align:right}
+        /* Row 3 is the one-line "adjusted" note, empty and hidden unless
+           contraction work was replaced; Start, the details and the busy
+           button each sit one row below where they used to. */
+        #step-0 #daily-pelvic-adjusted{grid-row:3}
+        #step-0 #daily-pelvic-start{grid-row:4}
+        #step-0 #daily-pelvic-details{grid-column:1;grid-row:5;margin-top:2px}
+        #step-0 #daily-pelvic-busy{grid-column:2;grid-row:5;text-align:right}
         #step-0 #daily-pelvic-card[data-integrated="true"] #daily-pelvic-title{display:none}
         #step-0 #daily-pelvic-card[data-integrated="true"] #daily-pelvic-note{margin-top:0}
         #step-0 #daily-pelvic-title{margin:0;font-size:14px;font-weight:500;color:#e1e4e8}
         #step-0 #daily-pelvic-note{font-size:13px;line-height:1.6;color:#a6adb8;margin-top:6px}
+        #step-0 #daily-pelvic-adjusted{font-size:12px;line-height:1.6;color:#a6adb8;margin:6px 0 0}
         #step-0 #daily-pelvic-start{margin-top:16px}
         #step-0 #daily-pelvic-busy{margin-top:2px}
         #step-0 .hq-practice-details{font-size:12px;line-height:1.6;color:#a6adb8}
@@ -555,7 +560,7 @@
         #step-0 .hq-practice-details[open] summary::after{content:'−'}
         #step-0 .hq-practice-details p{margin:0 0 10px}
         #step-0 #daily-pelvic-details[open]{grid-column:1 / -1}
-        #step-0 #daily-pelvic-details[open]~#daily-pelvic-busy{grid-row:5}
+        #step-0 #daily-pelvic-details[open]~#daily-pelvic-busy{grid-row:6}
         #step-0 #hq-context{padding:0}
         #step-0 #hq-week-card{padding:0}
         #step-0 .week-strip{gap:4px}
@@ -1823,7 +1828,7 @@
         <i class="fas fa-comment-dots text-amber-400 text-lg flex-shrink-0 mt-0.5"></i>
         <div>
             <p class="text-amber-300 text-[10px] font-black uppercase tracking-widest mb-1">CoachTee Recommends</p>
-            <p class="text-slate-400 text-[11px] leading-relaxed">Today’s practice uses dedicated breathing, one release exercise and, on rest days, one comfortable mobility exercise. Strength work stays available for an appropriate individualized program. The full library is optional.</p>
+            <p class="text-slate-400 text-[11px] leading-relaxed">Today’s practice starts with dedicated breathing, then the release and mobility work planned for your day. Some days include contraction work; release work takes its place until your pelvic check is done, and whenever your check or recent practice feedback call for it. The full library is optional.</p>
             <div class="flex gap-2 mt-2 flex-wrap">
                 <button id="recovery-select-all-btn" class="text-amber-400 text-[10px] font-black uppercase tracking-widest border border-amber-500/30 px-3 py-1 rounded-full" style="background:rgba(245,158,11,.05)">Select All 9</button>
                 <button id="recovery-select-daily-btn" class="text-amber-300 text-[10px] font-black uppercase tracking-widest border border-amber-400/50 px-3 py-1 rounded-full" style="background:rgba(245,158,11,.12)"><i class="fas fa-star mr-1"></i>Today's Pick</button>
@@ -2454,7 +2459,7 @@
                     </div>
                     <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20">
                         <p class="text-amber-300 font-bold text-xs mb-1">Daily Recommendations</p>
-                        <p>Blueprint assigns a small practice each day. Breathing and one release exercise form the foundation; rest days rotate one comfortable mobility exercise. Use the two-minute option on busy days. Strength exercises are not assigned automatically, and the check does not establish muscle weakness.</p>
+                        <p>Blueprint assigns a small practice each day. It starts with breathing, then adds the release and mobility work planned for your day. Depending on your goal, some days also include contraction work; release work takes its place until your pelvic check is done, and whenever your check or recent practice feedback call for it. Use the two-minute option on busy days. The check does not establish muscle weakness.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-red-500/5 border border-red-500/20">
                         <p class="text-red-300 font-bold text-xs mb-1">Rest days</p>
