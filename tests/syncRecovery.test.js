@@ -83,6 +83,17 @@ describe('replay is additive and idempotent', () => {
         expect(r.state.completedDays.filter(Boolean).length).toBe(1);
         expect(merge(server0(), server0({ sessionLog: [e] }), { authoritative: true }).state.completedDays.some(Boolean)).toBe(false);
     });
+    test('a replayed optional extra, like a daily practice, ticks no weekday; both are still replayed once', () => {
+        const x = mk(40, { routineType: 'extra', workKind: 'extra', extraOf: 'stamina', xpEarned: 5 });
+        const p = mk(41, { routineType: 'recovery', workKind: 'dailyPractice', xpEarned: 5 });
+        const own = mk(42);                                 // the day's own session, same week
+        const r = merge(server0(), server0({ sessionLog: [x, p, own] }), { authoritative: false });
+        expect(r.state.completedDays.filter(Boolean).length).toBe(1);
+        expect(r.state.completedDays[new Date(own.date).getUTCDay()]).toBe(true);
+        expect(r.state.sessionLog.map(e => e.sid)).toEqual(['s40', 's41', 's42']);
+        expect(r.state.totalXp).toBe(50);
+        expect(r.state.allTimeSessionCount).toBe(3);
+    });
 });
 
 describe('trimming cannot cause a second award', () => {
