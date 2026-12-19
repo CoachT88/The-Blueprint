@@ -21,9 +21,9 @@ const DATE = (d) => `2026-12-${14 + d}`;
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const PRACTICE = { breathing: 8, reverseRelease: 1, floorRelease: 2, squat: 4, happyBaby: 5, pigeon: 6, butterfly: 7, kegel: 0, enduranceHold: 3 };
 const TIGHT_LINE = 'Adjusted to Release work to protect pelvic-floor balance based on your screener.';
-const UNSCREENED_LINE = 'Adjusted to Release work to protect pelvic-floor balance until you take the quick pelvic check.';
+const UNSCREENED_LINE = 'Adjusted to Release work to protect pelvic-floor balance while your pelvic check is not yet done.';
 const CUE = {
-    stamina: 'Hip mobility and pelvic-floor release today: unhurried, comfortable work.',
+    stamina: 'Hip mobility and gentle pelvic-floor work today: unhurried and comfortable.',
     eq: 'Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.',
 };
 
@@ -144,6 +144,8 @@ const practiceView = (page) => page.evaluate(() => {
     goToStep(0); renderDashboard();
     const cardNote = document.getElementById('daily-pelvic-adjusted');
     return {
+        /* The card's one-line summary, e.g. "4 min · Breathing, release & mobility." */
+        summary: document.getElementById('daily-pelvic-note').textContent.trim(),
         steps: plan ? plan.steps.map(s => s.index) : null, mode: plan && plan.mode,
         stored: (persisted.dayPlans.find(p => p.date === window.BP.planDateKey(new Date()))?.dailyPractice[0]?.dose.steps || []).map(s => s.index),
         picker,
@@ -152,9 +154,11 @@ const practiceView = (page) => page.evaluate(() => {
 });
 
 describe('the Recovery picker recommends exactly the day\'s practice', () => {
-    let app, tue, swapped, eqTue, eqSwapped;
+    let app, tue, tueTight, swapped, eqTue, eqSwapped;
     beforeAll(async () => {
         app = await openApp({ clock: DAY(1), timezoneId: 'UTC' });
+        await presetMember(app, 'stamina', 'tight');
+        tueTight = await practiceView(app.page);
         await presetMember(app, 'stamina', 'standard');
         tue = await practiceView(app.page);
         /* The brief's optional swap: Butterfly for Happy Baby. Selectable, and
@@ -185,6 +189,20 @@ describe('the Recovery picker recommends exactly the day\'s practice', () => {
         expect(tue.picker.locked).toEqual([]);
         expect(tue.picker.note).toBe('');
         expect(tue.card).toBe('');
+        expect(tue.summary).toMatch(/ · Breathing, contraction work & mobility\.$/);
+    });
+
+    test('Last Longer Tuesday for a tight member: release in the contraction\'s place, the screener line, a release-and-mobility summary', () => {
+        /* The four-step Support day with a substitution in it: breathing, the
+           release that took Endurance Hold's place, then the two mobility items. */
+        const want = [PRACTICE.breathing, PRACTICE.reverseRelease, PRACTICE.squat, PRACTICE.happyBaby];
+        expect(tueTight.steps).toEqual(want);
+        expect(tueTight.stored).toEqual(want);
+        expect(tueTight.picker.recommended).toEqual(want);
+        expect(tueTight.picker.locked).toEqual([0, 3]);
+        expect(tueTight.picker.note).toBe(TIGHT_LINE);
+        expect(tueTight.card).toBe(TIGHT_LINE);
+        expect(tueTight.summary).toMatch(/ · Breathing, release & mobility\.$/);
     });
 
     test('Happy Baby can be swapped for Butterfly without changing what is recommended', () => {

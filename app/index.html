@@ -8500,7 +8500,7 @@ function currentPelvicPracticePlan(busy=false){
    gate; nothing about it is stored. Never a diagnosis, never clearance. */
 const PRACTICE_ADJUSTED_COPY={
     tight:'Adjusted to Release work to protect pelvic-floor balance based on your screener.',
-    unscreened:'Adjusted to Release work to protect pelvic-floor balance until you take the quick pelvic check.',
+    unscreened:'Adjusted to Release work to protect pelvic-floor balance while your pelvic check is not yet done.',
 };
 function practiceAdjustmentNote(plan){
     if(!plan||plan.mode!=='daily')return '';
@@ -8520,7 +8520,7 @@ function practiceSummary(plan){
     const P=window.BP.PRACTICE_EXERCISES;
     const has=ids=>steps.some(s=>ids.some(id=>P[id]===s.index));
     const parts=['Breathing'];
-    if(has(['kegel','enduranceHold']))parts.push('pelvic floor strength');
+    if(has(['kegel','enduranceHold']))parts.push('contraction work');
     if(has(['reverseRelease','floorRelease']))parts.push('release');
     if(has(['squat','happyBaby','pigeon','butterfly']))parts.push('mobility');
     if(parts.length===2)return `${parts[0]}, ${parts[1]}.`;
@@ -8540,7 +8540,7 @@ function practiceSummary(plan){
 const SUPPORT_DAY_COPY={
     eyebrow:'Today · Support', icon:'fa-person-walking', headline:'Support / Mobility Day',
     cue:{
-        stamina:'Hip mobility and pelvic-floor release today: unhurried, comfortable work.',
+        stamina:'Hip mobility and gentle pelvic-floor work today: unhurried and comfortable.',
         eq:'Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.',
     },
 };
