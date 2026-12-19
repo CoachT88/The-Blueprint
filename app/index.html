@@ -10587,9 +10587,18 @@ function renderGoalOptions(){
 }
 function selectGoal(key){
     if(!GOALS[key]||!_persistedLoaded||!currentUser) return;
+    /* A week the app put there is still untouched. Before the weekly
+       templates the default cohort's generated Size week WAS the default
+       week; it is now the current Size preset, so that week counts too, but
+       only for a member the default classification put on Size and who has
+       never adopted a programme: nobody else can hold it without choosing. */
+    const _prog=persisted.programme||{};
+    const appWeek=JSON.stringify(persisted.schedule)===JSON.stringify(DEFAULT_PERSISTED.schedule)
+        || (_prog.migration&&_prog.migration.source==='default'&&!_prog.adoptedAt&&_prog.key==='size'
+            &&JSON.stringify(persisted.schedule)===JSON.stringify(GOALS.size.schedule));
     const untouched=(persisted.allTimeSessionCount||0)===0
         && persisted.sessionLog.length===0
-        && JSON.stringify(persisted.schedule)===JSON.stringify(DEFAULT_PERSISTED.schedule)
+        && appWeek
         && !buildResolverInput().sessionDraft;
     const pending=window.BP.pendingProgrammeChange(persisted.programme);
     const target=window.BP.programmeKeyFor({migration:{source:'preset',presetKey:key}});

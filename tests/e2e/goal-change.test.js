@@ -77,12 +77,33 @@ describe('goal change uses the real picker and generation', () => {
             const monday=await app.page.evaluate(() => {renderDashboard();return {
                 key:persisted.programme.key, pending:persisted.programme.pendingChange,
                 schedule:persisted.schedule, expected:GOALS.stamina.schedule,
-                today:currentTodayPrescription(),};});
+                today:currentTodayPrescription(),
+                plans:persisted.dayPlans.filter(p=>p.date>='2026-03-16').map(p=>({date:p.date,
+                    type:p.primarySession&&p.primarySession.type, from:p.generatedFrom,
+                    steps:(p.dailyPractice[0]?.dose.steps||[]).map(x=>x.id)})),};});
             expect(monday.key).toBe('lastLonger');
             expect(monday.pending).toBeNull();
             expect(monday.schedule).toEqual(monday.expected);
             expect(monday.today.ok).toBe(true);
-            expect(monday.today.dayKind).toBe('rest');
+            /* The Last Longer week now opens with a stamina session on Monday
+               (WEEK_TEMPLATES.stamina); under the previous preset Monday was
+               rest. */
+            expect(monday.today.dayKind).toBe('primary');
+            /* The new programme's plans come from its template: Monday is
+               stamina with release, and the Tuesday Support day's endurance
+               hold is replaced by release for this unscreened member. */
+            const byDate=Object.fromEntries(monday.plans.map(p=>[p.date,p]));
+            expect(byDate['2026-03-16']).toEqual({date:'2026-03-16',type:'stamina',
+                from:{programmeKey:'lastLonger',version:2},steps:['breathing','reverseRelease']});
+            expect(byDate['2026-03-17'].type).toBeFalsy();
+            expect(byDate['2026-03-17'].steps).toEqual(['breathing','reverseRelease','squat','happyBaby']);
+            /* The session log, measurements and milestones survive the switch
+               taking effect. (XP and the ledger are recomputed by the reload
+               and the passing week above, so they are compared before the
+               reload, where the switch itself happens.) */
+            const kept=JSON.parse(await snapshot(app.page)), was=JSON.parse(before);
+            expect([kept.sessions,kept.measurements,kept.milestones,kept.count])
+                .toEqual([was.sessions,was.measurements,was.milestones,was.count]);
             expect(app.errors).toEqual([]);
         } finally { await app.close(); }
     });

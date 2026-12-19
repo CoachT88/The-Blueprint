@@ -125,6 +125,28 @@ export const CLASSIFY_REASON = Object.freeze({
 /** The programme model version this module writes. */
 export const PROGRAMME_VERSION = 1;
 
+/**
+ * The preset weeks as they shipped before the goal-based weekly templates
+ * (programme content version 1), Sunday-first, frozen.
+ *
+ * A member who has not been classified yet may still hold one of these,
+ * written by the version-1 selectGoal. Without this table their stored week
+ * would match no current preset and they would be stranded as custom on a
+ * week that is no longer offered. With it, the same standard of proof
+ * applies: the stored week must equal THIS goal's previous preset AND the
+ * member must have stated that goal, so it is the same positive evidence
+ * rule 4 has always required, read against the week that goal used to write.
+ *
+ * Historical data. It never changes, and it is deliberately not injected:
+ * the page no longer holds these weeks anywhere.
+ */
+export const LEGACY_PRESET_WEEKS = Object.freeze({
+    size:    Object.freeze(['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest']),
+    stamina: Object.freeze(['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', 'rest']),
+    eq:      Object.freeze(['stamina', 'rest', 'length', 'rest', 'stamina', 'rest', 'rest']),
+    all:     Object.freeze(['length', 'girth', 'rest', 'stamina', 'length', 'rest', 'rest']),
+});
+
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /* A calendar date, optionally followed by a time. See mayGenerateOver. */
 const ADOPTED_AT = /^\d{4}-\d{2}-\d{2}/;
@@ -197,10 +219,13 @@ export function classifyLegacySchedule(input) {
     /* 4. The only positive attribution in the table. The stated goal and the
           stored week agree, and the one code path that writes a preset also
           writes that goal, so the two agreeing is evidence rather than
-          coincidence. This is also the route for the preset whose array is
-          byte-identical to the default: the distinction makes no observable
-          difference to anything generated from it. */
-    if (goal !== '' && matched.includes(goal)) {
+          coincidence. The stated goal's PREVIOUS preset week counts the
+          same way, because the version-1 selectGoal wrote it together with
+          that goal (LEGACY_PRESET_WEEKS). That is also the route for the
+          previous Size week, which is byte-identical to the default. */
+    const legacyMatch = goal !== '' && Object.prototype.hasOwnProperty.call(LEGACY_PRESET_WEEKS, goal)
+        && sameWeek(schedule, LEGACY_PRESET_WEEKS[goal]);
+    if (goal !== '' && (matched.includes(goal) || legacyMatch)) {
         return {
             verdict: PROGRAMME_SOURCE.PRESET,
             reason: CLASSIFY_REASON.PRESET_MATCHES_GOAL,
@@ -214,8 +239,9 @@ export function classifyLegacySchedule(input) {
           preset was ever applied, because the only code that applies one also
           records the goal, and that the stored week is byte-identical to the
           factory default. A member who edited away and back lands here and
-          loses nothing by it: a programme generated from the default shape
-          reproduces the exact week they already have. */
+          is treated exactly like one who never edited: the default is the
+          previous Size preset week, so the programme generated for them is
+          Size, on its current week like every other Size member. */
     if (goal === '' && isDefault) {
         return {
             verdict: PROGRAMME_SOURCE.DEFAULT,
