@@ -223,6 +223,20 @@ describe('a finished session marks its own day and no other', () => {
     }, 90_000);
     afterAll(async () => { await app?.close(); });
 
+    test('before it is finished, today\'s prescribed training day reads as pending and says so', async () => {
+        /* The pending TODAY cell, with its colour, icon and "Today, Girth"
+           label: what a member who still owes today's session is shown. This
+           assertion ran on a Thursday at content version 1; Thursday is a rest
+           day now, so it runs on this describe's Friday. */
+        const before = await app.page.evaluate(() => window.__weekStrip());
+        const fri = before.days.find(d => d.name === 'FRI');
+        expect(fri.today).toBe(true);
+        expect(fri.state).toBe('pending');
+        expect(fri.cls).toContain('type-girth');
+        expect(fri.icon).toContain('fa-expand');
+        expect(fri.aria).toBe('Today, Girth');
+    });
+
     test('through the real finishSession, Friday ticks and the label moves', async () => {
         /* The REAL session path, not a seeded log entry: the point is that
            what the member does writes the thing the strip reads. */

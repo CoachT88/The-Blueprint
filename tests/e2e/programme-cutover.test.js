@@ -32,6 +32,14 @@ const NOW = {
     size: legacyScheduleFor('size'), stamina: legacyScheduleFor('stamina'),
     eq: legacyScheduleFor('eq'), all: legacyScheduleFor('all'),
 };
+/* Pinned clocks for the describes whose arithmetic depends on the weekday: how
+   many sessions a mid-week cutover still owes. Sunday is a rest day in every
+   current preset week, so on a real Sunday the Size target is 0 and the week
+   label reads "No sessions scheduled" rather than "N of M this week". Pinning
+   keeps those describes deterministic; the Sunday case is asserted on its own
+   at the end of the file. 2026-03-11 is a Wednesday, 2026-03-15 a Sunday. */
+const WEDNESDAY = new Date(Date.UTC(2026, 2, 11, 12));
+const SUNDAY    = new Date(Date.UTC(2026, 2, 15, 12));
 
 const row = (over = {}) => ({
     id: 'c', total_xp: 500, difficulty: 'intermediate',
@@ -739,7 +747,7 @@ describe('cutover is write-once per local date', () => {
 describe('the week denominator follows authority, not the projection', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp();
+        app = await openApp({ clock: WEDNESDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'wk', loaded: false });
     }, 60_000);
     afterAll(async () => { await app?.close(); });
@@ -755,6 +763,11 @@ describe('the week denominator follows authority, not the projection', () => {
             session_log: o.sessionLog || [], all_time_session_count: 9,
             xp_migrated: true, week_key: '', updated_at: new Date().toISOString(),
         };
+        /* With the clock pinned, every fixture is stamped the same instant, so
+           the previous render's local backup is never OLDER than this row and
+           loadPersisted would keep it. Clear it, so each call really loads the
+           row it is given (see the same note in week-strip.test.js). */
+        try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
         await loadPersisted();
         renderDashboard();
         const w = currentWeekCompletion();
@@ -918,7 +931,7 @@ describe('the week denominator follows authority, not the projection', () => {
 describe('every week surface in one render sees the same authority state', () => {
     let app, obs;
     beforeAll(async () => {
-        app = await openApp();
+        app = await openApp({ clock: WEDNESDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ord', loaded: false });
         obs = await app.page.evaluate(async () => {
             /* Unclassified, so THIS render is the cutover render: the only
@@ -1158,6 +1171,55 @@ describe('a Thursday cutover counts exactly two sessions, not five', () => {
             4: 'rest', 5: 'pending', 6: 'pending', 0: 'rest',
         });
         expect(obs.label).toBe('0 of 2 this week');
+        expect(app.errors).toEqual([]);
+    });
+});
+
+/**
+ * A Sunday cutover. Sunday is a rest day in every current preset week (it was
+ * a Length day in the version-1 Size week), so a Size member who cuts over on
+ * one has no attributable training day left in that week. The week says so
+ * instead of "0 of 0 this week". The describes above that assert
+ * "N of M this week" are pinned to a Wednesday for exactly this reason; this
+ * one pins the case they cannot reach.
+ */
+describe('a Sunday cutover has no session left that week, and the week says so', () => {
+    const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
+    let app, obs;
+    beforeAll(async () => {
+        app = await openApp({ clock: SUNDAY, timezoneId: 'UTC' });
+        await signIn(app.page, { id: 'sun', loaded: false });
+        obs = await app.page.evaluate(async (schedule) => {
+            window.__row = {
+                id: 'sun', total_xp: 100, difficulty: 'intermediate', schedule,
+                primary_goal: 'size', programme: null, day_plans: [],
+                completed_days: [false, false, false, false, false, false, false],
+                session_log: [], all_time_session_count: 9, xp_migrated: true,
+                week_key: '', updated_at: new Date().toISOString(),
+            };
+            await loadPersisted();
+            renderDashboard();
+            const w = currentWeekCompletion();
+            return {
+                weekday: new Date().getDay(),
+                key: persisted.programme && persisted.programme.key,
+                target: w.target,
+                pending: window.__weekStrip().days.filter(d => d.state === 'pending').length,
+                label: document.getElementById('hq-week-label').textContent,
+            };
+        }, SIZE);
+    }, 90_000);
+    afterAll(async () => { await app?.close(); });
+
+    test('the clock really is pinned to the Sunday, and the member is cut over', () => {
+        expect(obs.weekday).toBe(0);
+        expect(obs.key).toBe('size');
+    });
+
+    test('nothing is owed, nothing is pending, and the label does not claim a denominator', () => {
+        expect(obs.target).toBe(0);
+        expect(obs.pending).toBe(0);
+        expect(obs.label).toBe('No sessions scheduled');
         expect(app.errors).toEqual([]);
     });
 });
