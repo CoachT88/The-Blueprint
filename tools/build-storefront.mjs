@@ -178,7 +178,7 @@ export function footerHtml(data) {
   return `<footer class="st-foot">
   <div class="st-foot-in">
     ${FOOTLINKS_MARK[0]}${footLinksHtml(data)}${FOOTLINKS_MARK[1]}
-    <p><b>Education and training, not medical care.</b> Nothing here diagnoses, treats or cures anything, and no product promises a particular result. If something hurts, stop. Read <a href="/safety/">Safety</a> before you start.</p>
+    <p><b>Education and training, not medical care.</b> Nothing here diagnoses, treats or cures anything, and no product promises a particular result. If erection problems come on suddenly or don't go away, see a doctor first. If something hurts, stop. Read <a href="/safety/">Safety</a> before you start.</p>
     <p>Questions or problems with an order: <a href="mailto:${escAttr(brand.contactEmail)}">${esc(brand.contactEmail)}</a></p>
     <p>&copy; Coach Tee</p>
   </div>
@@ -234,13 +234,13 @@ ${mine.map((r) => `    <li class="rv-item"><span class="rv-stars" role="img" ari
 }
 
 /* ── the storefront ─────────────────────────────────────────────────────────────────────────────────────────── */
-function head({ title, description, canonical, image, imageAlt }) {
+function head({ title, description, ogTitle = title, ogDescription = description, canonical, image, imageAlt }) {
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="${escAttr(description)}">
 <meta name="theme-color" content="#0B0E14">
-<meta property="og:title" content="${escAttr(title)}">
-<meta property="og:description" content="${escAttr(description)}">
+<meta property="og:title" content="${escAttr(ogTitle)}">
+<meta property="og:description" content="${escAttr(ogDescription)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Coach Tee">
 <meta property="og:url" content="${canonical}">
@@ -271,67 +271,121 @@ const GET_REDIRECT = `<script>
 })();
 </script>`;
 
-/* Each card reads label, name, promise, description, price and button before its screenshots, at every width, so the first
-   button sits on the first screen of a phone (an in-app browser included) and both prices and buttons are on the first
-   screen of a laptop. From 860px the two cards stand side by side; the space under the shorter description absorbs the
-   difference in length, so the two prices, buttons and screenshot panels line up. */
+/* THE PAGE, IN READING ORDER. The storefront is a first conversation with Coach Tee that ends at two offers:
+     1 hero          the outcome, the reader's own words for the problem, and a jump straight to the offers
+     2 #story        the athletes, the questions he asks himself, Coach Tee's own story
+     3 #identity     the identity statement as a pull quote
+     4 #team         the lead-in, then two compact cards: role, name, promise, one line, price, button
+     5-6 #<slug>     each product's full narrative with its real screenshots, ending at its price and button
+     7 #which        which one to start with, as plain text links
+     8 closing       the closing message; the footer carries the safety line
+   A reader who is ready to buy taps the hero's jump and lands on the cards; one who is not reads on. Every purchase
+   button on the page goes to one of two places, the book's own site or /blueprint/: the cards, the narratives and the
+   decision help repeat those two destinations, they never add a third (tests/storefront.test.js holds that).
+   The cards carry no screenshots any more: the screenshots sit beside the narrative that explains them. From 860px
+   the two cards stand side by side and their buttons line up; from 960px each narrative's screenshots stay beside the
+   text as it scrolls. */
 const PAGE_CSS = `*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:17px;line-height:1.55;-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto;display:block}
 a{color:var(--training-text)}
 a:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;line-height:1;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
 p{text-wrap:pretty}
+[id]{scroll-margin-top:16px}
 .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--pad)}
-.hero{padding-top:clamp(22px,5vw,64px);padding-bottom:clamp(20px,3.6vw,44px)}
+.hero{padding-top:clamp(22px,5vw,64px);padding-bottom:clamp(28px,4.4vw,56px)}
 .paths{display:flex;gap:6px;margin:0 0 14px}
 .paths i{display:block;width:28px;height:4px;border-radius:2px;background:var(--mindset)}
 .paths i+i{background:var(--training)}
 .eyebrow{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
 .hero h1{margin-top:10px;font-size:clamp(32px,6vw,72px);max-width:15em}
-.lede{margin:14px 0 0;max-width:46ch;font-size:clamp(16px,1.9vw,20px);line-height:1.5;color:var(--fg-2)}
-.cards{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.lede{margin:14px 0 0;max-width:52ch;font-size:clamp(16px,1.9vw,20px);line-height:1.5;color:var(--fg-2)}
+.jump{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;margin-top:22px;padding:8px 22px;border:2px solid var(--fg-2);border-radius:var(--r-btn);color:var(--fg);font-weight:700;font-size:18px;line-height:1.2;text-decoration:none}
+.jump:hover{border-color:var(--fg)}
+.price-note{margin:12px 0 0;font-size:15px;line-height:1.4;color:var(--fg-2)}
+.sec{padding:clamp(44px,7vw,88px) 0;border-top:1px solid var(--line)}
+.sec h2{font-size:clamp(30px,4.6vw,52px);max-width:20em}
+.prose{max-width:62ch}
+.prose p{margin:18px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
+.letter{max-width:62ch;margin:28px 0 0;padding:clamp(4px,1vw,10px) clamp(20px,4vw,34px) clamp(22px,4vw,32px);background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--mindset);border-radius:var(--r-card)}
+.letter p{margin:18px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
+.pull{margin:0;padding:clamp(52px,8vw,104px) 0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pull figure,.pull blockquote{margin:0}
+.pull blockquote p{margin:0;max-width:21em;font-family:var(--display);font-weight:800;font-size:clamp(30px,5.2vw,62px);line-height:1.05;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+.pull figcaption{margin-top:22px;font-family:var(--display);font-weight:700;font-size:16px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--mindset-text)}
+.team h2{margin-top:clamp(30px,4vw,44px)}
+.cards{list-style:none;margin:clamp(22px,3vw,32px) 0 0;padding:0;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
 .cards>li{display:flex;min-width:0}
-.card{--accent:var(--training);--accent-hover:var(--training-hover);--accent-text:var(--training-text);--glow:rgba(37,99,235,.20);
-  position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "blurb" "buy" "media";
+.card,.narr,.decide>li{--accent:var(--training);--accent-hover:var(--training-hover);--accent-text:var(--training-text);--glow:rgba(37,99,235,.20)}
+.card.mindset,.narr.mindset,.decide>li.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text);--glow:rgba(220,53,69,.16)}
+.card{width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "blurb" "buy" "more";
   background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:var(--r-card);overflow:hidden}
-.card.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text);--glow:rgba(220,53,69,.16)}
 .card-head{grid-area:head;padding:20px 20px 0}
 .card-label{margin:0 0 8px;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--accent-text)}
-.card h2{font-size:clamp(32px,4.2vw,46px)}
+.card h3{font-size:clamp(32px,4.2vw,46px)}
 .card-tag{margin:8px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(20px,2.3vw,25px);line-height:1.15;color:var(--fg)}
 .card-blurb{grid-area:blurb;margin:12px 20px 0;font-size:16px;line-height:1.5;color:var(--fg-2)}
-.card-buy{grid-area:buy;display:grid;gap:14px;padding:18px 20px 22px}
+.card-buy{grid-area:buy;display:grid;gap:14px;padding:18px 20px 6px}
 .price{margin:0;display:flex;align-items:center;gap:12px}
 .price b{font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--fg)}
 .price span{font-size:15px;line-height:1.35;color:var(--fg-2)}
 .price-lines span{display:block}
 .pbtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 20px;border-radius:var(--r-btn);background:var(--accent);color:var(--on-accent);font-weight:700;font-size:18px;line-height:1.2;text-align:center;text-decoration:none}
-.pbtn:after{content:"";position:absolute;inset:0;z-index:1}
-.card:hover .pbtn{background:var(--accent-hover)}
-.card-media{grid-area:media;display:flex;justify-content:center;align-items:flex-start;gap:14px;height:190px;overflow:hidden;padding:20px 16px 0;border-top:1px solid var(--line);background:radial-gradient(70% 90% at 50% 100%,var(--glow),transparent 72%),var(--bg)}
+.pbtn:hover{background:var(--accent-hover)}
+.card-more{grid-area:more;justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 20px 10px;color:var(--accent-text);font-weight:700;font-size:16px;text-decoration:none}
+.card-more:hover{text-decoration:underline;text-underline-offset:4px}
+.narr{border-top:4px solid var(--accent)}
+.narr-in{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "text" "media" "close"}
+.narr-head{grid-area:head}
+.narr-head .eyebrow{color:var(--accent-text)}
+.narr-head h2{margin-top:10px}
+.narr-text{grid-area:text}
+.narr-media{grid-area:media;display:flex;justify-content:center;align-items:flex-start;gap:14px;height:clamp(250px,72vw,340px);overflow:hidden;margin:30px 0 0;padding:20px 16px 0;border:1px solid var(--line);border-radius:var(--r-card);background:radial-gradient(70% 90% at 50% 100%,var(--glow),transparent 72%),var(--surface)}
 .device{flex:0 1 150px;min-width:0;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:0 16px 40px rgba(0,0,0,.5)}
 .device+.device{margin-top:22px}
 .device img{width:100%;border-radius:17px}
-.closing{margin-top:clamp(40px,7vw,80px);padding:clamp(36px,6vw,64px) 0;background:var(--surface);border-top:1px solid var(--line);text-align:center}
+.narr-close{grid-area:close;max-width:62ch;margin-top:30px}
+.narr-close p{margin:0 0 10px;font-size:clamp(17px,1.6vw,19px);line-height:1.5;color:var(--fg-2)}
+.narr-close p:first-child{font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
+.narr-close .narr-price{margin:18px 0 16px;color:var(--fg-2)}
+.narr-price b{margin-right:10px;font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--fg);vertical-align:-4px}
+.narr .pbtn{max-width:420px}
+.decide{list-style:none;margin:clamp(22px,3vw,32px) 0 0;padding:0;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.decide>li{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:var(--r-card);padding:20px 22px 12px}
+.decide>li.both{border-top-color:var(--fg-2)}
+.decide h3{font-size:clamp(22px,2.4vw,27px);line-height:1.1}
+.decide ul{margin:12px 0 6px;padding-left:20px;color:var(--fg-2)}
+.decide ul li{margin:0 0 8px}
+.decide a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--accent-text);font-weight:700;text-decoration:none}
+.decide a:hover{text-decoration:underline;text-underline-offset:4px}
+.closing{padding:clamp(40px,7vw,80px) 0;background:var(--surface);border-top:1px solid var(--line);text-align:center}
 .closing h2{font-size:clamp(32px,5vw,54px)}
-.closing p{margin:14px auto 0;max-width:44ch;font-size:clamp(17px,1.9vw,20px);color:var(--fg-2);text-wrap:balance}
+.closing p{margin:16px auto 0;max-width:52ch;font-size:clamp(17px,1.9vw,20px);color:var(--fg-2);text-wrap:balance}
+.closing p b{font-family:var(--display);font-weight:800;font-size:clamp(22px,2.8vw,30px);line-height:1.15;letter-spacing:.01em;text-transform:uppercase;color:var(--fg)}
+.closing .sig{margin-top:18px;font-family:var(--display);font-weight:700;font-size:16px;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
 @media (min-width:560px){
   .card-head{padding:24px 26px 0}
   .card-blurb{margin:14px 26px 0;font-size:17px}
-  .card-buy{padding:20px 26px 26px}
-  .card-media{height:240px;gap:18px}
+  .card-buy{padding:20px 26px 6px}
+  .card-more{margin:0 26px 12px}
+  .narr-media{height:380px;gap:18px}
   .device{flex-basis:170px}
 }
 @media (min-width:860px){
   .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
   .card{grid-template-rows:auto 1fr auto auto}
   .card-head{padding:26px 28px 0}
-  .card-media{height:260px}
   .card-blurb{margin:14px 28px 0}
-  .card-buy{padding:22px 28px 28px}
+  .card-buy{padding:22px 28px 6px}
+  .card-more{margin:0 28px 14px}
+  .decide{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width:960px){
+  .narr-in{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto auto 1fr;column-gap:clamp(40px,6vw,80px);grid-template-areas:"head media" "text media" "close media"}
+  .narr-media{position:sticky;top:24px;align-self:start;height:560px;margin:0}
 }`;
 
 function pageShell({ meta, css, body, extraHead = '' }) {
@@ -353,14 +407,17 @@ ${body}
 
 const sharedCssBlock = () => `${REVIEW_CSS_MARK[0]}\n${SHARED_CSS}\n${REVIEW_CSS_MARK[1]}`;
 
-function cardHtml(p, i) {
+/** Approved copy may mark **bold**; everything else is escaped text. */
+export const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const paras = (list, indent) => list.map((s) => `${indent}<p>${inline(s)}</p>`).join('\n');
+
+function cardHtml(p) {
   const href = productHref(p);
-  const media = (p.media || []).map((m, j) => `            <div class="device"><img src="${escAttr(m.src)}" width="${m.width}" height="${m.height}" alt="${escAttr(m.alt)}"${i === 0 ? '' : ' loading="lazy"'} decoding="async"></div>`).join('\n');
   return `      <li>
         <article class="card ${escAttr(p.accent)}" aria-labelledby="p-${escAttr(p.slug)}">
           <div class="card-head">
-            <p class="card-label">${esc(p.number)} / ${esc(p.label)}</p>
-            <h2 id="p-${escAttr(p.slug)}">${esc(p.title)}</h2>
+            <p class="card-label">${esc(p.number)} · ${esc(p.role)}</p>
+            <h3 id="p-${escAttr(p.slug)}">${esc(p.title)}</h3>
             <p class="card-tag">${esc(p.tagline)}</p>
           </div>
           <p class="card-blurb">${esc(p.blurb)}</p>
@@ -368,28 +425,73 @@ function cardHtml(p, i) {
             <p class="price"><b>${esc(p.price)}</b><span class="price-lines">${p.priceLines.map((l) => `<span>${esc(l)}</span>`).join(' ')}</span></p>
             <a class="pbtn" href="${escAttr(href)}" aria-label="${escAttr(`${p.cta}: ${p.title}`)}">${esc(p.cta)}</a>
           </div>
-          <div class="card-media">
-${media}
-          </div>
+          <a class="card-more" href="#${escAttr(p.slug)}">${esc(p.more)} <span aria-hidden="true">↓</span></a>
         </article>
       </li>`;
 }
 
+function narrativeHtml(p) {
+  const href = productHref(p);
+  const media = p.media.map((m) => `        <div class="device"><img src="${escAttr(m.src)}" width="${m.width}" height="${m.height}" alt="${escAttr(m.alt)}" loading="lazy" decoding="async"></div>`).join('\n');
+  return `  <section class="sec narr ${escAttr(p.accent)}" id="${escAttr(p.slug)}" aria-labelledby="n-${escAttr(p.slug)}">
+    <div class="wrap narr-in">
+      <div class="narr-head">
+        <p class="eyebrow">${esc(p.role)} · ${esc(p.price)}</p>
+        <h2 id="n-${escAttr(p.slug)}">${esc(p.title)}</h2>
+      </div>
+      <div class="narr-text prose">
+${paras(p.narrative, '        ')}
+      </div>
+      <div class="narr-media">
+${media}
+      </div>
+      <div class="narr-close">
+${paras(p.closingLines, '        ')}
+        <p class="narr-price"><b>${esc(p.price)}</b>${esc(p.priceTerms)}</p>
+        <a class="pbtn" href="${escAttr(href)}" aria-label="${escAttr(`${p.cta}: ${p.title}`)}">${esc(p.cta)}</a>
+      </div>
+    </div>
+  </section>`;
+}
+
+function decideHtml(brand, products) {
+  const bySlug = Object.fromEntries(products.map((p) => [p.slug, p]));
+  const groups = brand.decide.map((g) => {
+    const p = g.product ? bySlug[g.product] : null;
+    if (g.product && !p) throw new Error(`decide: unknown product "${g.product}"`);
+    const link = p ? `\n          <a href="${escAttr(productHref(p))}"><span aria-hidden="true">→</span> ${esc(p.cta)}</a>` : '';
+    return `        <li class="${p ? escAttr(p.accent) : 'both'}">
+          <h3>${esc(g.title)}</h3>
+          <ul>
+${g.items.map((s) => `            <li>${inline(s)}</li>`).join('\n')}
+          </ul>${link}
+        </li>`;
+  }).join('\n');
+  return `  <section class="sec" id="which" aria-labelledby="which-h">
+    <div class="wrap">
+      <h2 id="which-h">${esc(brand.decideHeading)}</h2>
+      <ul class="decide">
+${groups}
+      </ul>
+    </div>
+  </section>`;
+}
+
+const REQUIRED_BRAND = ['meta', 'eyebrow', 'heading', 'intro', 'jump', 'priceNote', 'storyHeading', 'story', 'letter', 'pullQuote', 'signature',
+  'teamLead', 'teamHeading', 'decideHeading', 'decide', 'closingHeading', 'closing', 'contactEmail'];
+const REQUIRED_PRODUCT = ['role', 'tagline', 'blurb', 'price', 'cta', 'more', 'narrative', 'closingLines', 'priceTerms', 'media'];
+
 export function renderStorefront(data) {
   const { brand, products } = data;
+  for (const k of REQUIRED_BRAND) if (brand[k] === undefined || brand[k] === '') throw new Error(`brand.${k} is missing`);
   for (const p of products) {
     if (!['offsite', 'hand'].includes(p.kind)) throw new Error(`${p.slug}: kind must be "offsite" or "hand"`);
     if (p.kind === 'offsite' && !/^https:\/\//.test(p.url || '')) throw new Error(`${p.slug}: an offsite product needs an https url`);
     if (!Array.isArray(p.priceLines) || !p.priceLines.length) throw new Error(`${p.slug}: priceLines must list the lines beside the price, each shown on its own line`);
+    for (const k of REQUIRED_PRODUCT) if (p[k] === undefined || p[k] === '') throw new Error(`${p.slug}: ${k} is missing`);
   }
   const canonical = `${ORIGIN}/`;
-  const meta = head({
-    title: 'Coach Tee | Bedroom Athlete and The Blueprint',
-    description: 'Sexual performance is built, not improvised. Bedroom Athlete, the interactive book: free preview, $29 full access. The Blueprint, the training app: $99 one-time.',
-    canonical,
-    image: '/img/og-store.jpg',
-    imageAlt: 'Coach Tee: Bedroom Athlete, the mindset, and The Blueprint, the training.',
-  });
+  const meta = head({ ...brand.meta, canonical, image: '/img/og-store.jpg' });
   const body = `${HEADER_MARK[0]}\n${headerHtml(data)}\n${HEADER_MARK[1]}
 <main>
   <section class="hero wrap" aria-labelledby="hero-h">
@@ -397,16 +499,46 @@ export function renderStorefront(data) {
     <p class="eyebrow">${esc(brand.eyebrow)}</p>
     <h1 id="hero-h">${esc(brand.heading)}</h1>
     <p class="lede">${esc(brand.intro)}</p>
+    <a class="jump" href="#team">${esc(brand.jump)} <span aria-hidden="true">↓</span></a>
+    <p class="price-note">${esc(brand.priceNote)}</p>
   </section>
-  <section class="wrap" aria-label="Products">
-    <ul class="cards">
+  <section class="sec" id="story" aria-labelledby="story-h">
+    <div class="wrap">
+      <h2 id="story-h">${esc(brand.storyHeading)}</h2>
+      <div class="prose">
+${paras(brand.story, '        ')}
+      </div>
+      <div class="letter" role="group" aria-label="Coach Tee's story">
+${paras(brand.letter, '        ')}
+      </div>
+    </div>
+  </section>
+  <section class="pull" id="identity" aria-label="The Bedroom Athlete philosophy">
+    <div class="wrap">
+      <figure>
+        <blockquote><p>${esc(brand.pullQuote)}</p></blockquote>
+        <figcaption>${esc(brand.signature)}</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="sec team" id="team" aria-labelledby="team-h">
+    <div class="wrap">
+      <div class="prose">
+${paras(brand.teamLead, '        ')}
+      </div>
+      <h2 id="team-h">${esc(brand.teamHeading)}</h2>
+      <ul class="cards">
 ${products.map(cardHtml).join('\n')}
-    </ul>
+      </ul>
+    </div>
   </section>
+${products.map(narrativeHtml).join('\n')}
+${decideHtml(brand, products)}
   <section class="closing" aria-labelledby="closing-h">
     <div class="wrap">
       <h2 id="closing-h">${esc(brand.closingHeading)}</h2>
-      <p>${esc(brand.closing)}</p>
+${paras(brand.closing, '      ')}
+      <p class="sig">${esc(brand.signature)}</p>
     </div>
   </section>
 </main>

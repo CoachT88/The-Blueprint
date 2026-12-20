@@ -50,7 +50,7 @@ describe('The Daily Blueprint content and return-visit experience',()=>{
        goal cards, the Daily Blueprint, the guides and the Research Lab are no longer offered from the sales page. The
        pages themselves still exist and stay reachable by URL, so nobody's saved link breaks. */
     const hero=home.slice(home.indexOf('<section class="hero"'),home.indexOf('</section>',home.indexOf('<section class="hero"')));
-    expect(hero).toContain('Experience alone');
+    expect(hero).toContain('Stop guessing how to get harder and last longer.');
     expect(hero).toContain('href="#get"');
     const price=home.indexOf('<section id="get">');
     expect(price).toBeGreaterThan(0);

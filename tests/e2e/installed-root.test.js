@@ -22,7 +22,7 @@ import { startServer, VIEWPORT, launchOptions } from './harness.js';
  */
 
 /* "/" is the Coach Tee storefront now; the Blueprint sales page moved to /blueprint/. */
-const ROOT_MARKER = /Coach Tee \| Bedroom Athlete and The Blueprint/i;
+const ROOT_MARKER = /Harder Erections, Lasting Longer, Better Sex \| Coach Tee/i;
 
 /** Open a fresh browser, optionally pretending to be an installed launch. */
 async function openRoot(srv, { media = false, iosFlag = false, path = '/' } = {}) {

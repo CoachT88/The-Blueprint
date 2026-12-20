@@ -36,9 +36,30 @@ const decode = (s) => s.replace(/&middot;/g, '·').replace(/&copy;/g, '©').repl
 const visible = (src) => decode(src.match(/<body>[\s\S]*<\/body>/)[0].replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
 const cards = (src) => [...src.matchAll(/<article class="card ([a-z]+)" aria-labelledby="p-([a-z-]+)">([\s\S]*?)<\/article>/g)]
     .map((m) => ({ accent: m[1], slug: m[2], html: m[3] }));
+/** A product's full narrative section: <section class="sec narr <accent>" id="<slug>">. */
+const narrative = (src, slug) => {
+    const m = src.match(new RegExp(`<section class="sec narr ([a-z]+)" id="${slug}"[^>]*>([\\s\\S]*?)<\\/section>`));
+    return m && { accent: m[1], html: m[2] };
+};
+/** Every purchase button on the storefront, in page order. */
+const purchaseHrefs = (src) => [...src.matchAll(/<a class="pbtn" href="([^"]+)"/g)].map((m) => m[1]);
 /** The custom properties a :root block declares, comments ignored. */
 const rootVars = (css) => Object.fromEntries([...css.replace(/\/\*[\s\S]*?\*\//g, '').match(/:root\{([^}]*)\}/)[1]
     .matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)].map((m) => [m[1], m[2].trim()]));
+/* Coach Tee's own account, as he approved it, word for word. Its last line, the identity statement, is the pull quote
+   that follows it, signed Coach Tee. Edit these only with his approval. */
+const FOUNDER_STORY = [
+    "I remember how defeated I felt after a sexual encounter I'd been looking forward to didn't go as planned.",
+    "What made it even more frustrating was that I could remember a time when I didn't struggle with my erections or controlling when I finished.",
+    'I kept asking myself, what happened to me?',
+    'I genuinely felt like something was broken.',
+    "But eventually, I began to recognize something I'd never considered before.",
+    "I'd been training without realizing it.",
+    "The habits I'd developed, the things I'd repeatedly done and the way I'd approached sex were all influencing my performance. I just hadn't been intentional about any of it.",
+    'That realization changed how I saw myself and how I approached my sexual health.',
+    'I stopped seeing myself as broken and started seeing myself as untrained.',
+    "That's where the Bedroom Athlete philosophy was born.",
+];
 const goodReview = (over = {}) => ({ product: 'blueprint', stars: 5, text: 'A genuine review of reasonable length.', name: 'Anonymous', permission: true, ...over });
 
 const jpegSize = (rel) => {
@@ -81,48 +102,107 @@ describe('the committed pages are exactly what the catalogue says', () => {
 describe('the storefront page', () => {
     const root = read('index.html');
     const text = visible(root);
-    test('says the approved words: eyebrow, headline, subheading, both cards and the closing band', () => {
-        for (const s of [
-            'Sexual health & performance', 'Sexual performance is built, not improvised.',
-            'Develop the mindset, habits and training practices that support better sexual health and performance.',
-            '01 / The Mindset', 'Bedroom Athlete', "You're not broken. You're untrained.",
-            'An interactive book featuring 15 principles and practical tools to change how you approach sexual health and performance.',
-            '02 / The Training', 'The Blueprint', 'Train with purpose.',
-            'A structured training app with guided routines, daily habits, recovery tools and progress tracking.',
-            'One coach. Two paths.', 'Change how you think. Change how you train. Use either product independently or together.',
-        ]) expect(text).toContain(s);
-        expect(root).toContain('<h1 id="hero-h">Sexual performance is built, not improvised.</h1>');
+    test('says the approved words, in the approved order: hero, story, pull quote, lead-in, cards, both narratives, decision help, closing', () => {
+        const inOrder = [
+            'Coach Tee · Sexual health & performance', 'Harder erections. Lasting longer. Better sex.',
+            "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
+            'Meet your coaching team', 'Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription',
+            'What separates an athlete from someone who just plays the game?',
+            "Some of the greatest players in basketball history didn't stop at a performance trainer. They also worked with a mindfulness coach, someone whose whole job was how they thought, focused and handled pressure.",
+            "They didn't bring either one in because they were losing. They kept investing in both while they were winning championships.",
+            'Already the best in the world, they still treated the mind as something to train, the same way they trained the body.',
+            'Now think about yourself.', 'So why do we approach the bedroom differently?',
+            "I'm asking because I've struggled in the bedroom too.",
+            ...FOUNDER_STORY,
+            'Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.', 'Coach Tee',
+            "That's what becoming a Bedroom Athlete is about.",
+            "Whether you're struggling with premature ejaculation, erectile dysfunction, weak erections or you're already performing well and want to maintain it, I want to challenge how you see yourself.",
+            "And just like the greats, you don't have to figure everything out on your own.", 'Meet your coaching team.',
+            '01 · Your mindset coach', 'Bedroom Athlete', "You're not broken. You're untrained.",
+            'An interactive book: 15 principles, 4 stages and a built-in tool in every chapter, to change how you approach lasting longer, erections and your sexual health.',
+            '02 · Your trainer', 'The Blueprint', 'Stop collecting exercises. Start following a training system.',
+            'A training app that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.',
+            'Your mindset coach · $29', "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation.",
+            "It's organized in four stages, with a built-in tool in every chapter, from the Foundation Audit to the Proof Bank.",
+            "The greats didn't wait until they started losing to work on their mindset.",
+            '15 principles. 4 stages. A built-in tool in every chapter.',
+            'Your trainer · $99', 'The greats never lacked exercises or the will to work hard. What a great trainer gave them was structure and direction behind the work.',
+            'Maybe you\'ve been doing Kegels because someone told you they\'d help you last longer.',
+            "When a question comes up mid-week, ask Coach Tee AI, the app's AI coach.",
+            "Your days of having to organize everything yourself don't have to continue.",
+            'Which coach do you need first?', 'Start with Bedroom Athlete if…', 'Start with The Blueprint if…', 'Choose both if…',
+            'One coach. Two paths.',
+            'Bedroom Athlete helps you find what you may have been overlooking for years. The Blueprint replaces random routines with a structured training system. Start with either, or use both.',
+            'Think like an athlete. Prepare like an athlete.',
+        ];
+        let at = -1;
+        for (const s of inOrder) {
+            const i = text.indexOf(s, at + 1);
+            expect(i, `missing or out of order: ${s}`).toBeGreaterThan(at);
+            at = i;
+        }
+        expect(root).toContain('<h1 id="hero-h">Harder erections. Lasting longer. Better sex.</h1>');
     });
-    test('each card button goes straight to its product: Bedroom Athlete to its own site, The Blueprint to /blueprint/', () => {
+    test("Coach Tee's story is published word for word, in order, and ends in the pull quote", () => {
+        expect(data.brand.letter.map((l) => l.replace(/\*\*/g, ''))).toEqual(FOUNDER_STORY);
+        const letter = visible(`<body>${root.match(/<div class="letter"[^>]*>([\s\S]*?)<\/div>/)[1]}</body>`).trim();
+        expect(letter).toBe(FOUNDER_STORY.join(' '));
+        expect(root).toContain("<p><b>I'd been training without realizing it.</b></p>");
+        expect(data.brand.pullQuote).toBe('Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.');
+        expect(root.indexOf('class="letter"')).toBeLessThan(root.indexOf('id="identity"'));
+    });
+    test('the hero jumps straight to the cards, which come right after the story and the pull quote', () => {
+        expect(root).toContain('<a class="jump" href="#team">Meet your coaching team <span aria-hidden="true">↓</span></a>');
+        const order = ['class="hero', 'id="story"', 'id="identity"', 'id="team"', 'id="bedroom-athlete"', 'id="blueprint"', 'id="which"', 'class="closing"'].map((s) => root.indexOf(s));
+        expect(order.every((i) => i > 0)).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+    test('every purchase button goes to one of two places: Bedroom Athlete on its own site, or /blueprint/', () => {
+        /* The storefront exception to the site's two-button rule, and its limit. The cards, the narratives and the decision
+           help may repeat a product's destination; none may add a third. The bundle is not on sale, so nothing here sells it. */
+        const hrefs = purchaseHrefs(root);
+        expect(hrefs).toEqual([BA_URL, '/blueprint/', BA_URL, '/blueprint/']);
+        expect(new Set(hrefs).size).toBeLessThanOrEqual(2);
         const [first, second] = cards(root);
         expect(first.html).toContain(`<a class="pbtn" href="${BA_URL}" aria-label="Start reading free: Bedroom Athlete">Start reading free</a>`);
-        expect(second.html).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore the training app: The Blueprint">Explore the training app</a>');
-        expect([...root.matchAll(/<a class="pbtn" href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/']);
+        expect(second.html).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore your training program: The Blueprint">Explore your training program</a>');
+        expect(narrative(root, 'bedroom-athlete').html).toContain(`<a class="pbtn" href="${BA_URL}"`);
+        expect(narrative(root, 'blueprint').html).toContain('<a class="pbtn" href="/blueprint/"');
+        const which = root.slice(root.indexOf('id="which"'), root.indexOf('class="closing"'));
+        expect([...which.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/']);
+        expect(which).not.toContain('class="pbtn"');
     });
-    test('Bedroom Athlete says the preview is free and full access is $29 once; The Blueprint says $99 once, no subscription', () => {
+    test('both products: one-time payment, no subscription, future updates included; Bedroom Athlete adds its free preview', () => {
         const [first, second] = cards(root);
         /* One line each beside the price, stacked: a separator between them would be left hanging wherever the card is narrow. */
-        expect(first.html).toContain('<p class="price"><b>$29</b><span class="price-lines"><span>One-time payment for full access</span> <span>Free preview</span></span></p>');
-        expect(second.html).toContain('<p class="price"><b>$99</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span></span></p>');
-        expect(visible(`<body>${first.html}</body>`)).toContain('Start reading free');
+        expect(first.html).toContain('<p class="price"><b>$29</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span> <span>Future updates included</span> <span>Free preview</span></span></p>');
+        expect(second.html).toContain('<p class="price"><b>$99</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span> <span>Future updates included</span></span></p>');
+        for (const slug of ['bedroom-athlete', 'blueprint']) {
+            expect(narrative(root, slug).html, slug).toMatch(/<p class="narr-price"><b>\$(29|99)<\/b>One-time payment · No subscription · Future updates included<\/p>/);
+        }
         expect(style(root).join('\n')).toContain('.price-lines span{display:block}');
         expect(() => renderStorefront({ ...data, products: [{ ...ba, priceLines: 'One-time payment' }, bp] })).toThrow(/priceLines/);
     });
-    test('every card reads label, name, promise, description, price and button before its screenshots, so a phone reaches the button first', () => {
+    test('every card reads label, name, promise, description, price, button, then the link to its full story', () => {
         for (const c of cards(root)) {
-            const at = ['class="card-label"', '<h2 ', 'class="card-tag"', 'class="card-blurb"', 'class="price"', 'class="pbtn"', 'class="card-media"'].map((s) => c.html.indexOf(s));
+            const at = ['class="card-label"', '<h3 ', 'class="card-tag"', 'class="card-blurb"', 'class="price"', 'class="pbtn"', 'class="card-more"'].map((s) => c.html.indexOf(s));
             expect(at.every((i) => i >= 0), c.slug).toBe(true);
             expect([...at].sort((a, b) => a - b), c.slug).toEqual(at);
+            expect(c.html, c.slug).toContain(`<a class="card-more" href="#${c.slug}">`);
+            expect(c.html, `${c.slug}: the cards stay compact, the screenshots belong to the narrative`).not.toContain('<img');
         }
     });
-    test('both cards share one structure, so their prices, buttons and screenshot panels line up side by side', () => {
+    test('both cards share one structure, so their prices and buttons line up side by side', () => {
         const shape = (h) => h.replace(/ (href|aria-label|aria-labelledby|id|src|alt|width|height|loading|decoding)="[^"]*"/g, '').replace(/>[^<]+</g, '><');
         const [first, second] = cards(root);
-        expect(shape(first.html)).toBe(shape(second.html));
+        /* Bedroom Athlete has one more line beside its price (the free preview); that is the only difference allowed. */
+        const lines = (h) => h.replace(/(<span><\/span>)+/g, '<span></span>');
+        expect(lines(shape(first.html))).toBe(lines(shape(second.html)));
     });
-    test('every screenshot is a file on this site whose real size is the size the page declares, with a description', () => {
+    test('every screenshot is a file on this site whose real size is the size the page declares, with a description, inside its own narrative', () => {
         for (const p of data.products) {
             expect(p.media.length, p.slug).toBe(2);
+            for (const m of p.media) expect(narrative(root, p.slug).html, `${m.src} belongs in the ${p.slug} narrative`).toContain(`<img src="${m.src}"`);
             for (const m of p.media) {
                 expect(m.src, p.slug).toMatch(/^\/img\/[a-z0-9-]+\.jpg$/);
                 expect(jpegSize(m.src.slice(1)), m.src).toEqual({ w: m.width, h: m.height });
@@ -167,12 +247,67 @@ describe('the storefront page', () => {
         expect(scripts.join('\n')).toMatch(/type=recovery/);
         expect(scripts.join('\n')).toMatch(/#get/);
     });
-    test('names its products and prices in its title, description and link preview, and claims no outcome', () => {
-        expect(root).toContain('<title>Coach Tee | Bedroom Athlete and The Blueprint</title>');
-        expect(root).toMatch(/<meta name="description" content="[^"]*Bedroom Athlete[^"]*free preview, \$29 full access[^"]*The Blueprint[^"]*\$99 one-time\.">/);
+    test('its title, description and link preview use the reader\'s words and name both products and prices, and claim no outcome', () => {
+        expect(root).toContain('<title>Harder Erections, Lasting Longer, Better Sex | Coach Tee</title>');
+        expect(root).toContain('<meta name="description" content="Premature ejaculation, weak erections or erectile dysfunction worries? Meet your coaching team: Bedroom Athlete ($29, free preview) and The Blueprint app ($99).">');
+        expect(root).toContain('<meta property="og:title" content="Think like an athlete. Prepare like an athlete. | Coach Tee">');
+        expect(root).toContain('<meta property="og:description" content="Bedroom Athlete is your mindset coach. The Blueprint is your trainer. One-time payments, no subscription, future updates included.">');
+        expect(data.brand.meta.title.length).toBeLessThanOrEqual(60);
+        expect(data.brand.meta.description.length).toBeLessThanOrEqual(160);
         for (const t of [text, read('tools/storefront/products.json')]) {
             expect(t).not.toMatch(/total control|real size|command on demand|knowing you deliver|peak sexual performance|for decades|guarantee|proven|permanent/i);
         }
+    });
+});
+
+describe('what is not on sale yet, and who is not named', () => {
+    /* The Complete Coaching Team bundle is a later phase: neither product's fulfilment can deliver both from one payment
+       yet, so a bundle checkout today would take $109 and grant nothing. Its name and price stay off every public file
+       until that phase is approved. The athletes in Coach Tee's story are described, never named, until the named version
+       has been through legal review. No "lifetime" promise: access is one payment, no subscription, updates included. */
+    const PUBLIC = ['index.html', 'blueprint/index.html', 'tools/storefront/products.json', 'tools/og-card.mjs', 'tools/build-storefront.mjs'];
+    const leaks = (t) => [
+        [/complete coaching team|complete bedroom athlete system|\bbundle\b/i, 'the bundle'],
+        [/\$109\b|\$128\b|save \$19/i, 'the bundle price'],
+        [/\b(michael jordan|jordan|kobe|bryant|mumford|grover)\b/i, 'a named athlete or coach'],
+        [/\blifetime\b/i, 'a lifetime promise'],
+    ].filter(([re]) => re.test(t)).map(([, what]) => what);
+    test('no public file names the bundle, its price, the athletes, or a lifetime promise', () => {
+        for (const f of PUBLIC) expect(leaks(read(f)), f).toEqual([]);
+    });
+    test('and the check would catch each of them', () => {
+        for (const t of ['The Complete Coaching Team', 'only $109', 'like Michael Jordan', 'George Mumford', 'Tim Grover', 'Kobe', 'Lifetime access']) {
+            expect(leaks(t), t).not.toEqual([]);
+        }
+        expect(leaks('Meet your coaching team. Bedroom Athlete $29, The Blueprint $99.')).toEqual([]);
+    });
+});
+
+describe('accurate descriptions of the AI coach, privacy and what the app does', () => {
+    const page = read('blueprint/index.html');
+    const offer = page.slice(page.indexOf('<section id="get">'));
+    test('/blueprint/ no longer promises unlimited coaching, total privacy, supplement benefits or control as a result', () => {
+        for (const gone of ['as many questions as you want', 'the only person', 'who ever sees your numbers is you', 'foods and supplements that help',
+            'Learn to control when it happens', 'The daily habits that hold erection quality up', 'a private training app']) {
+            expect(page, gone).not.toContain(gone);
+        }
+        expect(visible(page)).not.toMatch(/unlimited/i);
+    });
+    test('the AI coach is called an AI wherever it is offered', () => {
+        expect(offer).toContain("Coach Tee AI, the app's AI coach, for on-demand guidance throughout your training");
+        expect(page).toContain("Coach Tee AI, the app's AI coach, for on-demand guidance.");
+        expect(narrative(read('index.html'), 'blueprint').html).toContain("ask Coach Tee AI, the app's AI coach.");
+    });
+    test('the privacy card says where the log is kept and what the AI coach is sent', () => {
+        const privacy = visible(`<body>${page.slice(page.indexOf('<span class="label">Privacy</span>'), page.indexOf('<!-- STORE-REVIEWS:START -->'))}</body>`);
+        expect(privacy).toContain('Your log is saved to your account');
+        expect(privacy).toContain("never shown to anyone else in the app");
+        expect(privacy).toContain('your question and a summary of your recent training and measurements are sent to the AI service that writes the answer');
+    });
+    test('the storefront footer tells a reader when to see a doctor first, once', () => {
+        const text = visible(read('index.html'));
+        expect(text).toContain("If erection problems come on suddenly or don't go away, see a doctor first.");
+        expect(text.split('see a doctor').length - 1).toBe(1);
     });
 });
 
@@ -262,8 +397,11 @@ describe('one design system across / and /blueprint/', () => {
     });
     test('each product keeps its own accent: a red stripe and button for Bedroom Athlete, blue for The Blueprint; cards 8px, buttons 4px', () => {
         const css = style(read('index.html')).join('\n');
-        expect(css).toMatch(/\.card\{--accent:var\(--training\);[^}]*border-top:4px solid var\(--accent\);border-radius:var\(--r-card\)/);
-        expect(css).toContain('.card.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text)');
+        /* The card, the product's narrative and its decision-help box all take the product's accent. */
+        expect(css).toContain('.card,.narr,.decide>li{--accent:var(--training);--accent-hover:var(--training-hover);--accent-text:var(--training-text)');
+        expect(css).toContain('.card.mindset,.narr.mindset,.decide>li.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text)');
+        expect(css).toMatch(/\.card\{[^}]*border-top:4px solid var\(--accent\);border-radius:var\(--r-card\)/);
+        expect(css).toContain('.narr{border-top:4px solid var(--accent)}');
         expect(css).toMatch(/\.pbtn\{[^}]*border-radius:var\(--r-btn\)/);
     });
 });

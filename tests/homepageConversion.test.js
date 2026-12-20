@@ -11,11 +11,12 @@ const section = id => {
 describe('Homepage: clear value, fewer decisions, truthful offer',()=>{
   test('hero identifies the buyer problem, the app payoff and two paths: buy, or see what is inside',()=>{
     const hero=section('top');
-    expect(hero).toContain("Experience alone doesn't make you better in bed.");
-    expect(hero).toContain('The Blueprint gives you a place to start and a way to practice.');
-    expect(hero).toContain('guided sessions');
-    expect(hero).toContain('length or girth');
-    expect(hero).toContain('track your own progress');
+    expect(hero).toContain('Stop guessing how to get harder and last longer.');
+    expect(hero).toContain('premature ejaculation, weak erections, losing your erection during sex');
+    expect(hero).toContain('The Blueprint gives you a structured training system.');
+    expect(hero).toContain('follow guided routines');
+    expect(hero).toContain('length and girth');
+    expect(hero).toContain('track what changes');
     expect(hero).toContain('<a class="btn" href="#get">Get The Blueprint, $99</a>');
     expect(hero).toContain('<a class="btn ghost" href="/whats-inside/">Show me the system</a>');
     expect(hero).toContain('$99 once &middot; No subscription &middot; Future app updates included');
@@ -31,7 +32,7 @@ describe('Homepage: clear value, fewer decisions, truthful offer',()=>{
   test('method is expressed as three visible steps, with deeper info optional',()=>{
     const how=section('how');
     expect((how.match(/class="card plan-step"/g)||[])).toHaveLength(3);
-    expect(how).toContain('Start where you are.');
+    expect(how).toContain('Start with your goal.');
     expect(how).toContain('Know your next move.');
     expect(how).toContain('See what changes.');
     expect(how).toContain('aria-label="Your Blueprint in three steps"');
@@ -39,6 +40,44 @@ describe('Homepage: clear value, fewer decisions, truthful offer',()=>{
     expect(how).toContain('Length training');
     expect(how).toContain('Pelvic floor control');
     expect(how).toMatch(/Progress and responses vary/i);
+  });
+  test('the training areas say what each one is for, and the six areas are all there',()=>{
+    const how=section('how');
+    for(const line of [
+      'Daily habits aimed at harder, more reliable erections: sleep, movement, hydration.',
+      'For lasting longer and staying hard: when to contract, and how to release.',
+      'Structured edging, so control over when you finish is something you practice.',
+      'Length training (optional).','Girth training (optional).',
+      "See what's changing over months: erection quality, sessions, measurements.",
+      'Daily habits for erection quality',
+      'Stop letting ejaculation happen to you. Start practicing control over when it happens.',
+    ]) expect(how,line).toContain(line);
+  });
+  test('the questions buyers arrive with are answered after the proof and before the price, closed by default, with no button',()=>{
+    const q=section('questions');
+    expect(home.indexOf('<section id="proof">')).toBeLessThan(home.indexOf('<section id="questions">'));
+    expect(home.indexOf('<section id="questions">')).toBeLessThan(home.indexOf('<section id="get">'));
+    const asked=[...q.matchAll(/<summary>([^<]+)<\/summary>/g)].map(m=>m[1].replace(/&#39;/g,"'"));
+    expect(asked).toEqual([
+      "What if I've already tried pelvic floor exercises?",
+      "What if I've struggled with premature ejaculation for years?",
+      'What if I have weak or inconsistent erections, or erectile dysfunction?',
+      'How do I know what to train?',
+      'Is this just another collection of exercises?',
+      'What makes this different from free information online?',
+      'Do I need Bedroom Athlete first?',
+      'What exactly am I getting for $99?',
+    ]);
+    expect(q).not.toMatch(/<details[^>]* open/);
+    expect(q).not.toMatch(/class="btn/);
+    /* The screener steers; it never diagnoses. A doctor is named only where a symptom is. */
+    expect(q).toContain("It flags tension; it doesn't diagnose anything.");
+    expect(q.split('see a doctor').length-1+q.split('start with a doctor').length-1).toBe(2);
+  });
+  test('the title, description and link preview use the buyer\'s words',()=>{
+    expect(home).toContain('<title>The Blueprint: Training App to Last Longer and Get Harder</title>');
+    expect(home).toContain('<meta name="description" content="Stop piecing together random routines. A structured training app for lasting longer, harder erections and optional length and girth goals. $99 once.">');
+    expect(home).toContain('<meta property="og:title" content="Stop guessing how to get harder and last longer | The Blueprint">');
   });
   test('proof is related to this offer, not a different app',()=>{
     const proof=section('proof');

@@ -5,8 +5,8 @@ import { startServer, launchOptions } from './harness.js';
 /**
  * The storefront at "/" and The Blueprint's page at /blueprint/, driven in a real browser from a 320px phone to a 1440px
  * desktop: both products render with their screenshots, nothing overflows sideways, every button is a full touch target,
- * the first button is on a phone's first screen (an in-app browser's shorter one included), the menus work with JavaScript
- * off, each product link goes where it says, and neither page makes a third-party request.
+ * the way to the offers is on a phone's first screen (an in-app browser's shorter one included), the menus work with
+ * JavaScript off, each product link goes where it says, and neither page makes a third-party request.
  */
 const SIZES = [[320, 640], [360, 740], [390, 844], [390, 664], [430, 932], [768, 1024], [1024, 900], [1440, 900]];
 /* Where the first button has to be on the first screen without scrolling: the phones people buy on (390x664 is the same
@@ -45,41 +45,55 @@ const touchTargets = () => [...document.querySelectorAll('.st-brand, .st-nav > a
     .filter((el) => el.getClientRects().length > 0)
     .map((el) => { const r = el.getBoundingClientRect(); return { what: el.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; });
 
-describe('/ sells Bedroom Athlete and The Blueprint', () => {
+describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete and The Blueprint', () => {
     for (const [w, h] of SIZES) {
-        test(`${w}x${h}: two cards with loaded screenshots, a price and a button each, the button before the screenshots, no sideways scroll`, async () => {
+        test(`${w}x${h}: the jump to the offers is on the first screen; two cards with a price and a button each; both narratives' screenshots load; no sideways scroll`, async () => {
             const page = await open('/', w, h);
             try {
-                await loadImages(page, 'article.card img');
+                await loadImages(page, '.narr img');
                 const targets = await page.evaluate(touchTargets);
                 const m = await page.evaluate(() => {
                     const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
                     const cs = (el) => getComputedStyle(el);
+                    const jump = document.querySelector('.hero .jump');
                     const cards = [...document.querySelectorAll('article.card')].map((c) => {
                         const btn = c.querySelector('a.pbtn');
                         return {
-                            label: c.querySelector('.card-label').textContent.trim(), title: c.querySelector('h2').textContent.trim(),
+                            label: c.querySelector('.card-label').textContent.trim(), title: c.querySelector('h3').textContent.trim(),
                             price: c.querySelector('.price').textContent.trim(), btn: btn.textContent.trim(), href: btn.getAttribute('href'),
                             priceLineTops: [...c.querySelectorAll('.price-lines span')].map((s) => Math.round(s.getBoundingClientRect().top)),
-                            card: box(c), button: box(btn), media: box(c.querySelector('.card-media')),
-                            imgs: [...c.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
+                            card: box(c), button: box(btn), more: box(c.querySelector('.card-more')),
                             btnBg: cs(btn).backgroundColor, btnFg: cs(btn).color, btnRadius: cs(btn).borderTopLeftRadius,
                             cardBg: cs(c).backgroundColor, cardRadius: cs(c).borderTopLeftRadius, stripe: cs(c).borderTopColor, stripeW: cs(c).borderTopWidth,
                         };
                     });
+                    const narrs = [...document.querySelectorAll('section.narr')].map((n) => ({
+                        id: n.id, imgs: [...n.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
+                        btn: n.querySelector('a.pbtn').getAttribute('href'), btnH: Math.round(n.querySelector('a.pbtn').getBoundingClientRect().height),
+                        btnBg: cs(n.querySelector('a.pbtn')).backgroundColor,
+                    }));
                     return {
-                        cards, scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+                        jump: { text: jump.textContent.trim(), href: jump.getAttribute('href'), box: box(jump) },
+                        cards, narrs, buys: [...document.querySelectorAll('a.pbtn')].map((a) => a.getAttribute('href')),
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
                         bodyBg: cs(document.body).backgroundColor, bodyFg: cs(document.body).color, bodyFont: cs(document.body).fontFamily,
                         h1Font: cs(document.querySelector('h1')).fontFamily, h1Case: cs(document.querySelector('h1')).textTransform,
                         fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`),
                         menu: document.querySelector('.st-menu').getClientRects().length > 0, nav: document.querySelector('.st-nav').getClientRects().length > 0,
                     };
                 });
-                expect(m.cards.map((c) => [c.label, c.title, c.href])).toEqual([['01 / The Mindset', 'Bedroom Athlete', BA], ['02 / The Training', 'The Blueprint', '/blueprint/']]);
-                expect(m.cards[0].price).toBe('$29One-time payment for full access Free preview');
-                expect(m.cards[1].price).toBe('$99One-time payment No subscription');
+                /* A reader who is ready to buy is one tap from the offers at every size, the smallest phone included. */
+                expect(m.jump).toMatchObject({ text: 'Meet your coaching team ↓', href: '#team' });
+                expect(m.jump.box.h).toBeGreaterThanOrEqual(44);
+                expect(m.jump.box.bottom, 'the jump to the offers is below the first screen').toBeLessThanOrEqual(h);
+                expect(m.cards.map((c) => [c.label, c.title, c.href])).toEqual([['01 · Your mindset coach', 'Bedroom Athlete', BA], ['02 · Your trainer', 'The Blueprint', '/blueprint/']]);
+                expect(m.cards[0].price).toBe('$29One-time payment No subscription Future updates included Free preview');
+                expect(m.cards[1].price).toBe('$99One-time payment No subscription Future updates included');
                 for (const c of m.cards) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
-                expect(m.cards.map((c) => c.btn)).toEqual(['Start reading free', 'Explore the training app']);
+                expect(m.cards.map((c) => c.btn)).toEqual(['Start reading free', 'Explore your training program']);
+                /* Every purchase button goes to one of the two products. */
+                expect(m.buys).toEqual([BA, '/blueprint/', BA, '/blueprint/']);
+                expect(m.narrs.map((n) => [n.id, n.btn, n.imgs])).toEqual([['bedroom-athlete', BA, [true, true]], ['blueprint', '/blueprint/', [true, true]]]);
                 /* The palette: a near-black ground, off-white text, a red accent for the mindset and a blue one for the training,
                    pure white on both buttons, 8px cards and 4px buttons; Barlow Condensed headings, Barlow text, both served here. */
                 expect(m.bodyBg).toBe('rgb(11, 14, 20)');
@@ -89,20 +103,19 @@ describe('/ sells Bedroom Athlete and The Blueprint', () => {
                 expect(m.h1Case).toBe('uppercase');
                 for (const f of ['Barlow 400', 'Barlow 700', 'Barlow Condensed 700', 'Barlow Condensed 800']) expect(m.fonts, `${f} did not load`).toContain(f);
                 expect(m.cards.map((c) => [c.btnBg, c.stripe])).toEqual([['rgb(220, 53, 69)', 'rgb(220, 53, 69)'], ['rgb(37, 99, 235)', 'rgb(37, 99, 235)']]);
+                expect(m.narrs.map((n) => n.btnBg)).toEqual(['rgb(220, 53, 69)', 'rgb(37, 99, 235)']);
+                for (const n of m.narrs) expect(n.btnH, n.id).toBeGreaterThanOrEqual(44);
                 for (const c of m.cards) {
                     expect([c.btnFg, c.btnRadius, c.cardBg, c.cardRadius, c.stripeW], c.title).toEqual(['rgb(255, 255, 255)', '4px', 'rgb(20, 25, 35)', '8px', '4px']);
-                    expect(c.imgs, `${c.title} screenshots`).toEqual([true, true]);
                     expect(c.button.h, c.title).toBeGreaterThanOrEqual(44);
-                    expect(c.button.bottom, `${c.title}: the button must come before the screenshots`).toBeLessThanOrEqual(c.media.top);
+                    expect(c.more.h, `${c.title}: the link to its story`).toBeGreaterThanOrEqual(44);
+                    expect(c.button.bottom, `${c.title}: the button must come before the link to its story`).toBeLessThanOrEqual(c.more.top);
                     expect(c.card.left >= 0 && c.card.right <= m.innerW, `${c.title} card is cut off`).toBe(true);
                 }
-                if (FIRST_SCREEN.has(`${w}x${h}`)) expect(m.cards[0].button.bottom, 'the first button is below the first screen').toBeLessThanOrEqual(h);
                 if (w >= 860) {
-                    /* Side by side, with the prices, buttons and screenshot panels on one line, and on a laptop both buttons on the first screen. */
+                    /* Side by side, with the buttons on one line. */
                     expect(Math.abs(m.cards[0].card.top - m.cards[1].card.top)).toBeLessThanOrEqual(1);
                     expect(Math.abs(m.cards[0].button.top - m.cards[1].button.top), 'the buttons are not on one line').toBeLessThanOrEqual(1);
-                    expect(Math.abs(m.cards[0].media.top - m.cards[1].media.top), 'the screenshot panels are not on one line').toBeLessThanOrEqual(1);
-                    expect(m.cards[1].button.bottom).toBeLessThanOrEqual(h);
                 } else {
                     expect(m.cards[1].card.top).toBeGreaterThan(m.cards[0].card.bottom);
                 }
@@ -117,6 +130,18 @@ describe('/ sells Bedroom Athlete and The Blueprint', () => {
         }, 60_000);
     }
 
+    test('the hero jump lands on the cards, and each card links down to its full story', async () => {
+        const page = await open('/', 390, 844, { reducedMotion: 'reduce' });
+        try {
+            await page.click('.hero .jump');
+            await page.waitForFunction(() => location.hash === '#team' && Math.abs(document.getElementById('team').getBoundingClientRect().top) < 40, null, { timeout: 15_000 });
+            for (const slug of ['bedroom-athlete', 'blueprint']) {
+                await page.click(`article.card a.card-more[href="#${slug}"]`);
+                await page.waitForFunction((s) => location.hash === `#${s}` && Math.abs(document.getElementById(s).getBoundingClientRect().top) < 40, slug, { timeout: 15_000 });
+            }
+        } finally { await page.close(); }
+    }, 60_000);
+
     test('the Blueprint card leads to the sales page, and its checkout offer is there', async () => {
         const page = await open('/', 390, 844);
         try {
@@ -126,15 +151,12 @@ describe('/ sells Bedroom Athlete and The Blueprint', () => {
         } finally { await page.close(); }
     }, 60_000);
 
-    test('the whole Bedroom Athlete card, screenshots included, opens the book on its own site', async () => {
+    test('the Bedroom Athlete card button opens the book on its own site', async () => {
         const page = await open('/', 390, 844);
         try {
             /* Answered here, so the test never reaches the live book. */
             await page.route(`${BA}**`, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Bedroom Athlete</title>' }));
-            const media = page.locator('article.card.mindset .card-media');
-            await media.scrollIntoViewIfNeeded();
-            const b = await media.boundingBox();
-            await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);   // the screenshots, not the button: the button's link covers the card
+            await page.click(`article.card.mindset a.pbtn[href="${BA}"]`);
             await page.waitForURL(BA, { timeout: 15_000 });
             expect(await page.title()).toBe('Bedroom Athlete');
         } finally { await page.close(); }

@@ -29,9 +29,9 @@ import { openApp } from './harness.js';
  * sells to them, which is a worse bug than the one being fixed.
  */
 
-const SALES = 'The Blueprint | Sexual performance training app by Coach Tee';
+const SALES = 'The Blueprint: Training App to Last Longer and Get Harder';
 /* "/" is now the Coach Tee storefront; the Blueprint sales page lives at /blueprint/. */
-const STORE = 'Coach Tee | Bedroom Athlete and The Blueprint';
+const STORE = 'Harder Erections, Lasting Longer, Better Sex | Coach Tee';
 const APP = 'THE BLUEPRINT | Session Pilot';
 
 /** Land at `entry`, let any client-side forward settle, report where we are. */
