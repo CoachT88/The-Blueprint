@@ -103,21 +103,21 @@ const IMAGES = [
   .p1{left:38px;top:92px} .p2{left:236px;top:58px}</style>
 <div class="in">
   <div class="brand"><span class="mk">CT</span><span>Coach Tee</span></div>
-  <div><div class="bars"><i></i><i></i></div><p class="eyebrow">Sexual health &amp; performance</p><h1>Sexual performance is built, not improvised.</h1></div>
-  <div class="foot"><span class="chip m"><small>01 / The Mindset</small><b>Bedroom Athlete</b></span><span class="chip t"><small>02 / The Training</small><b>The Blueprint</b></span></div>
+  <div><div class="bars"><i></i><i></i></div><p class="eyebrow">Sexual health &amp; performance</p><h1>Harder erections. Lasting longer. Better sex.</h1><p class="tag">Meet your coaching team.</p></div>
+  <div class="foot"><span class="chip m"><small>01 · Your mindset coach</small><b>Bedroom Athlete</b></span><span class="chip t"><small>02 · Your trainer</small><b>The Blueprint</b></span></div>
 </div>
 <div class="stage">
   <div class="phone p1"><img src="${shot('ba-jersey-480.jpg')}" alt=""></div>
   <div class="phone p2"><img src="${shot('app-today-480.jpg')}" alt=""></div>
 </div>` },
   { file: 'og-blueprint.jpg', w: 1200, h: 630, html: `
-<style>${COACH_CSS} h1{font-size:98px;white-space:nowrap}
+<style>${COACH_CSS} h1{font-size:98px;white-space:nowrap} .tag{font-size:30px;max-width:22em} .sub{max-width:32ch}
   .stage{background:radial-gradient(70% 70% at 55% 100%,rgba(37,99,235,.24),transparent 70%)}
   .p1{left:34px;top:98px} .p2{left:234px;top:56px}</style>
 <div class="in">
   <div class="brand"><span class="mk">CT</span><span>Coach Tee</span></div>
-  <div><p class="eyebrow" style="color:#60A5FA">02 / The Training</p><h1>The Blueprint</h1><p class="tag">Train with purpose.</p>
-    <p class="sub">A structured training app with guided routines, daily habits, recovery tools and progress tracking.</p></div>
+  <div><p class="eyebrow" style="color:#60A5FA">02 · Your trainer</p><h1>The Blueprint</h1><p class="tag">Stop guessing how to get harder and last longer.</p>
+    <p class="sub">A structured training system: pick your goal, follow guided routines, know when to recover and track what changes.</p></div>
   <div class="foot"><span class="chip plain">One-time payment</span><span class="chip plain">No subscription</span></div>
 </div>
 <div class="stage">

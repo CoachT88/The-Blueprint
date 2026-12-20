@@ -1,12 +1,85 @@
 {
-  "_note": "The catalogue: every product on the storefront, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card and the navigation link to `url` and nothing is generated here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card links there and the generator keeps that page's header, footer links and reviews in step. Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
+  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the story, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The story, the letter and the narratives are approved word for word: change them only with the owner's approval. Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
-    "eyebrow": "Sexual health & performance",
-    "heading": "Sexual performance is built, not improvised.",
-    "intro": "Develop the mindset, habits and training practices that support better sexual health and performance.",
+    "meta": {
+      "title": "Harder Erections, Lasting Longer, Better Sex | Coach Tee",
+      "description": "Premature ejaculation, weak erections or erectile dysfunction worries? Meet your coaching team: Bedroom Athlete ($29, free preview) and The Blueprint app ($99).",
+      "ogTitle": "Think like an athlete. Prepare like an athlete. | Coach Tee",
+      "ogDescription": "Bedroom Athlete is your mindset coach. The Blueprint is your trainer. One-time payments, no subscription, future updates included.",
+      "imageAlt": "Coach Tee: Harder erections. Lasting longer. Better sex. Meet your coaching team, Bedroom Athlete and The Blueprint."
+    },
+    "eyebrow": "Coach Tee · Sexual health & performance",
+    "heading": "Harder erections. Lasting longer. Better sex.",
+    "intro": "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
+    "jump": "Meet your coaching team",
+    "priceNote": "Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription",
+    "storyHeading": "What separates an athlete from someone who just plays the game?",
+    "story": [
+      "Some of the greatest players in basketball history didn't stop at a performance trainer. They also worked with a mindfulness coach, someone whose whole job was how they thought, focused and handled pressure.",
+      "They didn't bring either one in because they were losing. They kept investing in both while they were winning championships.",
+      "Already the best in the world, they still treated the mind as something to train, the same way they trained the body.",
+      "Now think about yourself.",
+      "If an athlete consistently missed practice, neglected his health, ignored his weaknesses and never reviewed his game film, would you be surprised if his performance became inconsistent?",
+      "So why do we approach the bedroom differently?",
+      "When you finish too quickly, lose your erection or have a bad night, what do you do with that experience? Do you study it, or do you spend the next few days beating yourself up over it?",
+      "When you have a great night, do you understand what contributed to it, or are you just hoping you can do it again?",
+      "I'm asking because I've struggled in the bedroom too."
+    ],
+    "letter": [
+      "I remember how defeated I felt after a sexual encounter I'd been looking forward to didn't go as planned.",
+      "What made it even more frustrating was that I could remember a time when I didn't struggle with my erections or controlling when I finished.",
+      "I kept asking myself, what happened to me?",
+      "I genuinely felt like something was broken.",
+      "But eventually, I began to recognize something I'd never considered before.",
+      "**I'd been training without realizing it.**",
+      "The habits I'd developed, the things I'd repeatedly done and the way I'd approached sex were all influencing my performance. I just hadn't been intentional about any of it.",
+      "That realization changed how I saw myself and how I approached my sexual health.",
+      "I stopped seeing myself as broken and started seeing myself as untrained.",
+      "That's where the Bedroom Athlete philosophy was born."
+    ],
+    "pullQuote": "Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.",
+    "signature": "Coach Tee",
+    "teamLead": [
+      "That's what becoming a Bedroom Athlete is about.",
+      "I don't want you spending years feeling defined by a problem you're experiencing.",
+      "Whether you're struggling with premature ejaculation, erectile dysfunction, weak erections or you're already performing well and want to maintain it, I want to challenge how you see yourself.",
+      "And just like the greats, you don't have to figure everything out on your own."
+    ],
+    "teamHeading": "Meet your coaching team.",
+    "decideHeading": "Which coach do you need first?",
+    "decide": [
+      {
+        "title": "Start with Bedroom Athlete if…",
+        "product": "bedroom-athlete",
+        "items": [
+          "you've tried exercises, pills or tips and keep ending up in the same place",
+          "overthinking, pressure or one bad night keeps getting in your head",
+          "you want to understand your performance before you change your routine"
+        ]
+      },
+      {
+        "title": "Start with The Blueprint if…",
+        "product": "blueprint",
+        "items": [
+          "you already know you want to train, and you want to know what to do today",
+          "you're tired of piecing routines together from videos and forums",
+          "you want to see your progress over weeks and months"
+        ]
+      },
+      {
+        "title": "Choose both if…",
+        "items": [
+          "you want the full approach: Bedroom Athlete for how you think, The Blueprint for how you train. Each works on its own, so start with either and add the other whenever you're ready."
+        ]
+      }
+    ],
     "closingHeading": "One coach. Two paths.",
-    "closing": "Change how you think. Change how you train. Use either product independently or together.",
+    "closing": [
+      "Bedroom Athlete helps you find what you may have been overlooking for years. The Blueprint replaces random routines with a structured training system. Start with either, or use both.",
+      "Stop approaching your sexual health as something that only deserves attention when something goes wrong. Start treating it as something worth investing in throughout your life.",
+      "**Think like an athlete. Prepare like an athlete.**"
+    ],
     "contactEmail": "Therealcoachtee@gmail.com"
   },
   "products": [
@@ -17,13 +90,27 @@
       "url": "https://bedroomathlete.theblueprint.site/",
       "accent": "mindset",
       "number": "01",
-      "label": "The Mindset",
+      "role": "Your mindset coach",
       "tagline": "You're not broken. You're untrained.",
-      "blurb": "An interactive book featuring 15 principles and practical tools to change how you approach sexual health and performance.",
+      "blurb": "An interactive book: 15 principles, 4 stages and a built-in tool in every chapter, to change how you approach lasting longer, erections and your sexual health.",
       "kindOf": "The interactive book",
       "price": "$29",
-      "priceLines": ["One-time payment for full access", "Free preview"],
+      "priceLines": ["One-time payment", "No subscription", "Future updates included", "Free preview"],
       "cta": "Start reading free",
+      "more": "Why a mindset coach?",
+      "narrative": [
+        "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation. You've probably come across countless exercises, supplements and techniques.",
+        "But when was the last time you questioned the way you were approaching the problem itself?",
+        "What if you've been asking the wrong questions?",
+        "What if the things you've been overlooking have more to do with your performance than you realize?",
+        "That's why I created Bedroom Athlete.",
+        "Through 15 carefully curated principles and interactive tools, I'm going to challenge the way you think about your sexual health, your preparation, your experiences and yourself.",
+        "It's organized in four stages, with a built-in tool in every chapter, from the Foundation Audit to the Proof Bank. Start reading free, and unlock the full playbook when you're ready.",
+        "And you don't need to be struggling to benefit from a change in perspective. The greats didn't wait until they started losing to work on their mindset.",
+        "It's your personal mindset playbook: something you can return to whenever your game needs recalibration."
+      ],
+      "closingLines": ["**You're not broken. You're untrained.**", "15 principles. 4 stages. A built-in tool in every chapter."],
+      "priceTerms": "One-time payment · No subscription · Future updates included",
       "media": [
         { "src": "/img/ba-jersey-480.jpg", "width": 480, "height": 862, "alt": "Bedroom Athlete's kickoff: Coach Tee asks what name to print on the back of your jersey." },
         { "src": "/img/ba-unlearning-480.jpg", "width": 480, "height": 1039, "alt": "The Unlearning, a tap-to-flip exercise in Principle 1 that turns beliefs you were taught into what athletes know." }
@@ -35,13 +122,29 @@
       "kind": "hand",
       "accent": "training",
       "number": "02",
-      "label": "The Training",
-      "tagline": "Train with purpose.",
-      "blurb": "A structured training app with guided routines, daily habits, recovery tools and progress tracking.",
+      "role": "Your trainer",
+      "tagline": "Stop collecting exercises. Start following a training system.",
+      "blurb": "A training app that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.",
       "kindOf": "The training app",
       "price": "$99",
-      "priceLines": ["One-time payment", "No subscription"],
-      "cta": "Explore the training app",
+      "priceLines": ["One-time payment", "No subscription", "Future updates included"],
+      "cta": "Explore your training program",
+      "more": "Why a trainer?",
+      "narrative": [
+        "The greats never lacked exercises or the will to work hard. What a great trainer gave them was structure and direction behind the work.",
+        "Now think about your own training.",
+        "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation, erectile dysfunction or increasing your length and girth.",
+        "But what does your actual training schedule look like?",
+        "Do you know what to work on today? When to increase your workload? When to recover? How to recognize when something needs adjusting?",
+        "Or are you still putting together pieces of information from different people and hoping you're doing the right things?",
+        "That's why I built The Blueprint.",
+        "A structured training system that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.",
+        "Pick your goal and your starting difficulty, and the app builds your week around them, rest days included. Move sessions to fit your schedule. Change goals and your progress stays saved. Log your sessions, erection quality and measurements, and over weeks and months you start to see what changes when you sleep, train and recover differently. When a question comes up mid-week, ask Coach Tee AI, the app's AI coach.",
+        "Whether you're working toward lasting longer, harder erections, better control, length and girth goals or maintaining your current performance, you have a system to help guide your preparation.",
+        "Your days of having to organize everything yourself don't have to continue."
+      ],
+      "closingLines": ["**Stop collecting exercises. Start following a training system.**"],
+      "priceTerms": "One-time payment · No subscription · Future updates included",
       "media": [
         { "src": "/img/app-today-480.jpg", "width": 480, "height": 1003, "alt": "The Blueprint's Today screen: the day's session, your week at a glance and hydration." },
         { "src": "/img/app-sessions-480.jpg", "width": 480, "height": 887, "alt": "The Blueprint's session menu: difficulty levels, length, girth, stamina and blood flow, and recovery." }
