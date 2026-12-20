@@ -47,53 +47,63 @@ const touchTargets = () => [...document.querySelectorAll('.st-brand, .st-nav > a
 
 describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete and The Blueprint', () => {
     for (const [w, h] of SIZES) {
-        test(`${w}x${h}: the jump to the offers is on the first screen; two cards with a price and a button each; both narratives' screenshots load; no sideways scroll`, async () => {
+        test(`${w}x${h}: the jump to the offers is on the first screen; each product is one complete column, side by side from 960px and stacked below with a switcher; screenshots load; no sideways scroll`, async () => {
             const page = await open('/', w, h);
             try {
-                await loadImages(page, '.narr img');
+                await loadImages(page, '.prod img');
                 const targets = await page.evaluate(touchTargets);
                 const m = await page.evaluate(() => {
                     const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
                     const cs = (el) => getComputedStyle(el);
                     const jump = document.querySelector('.hero .jump');
-                    const cards = [...document.querySelectorAll('article.card')].map((c) => {
-                        const btn = c.querySelector('a.pbtn');
+                    const cols = [...document.querySelectorAll('#team .cols > article.prod')].map((col) => {
+                        const c = col.querySelector('.card'), btn = c.querySelector('a.pbtn'), last = col.querySelector('.prod-close a.pbtn');
                         return {
+                            id: col.id, col: box(col),
                             label: c.querySelector('.card-label').textContent.trim(), title: c.querySelector('h3').textContent.trim(),
                             price: c.querySelector('.price').textContent.trim(), btn: btn.textContent.trim(), href: btn.getAttribute('href'),
                             priceLineTops: [...c.querySelectorAll('.price-lines span')].map((s) => Math.round(s.getBoundingClientRect().top)),
-                            card: box(c), button: box(btn), more: box(c.querySelector('.card-more')),
+                            card: box(c), button: box(btn), text: box(col.querySelector('.prod-text')), media: box(col.querySelector('.prod-media')), last: box(last),
+                            lastHref: last.getAttribute('href'), lastBg: cs(last).backgroundColor,
+                            imgs: [...col.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
                             btnBg: cs(btn).backgroundColor, btnFg: cs(btn).color, btnRadius: cs(btn).borderTopLeftRadius,
                             cardBg: cs(c).backgroundColor, cardRadius: cs(c).borderTopLeftRadius, stripe: cs(c).borderTopColor, stripeW: cs(c).borderTopWidth,
                         };
                     });
-                    const narrs = [...document.querySelectorAll('section.narr')].map((n) => ({
-                        id: n.id, imgs: [...n.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
-                        btn: n.querySelector('a.pbtn').getAttribute('href'), btnH: Math.round(n.querySelector('a.pbtn').getBoundingClientRect().height),
-                        btnBg: cs(n.querySelector('a.pbtn')).backgroundColor,
-                    }));
+                    const nav = document.querySelector('#team .pnav');
                     return {
                         jump: { text: jump.textContent.trim(), href: jump.getAttribute('href'), box: box(jump) },
-                        cards, narrs, buys: [...document.querySelectorAll('a.pbtn')].map((a) => a.getAttribute('href')),
+                        story: box(document.getElementById('story')), lead: box(document.querySelector('#team .prose')),
+                        nav: nav.getClientRects().length > 0 ? [...nav.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), text: [...a.children].map((c) => c.textContent.trim()).join(' '), ...box(a) })) : null,
+                        cols, buys: [...document.querySelectorAll('a.pbtn')].map((a) => a.getAttribute('href')),
                         scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
                         bodyBg: cs(document.body).backgroundColor, bodyFg: cs(document.body).color, bodyFont: cs(document.body).fontFamily,
                         h1Font: cs(document.querySelector('h1')).fontFamily, h1Case: cs(document.querySelector('h1')).textTransform,
                         fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`),
-                        menu: document.querySelector('.st-menu').getClientRects().length > 0, nav: document.querySelector('.st-nav').getClientRects().length > 0,
+                        menu: document.querySelector('.st-menu').getClientRects().length > 0, stNav: document.querySelector('.st-nav').getClientRects().length > 0,
                     };
                 });
                 /* A reader who is ready to buy is one tap from the offers at every size, the smallest phone included. */
                 expect(m.jump).toMatchObject({ text: 'Meet your coaching team ↓', href: '#team' });
                 expect(m.jump.box.h).toBeGreaterThanOrEqual(44);
                 expect(m.jump.box.bottom, 'the jump to the offers is below the first screen').toBeLessThanOrEqual(h);
-                expect(m.cards.map((c) => [c.label, c.title, c.href])).toEqual([['01 · Your mindset coach', 'Bedroom Athlete', BA], ['02 · Your trainer', 'The Blueprint', '/blueprint/']]);
-                expect(m.cards[0].price).toBe('$29One-time payment No subscription Future updates included Free preview');
-                expect(m.cards[1].price).toBe('$99One-time payment No subscription Future updates included');
-                for (const c of m.cards) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
-                expect(m.cards.map((c) => c.btn)).toEqual(['Start reading free', 'Explore your training program']);
-                /* Every purchase button goes to one of the two products. */
-                expect(m.buys).toEqual([BA, '/blueprint/', BA, '/blueprint/']);
-                expect(m.narrs.map((n) => [n.id, n.btn, n.imgs])).toEqual([['bedroom-athlete', BA, [true, true]], ['blueprint', '/blueprint/', [true, true]]]);
+                /* The introduction and the story stand above both columns. */
+                for (const c of m.cols) expect(c.col.top, c.id).toBeGreaterThan(m.lead.bottom);
+                expect(m.story.bottom).toBeLessThan(m.lead.top);
+                expect(m.cols.map((c) => [c.id, c.label, c.title, c.href])).toEqual([
+                    ['bedroom-athlete', '01 · Your mindset coach', 'Bedroom Athlete', BA], ['blueprint', '02 · Your trainer', 'The Blueprint', '/blueprint/']]);
+                expect(m.cols[0].price).toBe('$29One-time payment No subscription Future updates included Free preview');
+                expect(m.cols[1].price).toBe('$99One-time payment No subscription Future updates included');
+                for (const c of m.cols) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
+                expect(m.cols.map((c) => c.btn)).toEqual(['Start reading free', 'Explore your training program']);
+                /* Every purchase button goes to one of the two products, each column repeating its own. */
+                expect(m.buys).toEqual([BA, BA, '/blueprint/', '/blueprint/']);
+                expect(m.cols.map((c) => [c.lastHref, c.imgs])).toEqual([[BA, [true, true]], ['/blueprint/', [true, true]]]);
+                /* Inside a column: card, narrative, screenshots, then the closing button, top to bottom, all within the column. */
+                for (const c of m.cols) {
+                    expect(c.card.bottom <= c.text.top && c.text.bottom <= c.media.top && c.media.bottom <= c.last.top, `${c.id}: out of order`).toBe(true);
+                    for (const part of [c.card, c.text, c.media, c.last]) expect(part.left >= c.col.left && part.right <= c.col.right, `${c.id}: a part leaves its column`).toBe(true);
+                }
                 /* The palette: a near-black ground, off-white text, a red accent for the mindset and a blue one for the training,
                    pure white on both buttons, 8px cards and 4px buttons; Barlow Condensed headings, Barlow text, both served here. */
                 expect(m.bodyBg).toBe('rgb(11, 14, 20)');
@@ -102,25 +112,30 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                 expect(m.h1Font).toMatch(/^"?Barlow Condensed/);
                 expect(m.h1Case).toBe('uppercase');
                 for (const f of ['Barlow 400', 'Barlow 700', 'Barlow Condensed 700', 'Barlow Condensed 800']) expect(m.fonts, `${f} did not load`).toContain(f);
-                expect(m.cards.map((c) => [c.btnBg, c.stripe])).toEqual([['rgb(220, 53, 69)', 'rgb(220, 53, 69)'], ['rgb(37, 99, 235)', 'rgb(37, 99, 235)']]);
-                expect(m.narrs.map((n) => n.btnBg)).toEqual(['rgb(220, 53, 69)', 'rgb(37, 99, 235)']);
-                for (const n of m.narrs) expect(n.btnH, n.id).toBeGreaterThanOrEqual(44);
-                for (const c of m.cards) {
+                expect(m.cols.map((c) => [c.btnBg, c.stripe, c.lastBg])).toEqual([['rgb(220, 53, 69)', 'rgb(220, 53, 69)', 'rgb(220, 53, 69)'], ['rgb(37, 99, 235)', 'rgb(37, 99, 235)', 'rgb(37, 99, 235)']]);
+                for (const c of m.cols) {
                     expect([c.btnFg, c.btnRadius, c.cardBg, c.cardRadius, c.stripeW], c.title).toEqual(['rgb(255, 255, 255)', '4px', 'rgb(20, 25, 35)', '8px', '4px']);
                     expect(c.button.h, c.title).toBeGreaterThanOrEqual(44);
-                    expect(c.more.h, `${c.title}: the link to its story`).toBeGreaterThanOrEqual(44);
-                    expect(c.button.bottom, `${c.title}: the button must come before the link to its story`).toBeLessThanOrEqual(c.more.top);
-                    expect(c.card.left >= 0 && c.card.right <= m.innerW, `${c.title} card is cut off`).toBe(true);
+                    expect(c.last.h, c.title).toBeGreaterThanOrEqual(44);
+                    expect(c.col.left >= 0 && c.col.right <= m.innerW, `${c.title} column is cut off`).toBe(true);
                 }
-                if (w >= 860) {
-                    /* Side by side, with the buttons on one line. */
-                    expect(Math.abs(m.cards[0].card.top - m.cards[1].card.top)).toBeLessThanOrEqual(1);
-                    expect(Math.abs(m.cards[0].button.top - m.cards[1].button.top), 'the buttons are not on one line').toBeLessThanOrEqual(1);
+                if (w >= 960) {
+                    /* Desktop: two equal columns side by side, the cards' buttons on one line, and no switcher. */
+                    const [a, b] = m.cols;
+                    expect(Math.abs(a.col.w - b.col.w), 'the columns are not equal').toBeLessThanOrEqual(1);
+                    expect(b.col.left).toBeGreaterThan(a.col.right);
+                    expect(Math.abs(a.col.top - b.col.top)).toBeLessThanOrEqual(1);
+                    expect(Math.abs(a.button.top - b.button.top), 'the buttons are not on one line').toBeLessThanOrEqual(1);
+                    expect(m.nav).toBeNull();
                 } else {
-                    expect(m.cards[1].card.top).toBeGreaterThan(m.cards[0].card.bottom);
+                    /* Phone and tablet: two complete product sections, one after the other, and a switcher to either. */
+                    expect(m.cols[1].col.top).toBeGreaterThan(m.cols[0].last.bottom);
+                    expect(m.nav.map((n) => [n.href, n.text])).toEqual([['#bedroom-athlete', '01 · Your mindset coach Bedroom Athlete'], ['#blueprint', '02 · Your trainer The Blueprint']]);
+                    for (const n of m.nav) expect(n.h >= 44 && n.w >= 44 && n.right <= m.innerW, `switcher link ${n.href} is ${n.w}x${n.h}`).toBe(true);
+                    expect(m.nav[0].bottom).toBeLessThan(m.cols[0].col.top);
                 }
                 /* Below 960px the products, Customer access and help live in one Menu; from 960px they are in the bar. */
-                expect([m.menu, m.nav]).toEqual(w < 960 ? [true, false] : [false, true]);
+                expect([m.menu, m.stNav]).toEqual(w < 960 ? [true, false] : [false, true]);
                 for (const t of targets) expect(t.h >= 44 && t.w >= 44, `"${t.what}" is ${t.w}x${t.h}, under 44px`).toBe(true);
                 expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
                 expect(page.foreign, 'a third-party request was made').toEqual([]);
@@ -130,13 +145,13 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
         }, 60_000);
     }
 
-    test('the hero jump lands on the cards, and each card links down to its full story', async () => {
+    test('the hero jump lands on the team, and on a phone the switcher goes straight to either product', async () => {
         const page = await open('/', 390, 844, { reducedMotion: 'reduce' });
         try {
             await page.click('.hero .jump');
             await page.waitForFunction(() => location.hash === '#team' && Math.abs(document.getElementById('team').getBoundingClientRect().top) < 40, null, { timeout: 15_000 });
-            for (const slug of ['bedroom-athlete', 'blueprint']) {
-                await page.click(`article.card a.card-more[href="#${slug}"]`);
+            for (const slug of ['blueprint', 'bedroom-athlete']) {
+                await page.click(`#team .pnav a[href="#${slug}"]`);
                 await page.waitForFunction((s) => location.hash === `#${s}` && Math.abs(document.getElementById(s).getBoundingClientRect().top) < 40, slug, { timeout: 15_000 });
             }
         } finally { await page.close(); }
@@ -145,7 +160,7 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
     test('the Blueprint card leads to the sales page, and its checkout offer is there', async () => {
         const page = await open('/', 390, 844);
         try {
-            await page.click('article.card a.pbtn[href="/blueprint/"]');
+            await page.click('article.prod .card a.pbtn[href="/blueprint/"]');
             await page.waitForURL((u) => u.pathname === '/blueprint/', { timeout: 15_000 });
             expect(await page.locator('#get').count()).toBeGreaterThan(0);
         } finally { await page.close(); }
@@ -156,7 +171,7 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
         try {
             /* Answered here, so the test never reaches the live book. */
             await page.route(`${BA}**`, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Bedroom Athlete</title>' }));
-            await page.click(`article.card.mindset a.pbtn[href="${BA}"]`);
+            await page.click(`article.prod.mindset .card a.pbtn[href="${BA}"]`);
             await page.waitForURL(BA, { timeout: 15_000 });
             expect(await page.title()).toBe('Bedroom Athlete');
         } finally { await page.close(); }

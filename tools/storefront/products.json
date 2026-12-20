@@ -1,5 +1,5 @@
 {
-  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the story, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The story, the letter and the narratives are approved word for word: change them only with the owner's approval. Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
+  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the story, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The story, the letter and the narratives are approved word for word: change them only with the owner's approval. Named athletes and coaches appear only in ordinary paragraphs of the story and the narratives: never in a heading, title, tagline, blurb, pull quote, closing line, button, image description, metadata or link preview, and never in bold. referencesNote, in the footer, says they are historical examples and do not endorse anything (tests/storefront.test.js holds all of that). Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
     "meta": {
@@ -16,9 +16,9 @@
     "priceNote": "Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription",
     "storyHeading": "What separates an athlete from someone who just plays the game?",
     "story": [
-      "Some of the greatest players in basketball history didn't stop at a performance trainer. They also worked with a mindfulness coach, someone whose whole job was how they thought, focused and handled pressure.",
-      "They didn't bring either one in because they were losing. They kept investing in both while they were winning championships.",
-      "Already the best in the world, they still treated the mind as something to train, the same way they trained the body.",
+      "Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?",
+      "They also both worked with a performance trainer named Tim Grover.",
+      "Two of the greatest athletes to ever play the game understood that there was value in developing both the mind and the body. Even when they were winning championships, they continued investing in their preparation.",
       "Now think about yourself.",
       "If an athlete consistently missed practice, neglected his health, ignored his weaknesses and never reviewed his game film, would you be surprised if his performance became inconsistent?",
       "So why do we approach the bedroom differently?",
@@ -80,6 +80,7 @@
       "Stop approaching your sexual health as something that only deserves attention when something goes wrong. Start treating it as something worth investing in throughout your life.",
       "**Think like an athlete. Prepare like an athlete.**"
     ],
+    "referencesNote": "The athletes and coaches named on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.",
     "contactEmail": "Therealcoachtee@gmail.com"
   },
   "products": [
@@ -97,8 +98,11 @@
       "price": "$29",
       "priceLines": ["One-time payment", "No subscription", "Future updates included", "Free preview"],
       "cta": "Start reading free",
-      "more": "Why a mindset coach?",
       "narrative": [
+        "Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.",
+        "Think about that.",
+        "Even at their level, there was value in having someone help them develop a different perspective on their game.",
+        "Now imagine what a different perspective could mean for you.",
         "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation. You've probably come across countless exercises, supplements and techniques.",
         "But when was the last time you questioned the way you were approaching the problem itself?",
         "What if you've been asking the wrong questions?",
@@ -129,9 +133,11 @@
       "price": "$99",
       "priceLines": ["One-time payment", "No subscription", "Future updates included"],
       "cta": "Explore your training program",
-      "more": "Why a trainer?",
       "narrative": [
-        "The greats never lacked exercises or the will to work hard. What a great trainer gave them was structure and direction behind the work.",
+        "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
+        "He was investing in the preparation behind his performance.",
+        "Years later, Kobe Bryant worked with that same trainer.",
+        "Neither man lacked access to exercises. Neither lacked the ability to work hard. What mattered was having structure and direction behind that work.",
         "Now think about your own training.",
         "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation, erectile dysfunction or increasing your length and girth.",
         "But what does your actual training schedule look like?",

@@ -34,13 +34,28 @@ const decode = (s) => s.replace(/&middot;/g, '·').replace(/&copy;/g, '©').repl
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** What a reader sees: the body's text, without scripts and markup. */
 const visible = (src) => decode(src.match(/<body>[\s\S]*<\/body>/)[0].replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-const cards = (src) => [...src.matchAll(/<article class="card ([a-z]+)" aria-labelledby="p-([a-z-]+)">([\s\S]*?)<\/article>/g)]
-    .map((m) => ({ accent: m[1], slug: m[2], html: m[3] }));
-/** A product's full narrative section: <section class="sec narr <accent>" id="<slug>">. */
-const narrative = (src, slug) => {
-    const m = src.match(new RegExp(`<section class="sec narr ([a-z]+)" id="${slug}"[^>]*>([\\s\\S]*?)<\\/section>`));
-    return m && { accent: m[1], html: m[2] };
+/** Each product's column, <article class="prod <accent>" id="<slug>">: its compact card, then its body (narrative,
+    screenshots, closing price and button). */
+const columns = (src) => [...src.matchAll(/<article class="prod ([a-z]+)" id="([a-z-]+)" aria-labelledby="p-\2">([\s\S]*?)<\/article>/g)]
+    .map((m) => {
+        const at = m[3].indexOf('<div class="prod-body">');
+        return { accent: m[1], slug: m[2], html: m[3], card: m[3].slice(0, at), body: m[3].slice(at) };
+    });
+const cards = (src) => columns(src).map((c) => ({ ...c, html: c.card }));
+const column = (src, slug) => columns(src).find((c) => c.slug === slug);
+/* The athletes and coaches in Coach Tee's story. They may be named only in ordinary paragraphs: the story's prose and a
+   product's narrative, as plain text. */
+const NAMES = /\b(michael jordan|jordan|kobe|bryant|mumford|grover)\b/i;
+/** Every place a name appears outside a plain paragraph of the story prose or a narrative, with some context. */
+const misplacedNames = (html) => {
+    let rest = html;
+    const blocks = [...html.matchAll(/<section class="sec" id="story"[^>]*>[\s\S]*?<div class="prose">([\s\S]*?)<\/div>/g),
+        ...html.matchAll(/<div class="prod-text prose">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+    for (const b of blocks) rest = rest.replace(b, b.replace(/<p>([^<]*)<\/p>/g, (all, t) => (NAMES.test(t) ? '<p></p>' : all)));
+    return [...rest.matchAll(new RegExp(NAMES.source, 'gi'))].map((m) => rest.slice(Math.max(0, m.index - 50), m.index + 20).replace(/\s+/g, ' '));
 };
+/** The plain paragraphs that name someone, as text. */
+const namedParagraphs = (html) => [...html.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => decode(m[1])).filter((t) => NAMES.test(t));
 /** Every purchase button on the storefront, in page order. */
 const purchaseHrefs = (src) => [...src.matchAll(/<a class="pbtn" href="([^"]+)"/g)].map((m) => m[1]);
 /** The custom properties a :root block declares, comments ignored. */
@@ -102,15 +117,15 @@ describe('the committed pages are exactly what the catalogue says', () => {
 describe('the storefront page', () => {
     const root = read('index.html');
     const text = visible(root);
-    test('says the approved words, in the approved order: hero, story, pull quote, lead-in, cards, both narratives, decision help, closing', () => {
+    test('says the approved words, in the approved order: hero, story, pull quote, lead-in, each product complete in its column, decision help, closing', () => {
         const inOrder = [
             'Coach Tee · Sexual health & performance', 'Harder erections. Lasting longer. Better sex.',
             "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
             'Meet your coaching team', 'Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription',
             'What separates an athlete from someone who just plays the game?',
-            "Some of the greatest players in basketball history didn't stop at a performance trainer. They also worked with a mindfulness coach, someone whose whole job was how they thought, focused and handled pressure.",
-            "They didn't bring either one in because they were losing. They kept investing in both while they were winning championships.",
-            'Already the best in the world, they still treated the mind as something to train, the same way they trained the body.',
+            'Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?',
+            'They also both worked with a performance trainer named Tim Grover.',
+            'Two of the greatest athletes to ever play the game understood that there was value in developing both the mind and the body. Even when they were winning championships, they continued investing in their preparation.',
             'Now think about yourself.', 'So why do we approach the bedroom differently?',
             "I'm asking because I've struggled in the bedroom too.",
             ...FOUNDER_STORY,
@@ -120,16 +135,23 @@ describe('the storefront page', () => {
             "And just like the greats, you don't have to figure everything out on your own.", 'Meet your coaching team.',
             '01 · Your mindset coach', 'Bedroom Athlete', "You're not broken. You're untrained.",
             'An interactive book: 15 principles, 4 stages and a built-in tool in every chapter, to change how you approach lasting longer, erections and your sexual health.',
-            '02 · Your trainer', 'The Blueprint', 'Stop collecting exercises. Start following a training system.',
-            'A training app that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.',
-            'Your mindset coach · $29', "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation.",
+            'Start reading free',
+            'Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.',
+            'Think about that.', 'Even at their level, there was value in having someone help them develop a different perspective on their game.',
+            'Now imagine what a different perspective could mean for you.',
+            "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation.",
             "It's organized in four stages, with a built-in tool in every chapter, from the Foundation Audit to the Proof Bank.",
             "The greats didn't wait until they started losing to work on their mindset.",
-            '15 principles. 4 stages. A built-in tool in every chapter.',
-            'Your trainer · $99', 'The greats never lacked exercises or the will to work hard. What a great trainer gave them was structure and direction behind the work.',
+            '15 principles. 4 stages. A built-in tool in every chapter.', 'Start reading free',
+            '02 · Your trainer', 'The Blueprint', 'Stop collecting exercises. Start following a training system.',
+            'A training app that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.',
+            'Explore your training program',
+            "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
+            'He was investing in the preparation behind his performance.', 'Years later, Kobe Bryant worked with that same trainer.',
+            'Neither man lacked access to exercises. Neither lacked the ability to work hard. What mattered was having structure and direction behind that work.',
             'Maybe you\'ve been doing Kegels because someone told you they\'d help you last longer.',
             "When a question comes up mid-week, ask Coach Tee AI, the app's AI coach.",
-            "Your days of having to organize everything yourself don't have to continue.",
+            "Your days of having to organize everything yourself don't have to continue.", 'Explore your training program',
             'Which coach do you need first?', 'Start with Bedroom Athlete if…', 'Start with The Blueprint if…', 'Choose both if…',
             'One coach. Two paths.',
             'Bedroom Athlete helps you find what you may have been overlooking for years. The Blueprint replaces random routines with a structured training system. Start with either, or use both.',
@@ -151,23 +173,50 @@ describe('the storefront page', () => {
         expect(data.brand.pullQuote).toBe('Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.');
         expect(root.indexOf('class="letter"')).toBeLessThan(root.indexOf('id="identity"'));
     });
-    test('the hero jumps straight to the cards, which come right after the story and the pull quote', () => {
+    test('the hero jumps straight to the team; the introduction and the story come before both product columns', () => {
         expect(root).toContain('<a class="jump" href="#team">Meet your coaching team <span aria-hidden="true">↓</span></a>');
-        const order = ['class="hero', 'id="story"', 'id="identity"', 'id="team"', 'id="bedroom-athlete"', 'id="blueprint"', 'id="which"', 'class="closing"'].map((s) => root.indexOf(s));
+        const order = ['class="hero', 'id="story"', 'id="identity"', 'id="team"', 'class="pnav"', 'class="cols"', 'id="bedroom-athlete"', 'id="blueprint"', 'id="which"', 'class="closing"'].map((s) => root.indexOf(s));
         expect(order.every((i) => i > 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
+        /* Both columns sit together inside the team section, and nothing else about a product is anywhere else on the page. */
+        const team = root.slice(root.indexOf('id="team"'), root.indexOf('id="which"'));
+        expect(columns(team).map((c) => c.slug)).toEqual(['bedroom-athlete', 'blueprint']);
+        expect(root).not.toMatch(/class="(sec narr|cards|card-more)/);
+    });
+    test('each product is one self-contained column: card, full narrative, screenshots, then its price and button again', () => {
+        expect(columns(root).map((c) => [c.slug, c.accent])).toEqual([['bedroom-athlete', 'mindset'], ['blueprint', 'training']]);
+        for (const c of columns(root)) {
+            const at = ['<div class="card">', 'class="card-label"', '<h3 ', 'class="card-tag"', 'class="card-blurb"', 'class="price"', 'class="pbtn"',
+                '<div class="prod-body">', '<div class="prod-text prose">', '<div class="prod-media">', '<div class="prod-close">', 'class="prod-price"', 'class="pbtn"']
+                .reduce((acc, s) => [...acc, c.html.indexOf(s, acc.length ? acc[acc.length - 1] + 1 : 0)], []);
+            expect(at.every((i) => i >= 0), c.slug).toBe(true);
+            const p = data.products.find((x) => x.slug === c.slug);
+            const text = visible(`<body>${c.body}</body>`);
+            for (const line of [...p.narrative, ...p.closingLines]) expect(text, `${c.slug}: ${line}`).toContain(line.replace(/\*\*/g, ''));
+        }
+    });
+    test('a phone reader can go straight to either product: a two-link switcher under the team heading, hidden once the columns sit side by side', () => {
+        const nav = root.match(/<nav class="pnav" aria-label="Go to a product">([\s\S]*?)<\/nav>/);
+        expect(nav).not.toBeNull();
+        expect([...nav[1].matchAll(/<a class="([a-z]+)" href="([^"]+)"><span>([^<]+)<\/span><b>([^<]+)<\/b><\/a>/g)].map((m) => m.slice(1)))
+            .toEqual([['mindset', '#bedroom-athlete', '01 · Your mindset coach', 'Bedroom Athlete'], ['training', '#blueprint', '02 · Your trainer', 'The Blueprint']]);
+        const css = style(root).join('\n');
+        const wide = css.slice(css.indexOf('@media (min-width:960px){'));
+        expect(wide).toContain('.pnav{display:none}');
+        expect(wide).toContain('.cols{grid-template-columns:repeat(2,minmax(0,1fr))');
+        expect(wide).toContain('.prod{display:grid;grid-row:span 2;grid-template-rows:subgrid');
     });
     test('every purchase button goes to one of two places: Bedroom Athlete on its own site, or /blueprint/', () => {
         /* The storefront exception to the site's two-button rule, and its limit. The cards, the narratives and the decision
            help may repeat a product's destination; none may add a third. The bundle is not on sale, so nothing here sells it. */
         const hrefs = purchaseHrefs(root);
-        expect(hrefs).toEqual([BA_URL, '/blueprint/', BA_URL, '/blueprint/']);
+        expect(hrefs).toEqual([BA_URL, BA_URL, '/blueprint/', '/blueprint/']);
         expect(new Set(hrefs).size).toBeLessThanOrEqual(2);
         const [first, second] = cards(root);
         expect(first.html).toContain(`<a class="pbtn" href="${BA_URL}" aria-label="Start reading free: Bedroom Athlete">Start reading free</a>`);
         expect(second.html).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore your training program: The Blueprint">Explore your training program</a>');
-        expect(narrative(root, 'bedroom-athlete').html).toContain(`<a class="pbtn" href="${BA_URL}"`);
-        expect(narrative(root, 'blueprint').html).toContain('<a class="pbtn" href="/blueprint/"');
+        expect(column(root, 'bedroom-athlete').body).toContain(`<a class="pbtn" href="${BA_URL}" aria-label="Start reading free: Bedroom Athlete">`);
+        expect(column(root, 'blueprint').body).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore your training program: The Blueprint">');
         const which = root.slice(root.indexOf('id="which"'), root.indexOf('class="closing"'));
         expect([...which.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/']);
         expect(which).not.toContain('class="pbtn"');
@@ -178,18 +227,18 @@ describe('the storefront page', () => {
         expect(first.html).toContain('<p class="price"><b>$29</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span> <span>Future updates included</span> <span>Free preview</span></span></p>');
         expect(second.html).toContain('<p class="price"><b>$99</b><span class="price-lines"><span>One-time payment</span> <span>No subscription</span> <span>Future updates included</span></span></p>');
         for (const slug of ['bedroom-athlete', 'blueprint']) {
-            expect(narrative(root, slug).html, slug).toMatch(/<p class="narr-price"><b>\$(29|99)<\/b>One-time payment · No subscription · Future updates included<\/p>/);
+            expect(column(root, slug).body, slug).toMatch(/<p class="prod-price"><b>\$(29|99)<\/b>One-time payment · No subscription · Future updates included<\/p>/);
         }
         expect(style(root).join('\n')).toContain('.price-lines span{display:block}');
         expect(() => renderStorefront({ ...data, products: [{ ...ba, priceLines: 'One-time payment' }, bp] })).toThrow(/priceLines/);
     });
-    test('every card reads label, name, promise, description, price, button, then the link to its full story', () => {
+    test('every card reads label, name, promise, description, price, button, and stays compact: the screenshots belong to the narrative', () => {
+        expect(cards(root)).toHaveLength(2);
         for (const c of cards(root)) {
-            const at = ['class="card-label"', '<h3 ', 'class="card-tag"', 'class="card-blurb"', 'class="price"', 'class="pbtn"', 'class="card-more"'].map((s) => c.html.indexOf(s));
+            const at = ['class="card-label"', '<h3 ', 'class="card-tag"', 'class="card-blurb"', 'class="price"', 'class="pbtn"'].map((s) => c.html.indexOf(s));
             expect(at.every((i) => i >= 0), c.slug).toBe(true);
             expect([...at].sort((a, b) => a - b), c.slug).toEqual(at);
-            expect(c.html, c.slug).toContain(`<a class="card-more" href="#${c.slug}">`);
-            expect(c.html, `${c.slug}: the cards stay compact, the screenshots belong to the narrative`).not.toContain('<img');
+            expect(c.html, c.slug).not.toContain('<img');
         }
     });
     test('both cards share one structure, so their prices and buttons line up side by side', () => {
@@ -202,7 +251,7 @@ describe('the storefront page', () => {
     test('every screenshot is a file on this site whose real size is the size the page declares, with a description, inside its own narrative', () => {
         for (const p of data.products) {
             expect(p.media.length, p.slug).toBe(2);
-            for (const m of p.media) expect(narrative(root, p.slug).html, `${m.src} belongs in the ${p.slug} narrative`).toContain(`<img src="${m.src}"`);
+            for (const m of p.media) expect(column(root, p.slug).body, `${m.src} belongs in the ${p.slug} narrative`).toContain(`<img src="${m.src}"`);
             for (const m of p.media) {
                 expect(m.src, p.slug).toMatch(/^\/img\/[a-z0-9-]+\.jpg$/);
                 expect(jpegSize(m.src.slice(1)), m.src).toEqual({ w: m.width, h: m.height });
@@ -260,26 +309,91 @@ describe('the storefront page', () => {
     });
 });
 
-describe('what is not on sale yet, and who is not named', () => {
+describe('what is not on sale yet', () => {
     /* The Complete Coaching Team bundle is a later phase: neither product's fulfilment can deliver both from one payment
        yet, so a bundle checkout today would take $109 and grant nothing. Its name and price stay off every public file
-       until that phase is approved. The athletes in Coach Tee's story are described, never named, until the named version
-       has been through legal review. No "lifetime" promise: access is one payment, no subscription, updates included. */
+       until that phase is approved. No "lifetime" promise: access is one payment, no subscription, updates included. */
     const PUBLIC = ['index.html', 'blueprint/index.html', 'tools/storefront/products.json', 'tools/og-card.mjs', 'tools/build-storefront.mjs'];
     const leaks = (t) => [
         [/complete coaching team|complete bedroom athlete system|\bbundle\b/i, 'the bundle'],
         [/\$109\b|\$128\b|save \$19/i, 'the bundle price'],
-        [/\b(michael jordan|jordan|kobe|bryant|mumford|grover)\b/i, 'a named athlete or coach'],
         [/\blifetime\b/i, 'a lifetime promise'],
     ].filter(([re]) => re.test(t)).map(([, what]) => what);
-    test('no public file names the bundle, its price, the athletes, or a lifetime promise', () => {
+    test('no public file names the bundle, its price, or a lifetime promise', () => {
         for (const f of PUBLIC) expect(leaks(read(f)), f).toEqual([]);
     });
     test('and the check would catch each of them', () => {
-        for (const t of ['The Complete Coaching Team', 'only $109', 'like Michael Jordan', 'George Mumford', 'Tim Grover', 'Kobe', 'Lifetime access']) {
-            expect(leaks(t), t).not.toEqual([]);
-        }
+        for (const t of ['The Complete Coaching Team', 'only $109', 'Lifetime access']) expect(leaks(t), t).not.toEqual([]);
         expect(leaks('Meet your coaching team. Bedroom Athlete $29, The Blueprint $99.')).toEqual([]);
+    });
+});
+
+describe('the athletes and coaches in the story are named only in context, never as promotion', () => {
+    /* Michael Jordan, Kobe Bryant, George Mumford and Tim Grover appear as history: who worked with whom. They may be
+       named only in ordinary paragraphs of the story and of a product's narrative, as plain text. Never in a heading, the
+       title, the search or link-preview text, a social image, an image description, a tagline, a blurb, the pull quote, a
+       closing line, a button, a testimonial, or in bold. No photograph or likeness of them is used. A paragraph that names
+       one of them never names a product or a price, and the footer says they are examples, not endorsers. */
+    const root = read('index.html');
+    test('the story and both narratives name them, as the approved copy does', () => {
+        const story = namedParagraphs(root.slice(root.indexOf('id="story"'), root.indexOf('class="letter"')));
+        expect(story).toEqual([
+            'Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?',
+            'They also both worked with a performance trainer named Tim Grover.',
+        ]);
+        expect(namedParagraphs(column(root, 'bedroom-athlete').body)).toEqual([
+            'Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.',
+        ]);
+        expect(namedParagraphs(column(root, 'blueprint').body)).toEqual([
+            "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
+            'Years later, Kobe Bryant worked with that same trainer.',
+        ]);
+    });
+    test('every mention on the page is a plain paragraph of the story prose or a narrative: nowhere else, never emphasised', () => {
+        expect(misplacedNames(root)).toEqual([]);
+    });
+    test('and the check catches a name in a heading, the title, an image description, bold text, a button, the pull quote or the letter', () => {
+        const breaks = [
+            root.replace('<h3 id="p-blueprint">The Blueprint</h3>', '<h3 id="p-blueprint">Tim Grover</h3>'),
+            root.replace('<title>', '<title>Michael Jordan '),
+            root.replace('alt="Bedroom Athlete', 'alt="George Mumford'),
+            root.replace('<p>They also both worked with a performance trainer named Tim Grover.</p>', '<p>They also both worked with a performance trainer named <b>Tim Grover</b>.</p>'),
+            root.replace('>Explore your training program</a>', '>Train like Kobe</a>'),
+            root.replace('<blockquote><p>', '<blockquote><p>Kobe Bryant: '),
+            root.replace("<p>I genuinely felt like something was broken.</p>", '<p>I thought of Michael Jordan.</p>'),
+            root.replace('<p class="card-tag">', '<p class="card-tag">Jordan '),
+        ];
+        for (const b of breaks) expect(misplacedNames(b)).not.toEqual([]);
+    });
+    test('in the catalogue they appear only in the story and the narratives, never in bold, and never beside a product or a price', () => {
+        const where = [];
+        const walk = (v, at) => {
+            if (typeof v === 'string') { if (NAMES.test(v)) where.push([at, v]); return; }
+            if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
+        };
+        walk(data, 'data');
+        expect(where.length).toBe(5);
+        for (const [at, line] of where) {
+            expect(at, line).toMatch(/^data\.(brand\.story|products\.\d+\.narrative)\.\d+$/);
+            expect(line, at).not.toContain('**');
+            expect(line, at).not.toMatch(/Bedroom Athlete|The Blueprint|Coach Tee|\$\d/);
+        }
+    });
+    test('the title, descriptions, social images, the Blueprint page and the generators never name them', () => {
+        for (const f of ['blueprint/index.html', 'tools/og-card.mjs', 'tools/build-storefront.mjs']) expect(read(f), f).not.toMatch(NAMES);
+        const head = root.slice(0, root.indexOf('<body>'));
+        expect(head).not.toMatch(NAMES);
+        for (const v of Object.values(data.brand.meta)) expect(v).not.toMatch(NAMES);
+        /* The only images on the page are the four product screenshots, described without them. */
+        expect([...root.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])).toEqual(data.products.flatMap((p) => p.media.map((m) => m.src)));
+    });
+    test('the footer says, once and quietly, that they are historical examples who do not endorse or sponsor anything here', () => {
+        const note = 'The athletes and coaches named on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.';
+        expect(data.brand.referencesNote).toBe(note);
+        const footer = root.match(/<footer class="st-foot">[\s\S]*?<\/footer>/)[0];
+        expect(footer).toContain(`<p>${esc(note)}</p>`);
+        expect(root.split(esc(note)).length - 1).toBe(1);
+        expect(() => renderStorefront({ ...data, brand: { ...data.brand, referencesNote: '' } })).toThrow(/referencesNote/);
     });
 });
 
@@ -296,7 +410,7 @@ describe('accurate descriptions of the AI coach, privacy and what the app does',
     test('the AI coach is called an AI wherever it is offered', () => {
         expect(offer).toContain("Coach Tee AI, the app's AI coach, for on-demand guidance throughout your training");
         expect(page).toContain("Coach Tee AI, the app's AI coach, for on-demand guidance.");
-        expect(narrative(read('index.html'), 'blueprint').html).toContain("ask Coach Tee AI, the app's AI coach.");
+        expect(column(read('index.html'), 'blueprint').body).toContain("ask Coach Tee AI, the app's AI coach.");
     });
     test('the privacy card says where the log is kept and what the AI coach is sent', () => {
         const privacy = visible(`<body>${page.slice(page.indexOf('<span class="label">Privacy</span>'), page.indexOf('<!-- STORE-REVIEWS:START -->'))}</body>`);
@@ -397,11 +511,11 @@ describe('one design system across / and /blueprint/', () => {
     });
     test('each product keeps its own accent: a red stripe and button for Bedroom Athlete, blue for The Blueprint; cards 8px, buttons 4px', () => {
         const css = style(read('index.html')).join('\n');
-        /* The card, the product's narrative and its decision-help box all take the product's accent. */
-        expect(css).toContain('.card,.narr,.decide>li{--accent:var(--training);--accent-hover:var(--training-hover);--accent-text:var(--training-text)');
-        expect(css).toContain('.card.mindset,.narr.mindset,.decide>li.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text)');
+        /* The product's whole column, its switcher link and its decision-help box all take the product's accent. */
+        expect(css).toContain('.prod,.pnav a,.decide>li{--accent:var(--training);--accent-hover:var(--training-hover);--accent-text:var(--training-text)');
+        expect(css).toContain('.prod.mindset,.pnav a.mindset,.decide>li.mindset{--accent:var(--mindset);--accent-hover:var(--mindset-hover);--accent-text:var(--mindset-text)');
         expect(css).toMatch(/\.card\{[^}]*border-top:4px solid var\(--accent\);border-radius:var\(--r-card\)/);
-        expect(css).toContain('.narr{border-top:4px solid var(--accent)}');
+        expect(css).toMatch(/\.pnav a\{[^}]*border-left:4px solid var\(--accent\)/);
         expect(css).toMatch(/\.pbtn\{[^}]*border-radius:var\(--r-btn\)/);
     });
 });
