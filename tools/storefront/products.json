@@ -1,5 +1,5 @@
 {
-  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the story, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The story, the letter and the narratives are approved word for word: change them only with the owner's approval. Named athletes and coaches appear only in ordinary paragraphs of the story and the narratives: never in a heading, title, tagline, blurb, pull quote, closing line, button, image description, metadata or link preview, and never in bold. referencesNote, in the footer, says they are historical examples and do not endorse anything (tests/storefront.test.js holds all of that). Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
+  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the opening, the story and its questions, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The opening, the story, its questions, the letter and the narratives are approved word for word: change them only with the owner's approval. The athletes are never named. The two coaches appear by surname only, and only in ordinary paragraphs of the story and the narratives: never in a heading, title, tagline, blurb, pull quote, closing line, button, image description, metadata or link preview, and never in bold. Nothing else identifies anyone in the story, and no photograph of them is used. referencesNote, in the footer, says the people referred to are historical examples and do not endorse anything (tests/storefront.test.js holds all of that). Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
     "meta": {
@@ -14,18 +14,29 @@
     "intro": "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
     "jump": "Meet your coaching team",
     "priceNote": "Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription",
+    "opening": [
+      "When was the last time you intentionally prepared to become better in the bedroom?",
+      "I'm not talking about what you do moments before sex. I'm talking about what you do throughout your day, how you train, the habits you've developed and even the way you think about sex.",
+      "I want to introduce you to a different way of approaching your sexual health and performance.",
+      "To understand it, let's look outside the bedroom for a moment."
+    ],
     "storyHeading": "What separates an athlete from someone who just plays the game?",
     "story": [
-      "Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?",
-      "They also both worked with a performance trainer named Tim Grover.",
-      "Two of the greatest athletes to ever play the game understood that there was value in developing both the mind and the body. Even when they were winning championships, they continued investing in their preparation.",
-      "Now think about yourself.",
-      "If an athlete consistently missed practice, neglected his health, ignored his weaknesses and never reviewed his game film, would you be surprised if his performance became inconsistent?",
-      "So why do we approach the bedroom differently?",
-      "When you finish too quickly, lose your erection or have a bad night, what do you do with that experience? Do you study it, or do you spend the next few days beating yourself up over it?",
-      "When you have a great night, do you understand what contributed to it, or are you just hoping you can do it again?",
-      "I'm asking because I've struggled in the bedroom too."
+      "Two of the greatest basketball players to ever step onto a court dominated the game across different generations.",
+      "Interestingly enough, they both worked with a mindfulness coach by the name of Mumford and a performance trainer by the name of Grover.",
+      "What fascinates me about that is that neither of these men needed to be taught how to play basketball.",
+      "They understood that there was more to becoming a better player than simply playing the game.",
+      "They invested in how they thought, how they trained, how they recovered and how they prepared.",
+      "Now think about your own sexual performance.",
+      "Outside of having sex, what are you intentionally doing to become better at it?"
     ],
+    "questions": [
+      "Are you developing habits that support your performance?",
+      "Are you learning from your experiences, both good and bad?",
+      "Are you training with a purpose?",
+      "Or are you simply showing up on game day and hoping for the best?"
+    ],
+    "bridge": "I'm asking because I've struggled in the bedroom too.",
     "letter": [
       "I remember how defeated I felt after a sexual encounter I'd been looking forward to didn't go as planned.",
       "What made it even more frustrating was that I could remember a time when I didn't struggle with my erections or controlling when I finished.",
@@ -80,7 +91,7 @@
       "Stop approaching your sexual health as something that only deserves attention when something goes wrong. Start treating it as something worth investing in throughout your life.",
       "**Think like an athlete. Prepare like an athlete.**"
     ],
-    "referencesNote": "The athletes and coaches named on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.",
+    "referencesNote": "The athletes and coaches referred to on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.",
     "contactEmail": "Therealcoachtee@gmail.com"
   },
   "products": [
@@ -99,7 +110,7 @@
       "priceLines": ["One-time payment", "No subscription", "Future updates included", "Free preview"],
       "cta": "Start reading free",
       "narrative": [
-        "Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.",
+        "The two basketball legends I mentioned earlier were already exceptional players when they worked with Mumford.",
         "Think about that.",
         "Even at their level, there was value in having someone help them develop a different perspective on their game.",
         "Now imagine what a different perspective could mean for you.",
@@ -134,12 +145,12 @@
       "priceLines": ["One-time payment", "No subscription", "Future updates included"],
       "cta": "Explore your training program",
       "narrative": [
-        "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
-        "He was investing in the preparation behind his performance.",
-        "Years later, Kobe Bryant worked with that same trainer.",
-        "Neither man lacked access to exercises. Neither lacked the ability to work hard. What mattered was having structure and direction behind that work.",
+        "What's particularly interesting about those same two athletes is that they both worked with Grover.",
+        "Neither man lacked access to exercises. Neither lacked the ability to work hard.",
+        "They understood the value of having structure and direction behind their preparation.",
+        "There's a difference between working hard and training with intention.",
         "Now think about your own training.",
-        "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation, erectile dysfunction or increasing your length and girth.",
+        "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation.",
         "But what does your actual training schedule look like?",
         "Do you know what to work on today? When to increase your workload? When to recover? How to recognize when something needs adjusting?",
         "Or are you still putting together pieces of information from different people and hoping you're doing the right things?",

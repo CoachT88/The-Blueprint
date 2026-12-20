@@ -43,9 +43,14 @@ const columns = (src) => [...src.matchAll(/<article class="prod ([a-z]+)" id="([
     });
 const cards = (src) => columns(src).map((c) => ({ ...c, html: c.card }));
 const column = (src, slug) => columns(src).find((c) => c.slug === slug);
-/* The athletes and coaches in Coach Tee's story. They may be named only in ordinary paragraphs: the story's prose and a
-   product's narrative, as plain text. */
-const NAMES = /\b(michael jordan|jordan|kobe|bryant|mumford|grover)\b/i;
+/* The two coaches in Coach Tee's story, by surname only. They may appear only in ordinary paragraphs: the story's prose
+   and a product's narrative, as plain text. */
+const NAMES = /\b(mumford|grover)\b/i;
+/* The athletes are never named, and nothing else identifies anyone in the story: no first name, nickname, team, jersey
+   number or championship count. */
+const IDENTIFIERS = /\b(michael|jordan|kobe|bryant|george|tim|mj|airness|mamba|goat|bulls|lakers|chicago|los angeles|phil jackson|zen master|nba|mvp|hall of fame|olympics?|champions?|championships?|jersey numbers?|(number|no\.) ?(8|23|24))\b|#(8|23|24)\b|\b(six|five)[- ]time\b/i;
+/** Every identifying detail in some text, with some context. */
+const identifiers = (s) => [...s.matchAll(new RegExp(IDENTIFIERS.source, 'gi'))].map((m) => s.slice(Math.max(0, m.index - 40), m.index + 20).replace(/\s+/g, ' '));
 /** Every place a name appears outside a plain paragraph of the story prose or a narrative, with some context. */
 const misplacedNames = (html) => {
     let rest = html;
@@ -74,6 +79,49 @@ const FOUNDER_STORY = [
     'That realization changed how I saw myself and how I approached my sexual health.',
     'I stopped seeing myself as broken and started seeing myself as untrained.',
     "That's where the Bedroom Athlete philosophy was born.",
+];
+/* The approved narrative that leads into that account, word for word: an opening that says why athletes come up at all,
+   then the story under its heading, the reflective questions, and the line that hands over to Coach Tee. */
+const OPENING = [
+    'When was the last time you intentionally prepared to become better in the bedroom?',
+    "I'm not talking about what you do moments before sex. I'm talking about what you do throughout your day, how you train, the habits you've developed and even the way you think about sex.",
+    'I want to introduce you to a different way of approaching your sexual health and performance.',
+    "To understand it, let's look outside the bedroom for a moment.",
+];
+const STORY = [
+    'Two of the greatest basketball players to ever step onto a court dominated the game across different generations.',
+    'Interestingly enough, they both worked with a mindfulness coach by the name of Mumford and a performance trainer by the name of Grover.',
+    'What fascinates me about that is that neither of these men needed to be taught how to play basketball.',
+    'They understood that there was more to becoming a better player than simply playing the game.',
+    'They invested in how they thought, how they trained, how they recovered and how they prepared.',
+    'Now think about your own sexual performance.',
+    'Outside of having sex, what are you intentionally doing to become better at it?',
+];
+const QUESTIONS = [
+    'Are you developing habits that support your performance?',
+    'Are you learning from your experiences, both good and bad?',
+    'Are you training with a purpose?',
+    'Or are you simply showing up on game day and hoping for the best?',
+];
+const BRIDGE = "I'm asking because I've struggled in the bedroom too.";
+/* How each product's narrative opens, word for word; the rest of each narrative follows unchanged. */
+const BA_OPENING = [
+    'The two basketball legends I mentioned earlier were already exceptional players when they worked with Mumford.',
+    'Think about that.',
+    'Even at their level, there was value in having someone help them develop a different perspective on their game.',
+    'Now imagine what a different perspective could mean for you.',
+    "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation. You've probably come across countless exercises, supplements and techniques.",
+    'But when was the last time you questioned the way you were approaching the problem itself?',
+    "What if you've been asking the wrong questions?",
+];
+const BP_OPENING = [
+    "What's particularly interesting about those same two athletes is that they both worked with Grover.",
+    'Neither man lacked access to exercises. Neither lacked the ability to work hard.',
+    'They understood the value of having structure and direction behind their preparation.',
+    "There's a difference between working hard and training with intention.",
+    'Now think about your own training.',
+    "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation.",
+    'But what does your actual training schedule look like?',
 ];
 const goodReview = (over = {}) => ({ product: 'blueprint', stars: 5, text: 'A genuine review of reasonable length.', name: 'Anonymous', permission: true, ...over });
 
@@ -122,12 +170,7 @@ describe('the storefront page', () => {
             'Coach Tee · Sexual health & performance', 'Harder erections. Lasting longer. Better sex.',
             "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
             'Meet your coaching team', 'Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription',
-            'What separates an athlete from someone who just plays the game?',
-            'Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?',
-            'They also both worked with a performance trainer named Tim Grover.',
-            'Two of the greatest athletes to ever play the game understood that there was value in developing both the mind and the body. Even when they were winning championships, they continued investing in their preparation.',
-            'Now think about yourself.', 'So why do we approach the bedroom differently?',
-            "I'm asking because I've struggled in the bedroom too.",
+            ...OPENING, 'What separates an athlete from someone who just plays the game?', ...STORY, ...QUESTIONS, BRIDGE,
             ...FOUNDER_STORY,
             'Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.', 'Coach Tee',
             "That's what becoming a Bedroom Athlete is about.",
@@ -136,20 +179,14 @@ describe('the storefront page', () => {
             '01 · Your mindset coach', 'Bedroom Athlete', "You're not broken. You're untrained.",
             'An interactive book: 15 principles, 4 stages and a built-in tool in every chapter, to change how you approach lasting longer, erections and your sexual health.',
             'Start reading free',
-            'Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.',
-            'Think about that.', 'Even at their level, there was value in having someone help them develop a different perspective on their game.',
-            'Now imagine what a different perspective could mean for you.',
-            "You may have spent years searching for ways to last longer, get harder erections or overcome premature ejaculation.",
+            ...BA_OPENING,
             "It's organized in four stages, with a built-in tool in every chapter, from the Foundation Audit to the Proof Bank.",
             "The greats didn't wait until they started losing to work on their mindset.",
             '15 principles. 4 stages. A built-in tool in every chapter.', 'Start reading free',
             '02 · Your trainer', 'The Blueprint', 'Stop collecting exercises. Start following a training system.',
             'A training app that brings guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI into one place.',
             'Explore your training program',
-            "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
-            'He was investing in the preparation behind his performance.', 'Years later, Kobe Bryant worked with that same trainer.',
-            'Neither man lacked access to exercises. Neither lacked the ability to work hard. What mattered was having structure and direction behind that work.',
-            'Maybe you\'ve been doing Kegels because someone told you they\'d help you last longer.',
+            ...BP_OPENING,
             "When a question comes up mid-week, ask Coach Tee AI, the app's AI coach.",
             "Your days of having to organize everything yourself don't have to continue.", 'Explore your training program',
             'Which coach do you need first?', 'Start with Bedroom Athlete if…', 'Start with The Blueprint if…', 'Choose both if…',
@@ -173,8 +210,33 @@ describe('the storefront page', () => {
         expect(data.brand.pullQuote).toBe('Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.');
         expect(root.indexOf('class="letter"')).toBeLessThan(root.indexOf('id="identity"'));
     });
-    test('the hero jumps straight to the team; the introduction and the story come before both product columns', () => {
+    test('the opening, the story, its questions and both narrative openings are the approved words, and no paragraph is said twice', () => {
+        expect(data.brand.opening).toEqual(OPENING);
+        expect(data.brand.story).toEqual(STORY);
+        expect(data.brand.questions).toEqual(QUESTIONS);
+        expect(data.brand.bridge).toBe(BRIDGE);
+        /* Each new opening runs straight on into the rest of the narrative that was already approved. */
+        const [ba, bp] = data.products.map((p) => p.narrative);
+        expect(ba.slice(0, BA_OPENING.length)).toEqual(BA_OPENING);
+        expect(ba[BA_OPENING.length]).toBe("What if the things you've been overlooking have more to do with your performance than you realize?");
+        expect(ba).toHaveLength(13);
+        expect(bp.slice(0, BP_OPENING.length)).toEqual(BP_OPENING);
+        expect(bp[BP_OPENING.length]).toBe('Do you know what to work on today? When to increase your workload? When to recover? How to recognize when something needs adjusting?');
+        expect(bp).toHaveLength(14);
+        const prose = [root.slice(root.indexOf('id="story"'), root.indexOf('class="letter"')),
+            ...columns(root).map((c) => c.body.slice(0, c.body.indexOf('class="prod-media"')))].join('');
+        const said = [...prose.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => decode(m[1]));
+        expect(said.length).toBe(OPENING.length + STORY.length + QUESTIONS.length + 1 + 13 + 14);
+        expect(said.filter((t, i) => said.indexOf(t) !== i)).toEqual([]);
+    });
+    test('the hero jumps straight to the team; the opening says why athletes come up before the story tells of them, and both come before the product columns', () => {
         expect(root).toContain('<a class="jump" href="#team">Meet your coaching team <span aria-hidden="true">↓</span></a>');
+        const story = root.slice(root.indexOf('id="story"'), root.indexOf('class="letter"'));
+        expect(story).toMatch(/^id="story"[^>]*>\s*<div class="wrap">\s*<div class="prose opening">\s*<p>When was the last time/);
+        const parts = ['class="prose opening"', `<p>${OPENING[3]}</p>`, 'id="story-h"', `<p>${STORY[0]}</p>`, `<p>${STORY[6]}</p>`,
+            'class="prose questions"', `<p>${QUESTIONS[3]}</p>`, `<p>${BRIDGE}</p>`].map((s) => story.indexOf(s));
+        expect(parts.every((i) => i > 0), JSON.stringify(parts)).toBe(true);
+        expect([...parts].sort((a, b) => a - b)).toEqual(parts);
         const order = ['class="hero', 'id="story"', 'id="identity"', 'id="team"', 'class="pnav"', 'class="cols"', 'id="bedroom-athlete"', 'id="blueprint"', 'id="which"', 'class="closing"'].map((s) => root.indexOf(s));
         expect(order.every((i) => i > 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -328,42 +390,63 @@ describe('what is not on sale yet', () => {
     });
 });
 
-describe('the athletes and coaches in the story are named only in context, never as promotion', () => {
-    /* Michael Jordan, Kobe Bryant, George Mumford and Tim Grover appear as history: who worked with whom. They may be
-       named only in ordinary paragraphs of the story and of a product's narrative, as plain text. Never in a heading, the
-       title, the search or link-preview text, a social image, an image description, a tagline, a blurb, the pull quote, a
-       closing line, a button, a testimonial, or in bold. No photograph or likeness of them is used. A paragraph that names
-       one of them never names a product or a price, and the footer says they are examples, not endorsers. */
+describe('the people in the story: two coaches by surname only, in context; the athletes never named', () => {
+    /* The story refers to two basketball players without naming them, and to the coaches they both worked with by
+       surname only: Mumford and Grover, as history, who worked with whom. A surname may appear only in ordinary paragraphs
+       of the story and of a product's narrative, as plain text. Never in a heading, the title, the search or link-preview
+       text, a social image, an image description, a tagline, a blurb, the pull quote, a closing line, a button, a
+       testimonial, the emphasised opening or questions, or in bold. No first name, nickname, team, jersey number,
+       championship count, photograph or likeness of anyone in the story is used. A paragraph that names a coach never
+       names a product or a price, and the footer says the people referred to are examples, not endorsers. */
     const root = read('index.html');
-    test('the story and both narratives name them, as the approved copy does', () => {
+    test('the story and both narratives refer to the coaches by surname, as the approved copy does', () => {
         const story = namedParagraphs(root.slice(root.indexOf('id="story"'), root.indexOf('class="letter"')));
         expect(story).toEqual([
-            'Did you know that Michael Jordan and Kobe Bryant both worked with a mindfulness coach named George Mumford?',
-            'They also both worked with a performance trainer named Tim Grover.',
+            'Interestingly enough, they both worked with a mindfulness coach by the name of Mumford and a performance trainer by the name of Grover.',
         ]);
         expect(namedParagraphs(column(root, 'bedroom-athlete').body)).toEqual([
-            'Michael Jordan and Kobe Bryant were already exceptional basketball players when they worked with George Mumford.',
+            'The two basketball legends I mentioned earlier were already exceptional players when they worked with Mumford.',
         ]);
         expect(namedParagraphs(column(root, 'blueprint').body)).toEqual([
-            "When Michael Jordan hired Tim Grover, he wasn't hiring someone just to give him a list of exercises.",
-            'Years later, Kobe Bryant worked with that same trainer.',
+            "What's particularly interesting about those same two athletes is that they both worked with Grover.",
         ]);
+    });
+    test('the athletes are never named, and nothing identifies anyone in the story: no first name, nickname, team, jersey number or championship count', () => {
+        expect(identifiers(root)).toEqual([]);
+        const lines = [];
+        const walk = (v) => { if (typeof v === 'string') lines.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+        walk(data);
+        expect(identifiers(lines.join('\n'))).toEqual([]);
+        for (const f of ['blueprint/index.html', 'tools/og-card.mjs']) expect(identifiers(read(f)), f).toEqual([]);
+    });
+    test('and that check catches a full name, a first name, a nickname, a team, a jersey number or a championship count', () => {
+        const at = '<p>Two of the greatest basketball players to ever step onto a court dominated the game across different generations.</p>';
+        expect(root).toContain(at);
+        for (const add of ['Michael Jordan', 'Kobe Bryant', 'George Mumford', 'Tim Grover', 'Jordan', 'Bryant', 'Air Jordan', 'Black Mamba', 'MJ',
+            'the Bulls', 'the Lakers', 'number 23', 'No. 24', '#8', 'six championships', 'five-time champion', 'an MVP']) {
+            expect(identifiers(root.replace(at, `<p>${add} played the game.</p>`)), add).not.toEqual([]);
+        }
     });
     test('every mention on the page is a plain paragraph of the story prose or a narrative: nowhere else, never emphasised', () => {
         expect(misplacedNames(root)).toEqual([]);
     });
-    test('and the check catches a name in a heading, the title, an image description, bold text, a button, the pull quote or the letter', () => {
+    test('and the check catches a surname in a heading, the title, an image description, bold text, a button, the pull quote, the letter, the opening or the questions', () => {
         const breaks = [
-            root.replace('<h3 id="p-blueprint">The Blueprint</h3>', '<h3 id="p-blueprint">Tim Grover</h3>'),
-            root.replace('<title>', '<title>Michael Jordan '),
-            root.replace('alt="Bedroom Athlete', 'alt="George Mumford'),
-            root.replace('<p>They also both worked with a performance trainer named Tim Grover.</p>', '<p>They also both worked with a performance trainer named <b>Tim Grover</b>.</p>'),
-            root.replace('>Explore your training program</a>', '>Train like Kobe</a>'),
-            root.replace('<blockquote><p>', '<blockquote><p>Kobe Bryant: '),
-            root.replace("<p>I genuinely felt like something was broken.</p>", '<p>I thought of Michael Jordan.</p>'),
-            root.replace('<p class="card-tag">', '<p class="card-tag">Jordan '),
+            ['<h3 id="p-blueprint">The Blueprint</h3>', '<h3 id="p-blueprint">Grover</h3>'],
+            ['<title>', '<title>Mumford '],
+            ['alt="Bedroom Athlete', 'alt="Mumford'],
+            ['a performance trainer by the name of Grover.</p>', 'a performance trainer by the name of <b>Grover</b>.</p>'],
+            ['>Explore your training program</a>', '>Train with Grover</a>'],
+            ['<blockquote><p>', '<blockquote><p>Mumford: '],
+            ['<p>I genuinely felt like something was broken.</p>', '<p>I thought of Mumford.</p>'],
+            ['<p class="card-tag">', '<p class="card-tag">Grover '],
+            ["<p>To understand it, let's look outside the bedroom for a moment.</p>", '<p>To understand it, think of Mumford.</p>'],
+            ['<p>Are you training with a purpose?</p>', '<p>Are you training like Grover?</p>'],
         ];
-        for (const b of breaks) expect(misplacedNames(b)).not.toEqual([]);
+        for (const [from, to] of breaks) {
+            expect(root, from).toContain(from);
+            expect(misplacedNames(root.replace(from, to)), to).not.toEqual([]);
+        }
     });
     test('in the catalogue they appear only in the story and the narratives, never in bold, and never beside a product or a price', () => {
         const where = [];
@@ -372,9 +455,8 @@ describe('the athletes and coaches in the story are named only in context, never
             if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`);
         };
         walk(data, 'data');
-        expect(where.length).toBe(5);
+        expect(where.map(([at]) => at)).toEqual(['data.brand.story.1', 'data.products.0.narrative.0', 'data.products.1.narrative.0']);
         for (const [at, line] of where) {
-            expect(at, line).toMatch(/^data\.(brand\.story|products\.\d+\.narrative)\.\d+$/);
             expect(line, at).not.toContain('**');
             expect(line, at).not.toMatch(/Bedroom Athlete|The Blueprint|Coach Tee|\$\d/);
         }
@@ -387,8 +469,8 @@ describe('the athletes and coaches in the story are named only in context, never
         /* The only images on the page are the four product screenshots, described without them. */
         expect([...root.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1])).toEqual(data.products.flatMap((p) => p.media.map((m) => m.src)));
     });
-    test('the footer says, once and quietly, that they are historical examples who do not endorse or sponsor anything here', () => {
-        const note = 'The athletes and coaches named on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.';
+    test('the footer says, once and quietly, that the people referred to are historical examples who do not endorse or sponsor anything here', () => {
+        const note = 'The athletes and coaches referred to on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.';
         expect(data.brand.referencesNote).toBe(note);
         const footer = root.match(/<footer class="st-foot">[\s\S]*?<\/footer>/)[0];
         expect(footer).toContain(`<p>${esc(note)}</p>`);

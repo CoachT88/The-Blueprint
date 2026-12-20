@@ -71,7 +71,14 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                         };
                     });
                     const nav = document.querySelector('#team .pnav');
+                    const type = (el) => ({ ...box(el), size: parseFloat(cs(el).fontSize), weight: cs(el).fontWeight, font: cs(el).fontFamily });
+                    const SURNAME = /\b(Mumford|Grover)\b/;
                     return {
+                        opening: type(document.querySelector('#story .opening p:first-child')), turn: type(document.querySelector('#story .opening p:last-child')),
+                        storyH: box(document.getElementById('story-h')), storyP: type(document.querySelector('#story .opening + h2 + .prose p')),
+                        questions: [...document.querySelectorAll('#story .questions p')].map(type),
+                        named: [...document.querySelectorAll('#story p, .prod-text p')].filter((p) => SURNAME.test(p.textContent))
+                            .map((p) => [p.textContent.match(SURNAME)[0], cs(p).fontWeight, cs(p).fontFamily, p.children.length]),
                         jump: { text: jump.textContent.trim(), href: jump.getAttribute('href'), box: box(jump) },
                         story: box(document.getElementById('story')), lead: box(document.querySelector('#team .prose')),
                         nav: nav.getClientRects().length > 0 ? [...nav.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), text: [...a.children].map((c) => c.textContent.trim()).join(' '), ...box(a) })) : null,
@@ -87,6 +94,26 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                 expect(m.jump).toMatchObject({ text: 'Meet your coaching team ↓', href: '#team' });
                 expect(m.jump.box.h).toBeGreaterThanOrEqual(44);
                 expect(m.jump.box.bottom, 'the jump to the offers is below the first screen').toBeLessThanOrEqual(h);
+                /* The opening says why athletes come up before the story tells of them: its first question stands out in the
+                   display face and its turn outside the bedroom in bold, then the heading, the story and its reflective
+                   questions, set in the display face. */
+                expect(m.opening.bottom).toBeLessThanOrEqual(m.turn.top);
+                expect(m.turn.bottom).toBeLessThan(m.storyH.top);
+                expect(m.storyH.bottom).toBeLessThan(m.storyP.top);
+                expect(m.opening.font).toMatch(/^"?Barlow Condensed/);
+                expect(m.opening.size).toBeGreaterThan(m.storyP.size * 1.3);
+                expect([m.turn.weight, m.storyP.weight]).toEqual(['700', '400']);
+                expect(m.questions).toHaveLength(4);
+                for (const q of m.questions) {
+                    expect([q.font, q.weight], 'a reflective question').toEqual([expect.stringMatching(/^"?Barlow Condensed/), '700']);
+                    expect(q.size).toBeGreaterThan(m.storyP.size);
+                    expect(q.top).toBeGreaterThan(m.storyP.bottom);
+                    expect(q.right).toBeLessThanOrEqual(m.innerW);
+                }
+                /* Mumford and Grover appear in ordinary text, set like the paragraphs around them: never bold, never in the
+                   display face, never wrapped in emphasis. */
+                expect(m.named.map((n) => n[0])).toEqual(['Mumford', 'Mumford', 'Grover']);
+                for (const [, weight, font, inner] of m.named) expect([weight, font, inner]).toEqual(['400', m.bodyFont, 0]);
                 /* The introduction and the story stand above both columns. */
                 for (const c of m.cols) expect(c.col.top, c.id).toBeGreaterThan(m.lead.bottom);
                 expect(m.story.bottom).toBeLessThan(m.lead.top);
