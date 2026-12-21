@@ -120,7 +120,7 @@ const BP_OPENING = [
     'They understood the value of having structure and direction behind their preparation.',
     "There's a difference between working hard and training with intention.",
     'Now think about your own training.',
-    "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation.",
+    "Maybe you've been doing Kegels because someone told you they'd help you last longer. Maybe you've been experimenting with supplements because you want harder erections. Maybe you've saved dozens of videos about premature ejaculation, erectile dysfunction or increasing your length and girth.",
     'But what does your actual training schedule look like?',
 ];
 const goodReview = (over = {}) => ({ product: 'blueprint', stars: 5, text: 'A genuine review of reasonable length.', name: 'Anonymous', permission: true, ...over });
