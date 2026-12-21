@@ -311,6 +311,11 @@ p{text-wrap:pretty}
 .sec h2{font-size:clamp(30px,4.6vw,52px);max-width:20em}
 .prose{max-width:62ch}
 .prose p{margin:18px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
+.opening p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(25px,3.4vw,38px);line-height:1.1;color:var(--fg);text-wrap:balance}
+.opening p:last-child{font-weight:700}
+.opening+h2{margin-top:clamp(34px,5vw,56px)}
+.questions{margin:24px 0 0}
+.questions p{margin:10px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(21px,2.4vw,26px);line-height:1.2;color:var(--fg);text-wrap:balance}
 .letter{max-width:62ch;margin:28px 0 0;padding:clamp(4px,1vw,10px) clamp(20px,4vw,34px) clamp(22px,4vw,32px);background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--mindset);border-radius:var(--r-card)}
 .letter p{margin:18px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
 .pull{margin:0;padding:clamp(52px,8vw,104px) 0;background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -474,7 +479,7 @@ ${groups}
   </section>`;
 }
 
-const REQUIRED_BRAND = ['meta', 'eyebrow', 'heading', 'intro', 'jump', 'priceNote', 'storyHeading', 'story', 'letter', 'pullQuote', 'signature',
+const REQUIRED_BRAND = ['meta', 'eyebrow', 'heading', 'intro', 'jump', 'priceNote', 'opening', 'storyHeading', 'story', 'questions', 'bridge', 'letter', 'pullQuote', 'signature',
   'teamLead', 'teamHeading', 'decideHeading', 'decide', 'closingHeading', 'closing', 'referencesNote', 'contactEmail'];
 const REQUIRED_PRODUCT = ['role', 'tagline', 'blurb', 'price', 'cta', 'narrative', 'closingLines', 'priceTerms', 'media'];
 
@@ -501,9 +506,18 @@ export function renderStorefront(data) {
   </section>
   <section class="sec" id="story" aria-labelledby="story-h">
     <div class="wrap">
+      <div class="prose opening">
+${paras(brand.opening, '        ')}
+      </div>
       <h2 id="story-h">${esc(brand.storyHeading)}</h2>
       <div class="prose">
 ${paras(brand.story, '        ')}
+      </div>
+      <div class="prose questions">
+${paras(brand.questions, '        ')}
+      </div>
+      <div class="prose">
+${paras([brand.bridge], '        ')}
       </div>
       <div class="letter" role="group" aria-label="Coach Tee's story">
 ${paras(brand.letter, '        ')}
