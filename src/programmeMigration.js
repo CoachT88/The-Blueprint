@@ -125,6 +125,30 @@ export const CLASSIFY_REASON = Object.freeze({
 /** The programme model version this module writes. */
 export const PROGRAMME_VERSION = 1;
 
+/**
+ * THE evidence table: the preset weeks an app version actually wrote for an
+ * account that is still unclassified, Sunday-first, frozen. Today that is the
+ * weeks that shipped before the goal-based weekly templates (programme
+ * content version 1).
+ *
+ * Classification only ever runs for a member with no programme yet, and no
+ * build that could leave a member unclassified ever wrote the CURRENT preset
+ * weeks. So for that member a current-preset match is coincidence, and only
+ * a week from this table, together with the stated goal it was written
+ * with, is the positive evidence rule 4 requires.
+ *
+ * Historical data, deliberately not injected: the page no longer holds these
+ * weeks anywhere. When the presets change again, the retiring weeks are
+ * APPENDED here (per goal, alongside the ones already present); nothing is
+ * removed, because a member may still be holding any of them.
+ */
+export const LEGACY_PRESET_WEEKS = Object.freeze({
+    size:    Object.freeze(['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest']),
+    stamina: Object.freeze(['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', 'rest']),
+    eq:      Object.freeze(['stamina', 'rest', 'length', 'rest', 'stamina', 'rest', 'rest']),
+    all:     Object.freeze(['length', 'girth', 'rest', 'stamina', 'length', 'rest', 'rest']),
+});
+
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /* A calendar date, optionally followed by a time. See mayGenerateOver. */
 const ADOPTED_AT = /^\d{4}-\d{2}-\d{2}/;
@@ -194,13 +218,17 @@ export function classifyLegacySchedule(input) {
     const matched = keys.filter(k => sameWeek(schedule, table[k]));
     const isDefault = sameWeek(schedule, defaultSchedule);
 
-    /* 4. The only positive attribution in the table. The stated goal and the
-          stored week agree, and the one code path that writes a preset also
-          writes that goal, so the two agreeing is evidence rather than
-          coincidence. This is also the route for the preset whose array is
-          byte-identical to the default: the distinction makes no observable
-          difference to anything generated from it. */
-    if (goal !== '' && matched.includes(goal)) {
+    /* 4. The only positive attribution in the table. The stored week is the
+          week an earlier selectGoal wrote for the stated goal
+          (LEGACY_PRESET_WEEKS), and that code path wrote the goal with it, so
+          the two agreeing is evidence rather than coincidence. A match with
+          the CURRENT preset is not: no build that could leave this member
+          unclassified ever wrote it, so it goes to rule 7 (prefer a false
+          negative). This is also the route for the previous Size week, which
+          is byte-identical to the default. */
+    const legacyMatched = Object.keys(LEGACY_PRESET_WEEKS)
+        .filter(k => sameWeek(schedule, LEGACY_PRESET_WEEKS[k]));
+    if (goal !== '' && legacyMatched.includes(goal)) {
         return {
             verdict: PROGRAMME_SOURCE.PRESET,
             reason: CLASSIFY_REASON.PRESET_MATCHES_GOAL,
@@ -214,8 +242,10 @@ export function classifyLegacySchedule(input) {
           preset was ever applied, because the only code that applies one also
           records the goal, and that the stored week is byte-identical to the
           factory default. A member who edited away and back lands here and
-          loses nothing by it: a programme generated from the default shape
-          reproduces the exact week they already have. */
+          is treated exactly like one who never edited: the default is the
+          version-1 Size week in LEGACY_PRESET_WEEKS, so the programme
+          generated for them is Size, on its current week like every other
+          Size member. */
     if (goal === '' && isDefault) {
         return {
             verdict: PROGRAMME_SOURCE.DEFAULT,
@@ -230,8 +260,12 @@ export function classifyLegacySchedule(input) {
           answer and the product consequence differ from rule 7. */
     if (isDefault) return custom(CLASSIFY_REASON.DEFAULT_CONTRADICTS_GOAL);
 
-    /* 7. A preset week that is not the one their goal would have applied. */
-    if (matched.length > 0) return custom(CLASSIFY_REASON.PRESET_WITHOUT_GOAL);
+    /* 7. A preset week that cannot be attributed: a version-1 week that is
+          not the one their goal would have applied, or a week equal to a
+          CURRENT preset, which no earlier build wrote and so is coincidence
+          whatever the stated goal (rule 4). Custom either way, with the
+          reason code version-1 weeks already had. */
+    if (matched.length > 0 || legacyMatched.length > 0) return custom(CLASSIFY_REASON.PRESET_WITHOUT_GOAL);
 
     /* 8. A week they arranged themselves. */
     return custom(CLASSIFY_REASON.NO_RECOGNISED_SHAPE);

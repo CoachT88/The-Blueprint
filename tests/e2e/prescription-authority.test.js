@@ -15,9 +15,15 @@ import { openApp, signIn } from './harness.js';
  * does between renders.
  */
 
+/* Friday is a Girth day in the Size week and Saturday a Length day. Until the
+   goal-based weekly templates this file ran on Thursday (then Girth), crossing
+   into a Friday rest day; Thursday is now a rest day for every goal, so the
+   same cases run one day later. Describe F keeps Thursday: its week is the
+   member's own column, which the templates do not touch. */
 const THURSDAY = new Date(Date.UTC(2026, 2, 12, 12));          // 2026-03-12
-const THU_2350 = new Date(Date.UTC(2026, 2, 12, 23, 50));
-const FRI_0010 = new Date(Date.UTC(2026, 2, 13, 0, 10));
+const FRIDAY   = new Date(Date.UTC(2026, 2, 13, 12));          // 2026-03-13
+const FRI_2350 = new Date(Date.UTC(2026, 2, 13, 23, 50));
+const SAT_0010 = new Date(Date.UTC(2026, 2, 14, 0, 10));
 const SUN_2350 = new Date(Date.UTC(2026, 2, 15, 23, 50));      // last day of its ISO week
 const MON_0010 = new Date(Date.UTC(2026, 2, 16, 0, 10));       // a new ISO week
 const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
@@ -28,7 +34,7 @@ const row = (over = {}) => ({
     session_log: [], measurements: [], seen_milestones: [],
     all_time_session_count: 20, xp_migrated: true, week_key: '',
     primary_goal: 'size', programme: null, day_plans: [], pelvic_profile: 'standard',
-    updated_at: '2026-03-12T00:00:00.000Z',
+    updated_at: '2026-03-13T00:00:00.000Z',
     ...over,
 });
 
@@ -115,7 +121,7 @@ const CORRUPT = { mode: 'not-a-mode', primarySession: { type: 'girth' } };
 describe('A. dated Girth against a projected Length', () => {
     let app, obs;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
         obs = await diverge(app.page, PRIMARY('girth'), 'length');
@@ -139,7 +145,7 @@ describe('A. dated Girth against a projected Length', () => {
 
     test('and the launch snapshot is the dated identity', () => {
         expect(obs.snapshot).toMatchObject({
-            source: 'dated-plan', prescriptionDate: '2026-03-12', scheduledType: 'girth',
+            source: 'dated-plan', prescriptionDate: '2026-03-13', scheduledType: 'girth',
         });
     });
 });
@@ -147,7 +153,7 @@ describe('A. dated Girth against a projected Length', () => {
 describe('B. dated Rest against a projected Length, the safety case', () => {
     let app, obs;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
         obs = await diverge(app.page, REST, 'length');
@@ -198,7 +204,7 @@ describe('B. dated Rest against a projected Length, the safety case', () => {
 describe('C. dated support-only against a projected Girth', () => {
     let app, obs;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
         obs = await diverge(app.page, SUPPORT, 'girth');
@@ -260,7 +266,7 @@ describe('C. dated support-only against a projected Girth', () => {
 describe('D and E. a missing or corrupt plan fails closed', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -273,7 +279,7 @@ describe('D and E. a missing or corrupt plan fails closed', () => {
             session_log: [], measurements: [], seen_milestones: [],
             all_time_session_count: 20, xp_migrated: true, week_key: '',
             primary_goal: 'size', programme: null, day_plans: [], pelvic_profile: 'standard',
-            updated_at: '2026-03-12T00:00:00.000Z' };
+            updated_at: '2026-03-13T00:00:00.000Z' };
         await loadPersisted();
         renderDashboard();
         const key = window.BP.planDateKey(new Date());
@@ -313,9 +319,9 @@ describe('D and E. a missing or corrupt plan fails closed', () => {
         expect(r.prepare).toBe('prescription-unavailable');
         expect(r.mission).toBeNull();
         expect(r.primaryType).toBeNull();
-        /* THE LEAK, CLOSED. The projection for that Thursday is girth and
+        /* THE LEAK, CLOSED. The projection for that Friday is girth and
            none of it reached the member. */
-        expect(r.column[new Date(Date.UTC(2026, 2, 12)).getUTCDay()]).toBe('girth');
+        expect(r.column[new Date(Date.UTC(2026, 2, 13)).getUTCDay()]).toBe('girth');
         expect(r.launched).toBeNull();
         expect(r.blackout).toBe(true);
     }, 60_000);
@@ -411,7 +417,7 @@ describe('F. the legacy cohort is untouched', () => {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /** Launch on `from`, move the clock to `to`, finish. */
-const acrossBoundary = async (app, { from, to, reload }) => {
+const acrossBoundary = async (app, { from, to, reload, serverRow }) => {
     await app.page.clock.setFixedTime(from);
     const before = await app.page.evaluate(async (r) => {
         try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
@@ -422,7 +428,7 @@ const acrossBoundary = async (app, { from, to, reload }) => {
         readyPlan(res).go();
         return { state: res.state, launched: session.routineType,
                  snapshot: { ..._launchedPrescription } };
-    }, row({ updated_at: '2026-03-12T00:00:00.000Z' }));
+    }, serverRow || row({ updated_at: '2026-03-13T00:00:00.000Z' }));
 
     if (reload) {
         /* Park the session, which writes the draft, then resume it. */
@@ -464,30 +470,30 @@ const acrossBoundary = async (app, { from, to, reload }) => {
 describe('midnight, no reload: the launch prescription keeps the credit', () => {
     let app, r;
     beforeAll(async () => {
-        app = await openApp({ clock: THU_2350, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI_2350, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
-        r = await acrossBoundary(app, { from: THU_2350, to: FRI_0010 });
+        r = await acrossBoundary(app, { from: FRI_2350, to: SAT_0010 });
     }, 120_000);
     afterAll(async () => { await app?.close(); });
 
-    test('it launched Thursday Girth', () => {
+    test('it launched Friday Girth', () => {
         expect(r.before.state).toBe('TRAIN');
         expect(r.before.launched).toBe('girth');
-        expect(r.before.snapshot.prescriptionDate).toBe('2026-03-12');
+        expect(r.before.snapshot.prescriptionDate).toBe('2026-03-13');
     });
 
-    test('the clock really crossed into Friday', () => {
-        expect(r.after.clock.startsWith('2026-03-13')).toBe(true);
-        expect(r.after.planKeyNow).toBe('2026-03-13');
+    test('the clock really crossed into Saturday', () => {
+        expect(r.after.clock.startsWith('2026-03-14')).toBe(true);
+        expect(r.after.planKeyNow).toBe('2026-03-14');
     });
 
-    test('the completion timestamp is Friday and the prescription date is Thursday', () => {
+    test('the completion timestamp is Saturday and the prescription date is Friday', () => {
         /* Two separate truths. The timestamp is never rewritten. */
-        expect(r.after.recorded.date.startsWith('2026-03-13')).toBe(true);
-        expect(r.after.recorded.prescriptionDate).toBe('2026-03-12');
+        expect(r.after.recorded.date.startsWith('2026-03-14')).toBe(true);
+        expect(r.after.recorded.prescriptionDate).toBe('2026-03-13');
     });
 
-    test('scheduledType is Thursday\'s Girth, not Friday\'s rest', () => {
+    test('scheduledType is Friday\'s Girth, not Saturday\'s Length', () => {
         expect(r.after.recorded.scheduledType).toBe('girth');
         expect(r.after.recorded.routineType).toBe('girth');
     });
@@ -499,16 +505,16 @@ describe('midnight, no reload: the launch prescription keeps the credit', () => 
         expect(r.after.recorded.manualOverride).toBe(false);
     });
 
-    test('Thursday gets the week credit, by prescription date', () => {
-        /* Sunday-indexed: Thursday is 4. */
-        expect(r.after.satisfied[4]).toBe(true);
-        expect(r.after.stripBySunday['4']).toBe('satisfied');
+    test('Friday gets the week credit, by prescription date', () => {
+        /* Sunday-indexed: Friday is 5. */
+        expect(r.after.satisfied[5]).toBe(true);
+        expect(r.after.stripBySunday['5']).toBe('satisfied');
         expect(r.after.weekCompleted).toBeGreaterThanOrEqual(1);
     });
 
-    test('Friday does not read COMPLETE because a session finished on it', () => {
+    test('Saturday does not read COMPLETE because a session finished on it', () => {
         expect(r.after.stateNow).not.toBe('COMPLETE');
-        expect(r.after.satisfied[5]).toBe(false);
+        expect(r.after.satisfied[6]).toBe(false);
     });
 
     test('and completedDays is not written for this cohort at all', () => {
@@ -519,28 +525,28 @@ describe('midnight, no reload: the launch prescription keeps the credit', () => 
 describe('midnight with a draft and a resume', () => {
     let app, r;
     beforeAll(async () => {
-        app = await openApp({ clock: THU_2350, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI_2350, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
-        r = await acrossBoundary(app, { from: THU_2350, to: FRI_0010, reload: true });
+        r = await acrossBoundary(app, { from: FRI_2350, to: SAT_0010, reload: true });
     }, 120_000);
     afterAll(async () => { await app?.close(); });
 
-    test('the resumed session still carries Thursday\'s identity', () => {
+    test('the resumed session still carries Friday\'s identity', () => {
         expect(r.after.snapshot).toMatchObject({
-            source: 'dated-plan', prescriptionDate: '2026-03-12', scheduledType: 'girth',
+            source: 'dated-plan', prescriptionDate: '2026-03-13', scheduledType: 'girth',
         });
         expect(r.after.running).toBe('girth');
     });
 
-    test('and records it, not Friday\'s prescription', () => {
-        expect(r.after.recorded.prescriptionDate).toBe('2026-03-12');
+    test('and records it, not Saturday\'s prescription', () => {
+        expect(r.after.recorded.prescriptionDate).toBe('2026-03-13');
         expect(r.after.recorded.scheduledType).toBe('girth');
         expect(r.after.recorded.manualOverride).toBe(false);
-        expect(r.after.recorded.date.startsWith('2026-03-13')).toBe(true);
+        expect(r.after.recorded.date.startsWith('2026-03-14')).toBe(true);
     });
 
-    test('Thursday still gets the credit', () => {
-        expect(r.after.satisfied[4]).toBe(true);
+    test('Friday still gets the credit', () => {
+        expect(r.after.satisfied[5]).toBe(true);
     });
 });
 
@@ -549,12 +555,28 @@ describe('a week rollover, which completedDays could not have survived', () => {
     beforeAll(async () => {
         app = await openApp({ clock: SUN_2350, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
-        r = await acrossBoundary(app, { from: SUN_2350, to: MON_0010 });
+        /* Sunday is a rest day in every goal's week since the goal-based
+           weekly templates, so the only Sunday Primary a member can hold is
+           one written under the previous week: on the day those templates
+           ship, today's plan is kept exactly as written. That is this member.
+           Their plans were generated under the version-1 Size week, where
+           Sunday is Length. */
+        const serverRow = await app.page.evaluate((base) => {
+            const programme = { key: null, version: 1, adoptedAt: null, custom: false, cyclePosition: null,
+                migration: { source: 'preset', presetKey: 'size', reason: 'preset_shape_matches_stated_goal', classifiedAt: '2026-03-01' } };
+            const v1 = window.BP.cutoverPlan({ permitted: true, programme, existingPlans: [],
+                presets: { size: base.schedule }, tier: 'intermediate', now: new Date(),
+                tables: { routines: ROUTINES, difficulties: DIFFICULTIES, girthCircuit: GIRTH_CIRCUIT,
+                          directionals: DIRECTIONALS, exExperience: EX_EXPERIENCE } });
+            return { ...base, programme: { ...v1.programme, version: 1 },
+                     day_plans: v1.dayPlans.map(p => ({ ...p, generatedFrom: { ...p.generatedFrom, version: 1 } })) };
+        }, row({ updated_at: '2026-03-15T00:00:00.000Z' }));
+        r = await acrossBoundary(app, { from: SUN_2350, to: MON_0010, serverRow });
     }, 120_000);
     afterAll(async () => { await app?.close(); });
 
     test('it launched Sunday\'s Primary', () => {
-        /* Sunday is index 0 in the size week: length. */
+        /* Sunday is index 0 in the version-1 size week: length. */
         expect(r.before.launched).toBe('length');
         expect(r.before.snapshot.prescriptionDate).toBe('2026-03-15');
     });
@@ -588,9 +610,9 @@ describe('a week rollover, which completedDays could not have survived', () => {
 describe('a malformed stored snapshot keeps the work and withholds the claim', () => {
     let app, r;
     beforeAll(async () => {
-        app = await openApp({ clock: THU_2350, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI_2350, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
-        await app.page.clock.setFixedTime(THU_2350);
+        await app.page.clock.setFixedTime(FRI_2350);
         await app.page.evaluate(async (serverRow) => {
             try { localStorage.removeItem('bp_data_' + currentUser.id); } catch (e) {}
             window.__row = serverRow;
@@ -603,13 +625,13 @@ describe('a malformed stored snapshot keeps the work and withholds the claim', (
                would. The exercise position is left intact. */
             const k = 'bp_session_draft_' + currentUser.id;
             const d = JSON.parse(localStorage.getItem(k));
-            d.prescription = { source: 'dated-plan', prescriptionDate: '2026-3-12',
+            d.prescription = { source: 'dated-plan', prescriptionDate: '2026-3-13',
                                scheduledType: 'girth' };
             localStorage.setItem(k, JSON.stringify(d));
-        }, row({ updated_at: '2026-03-12T00:00:00.000Z' }));
+        }, row({ updated_at: '2026-03-13T00:00:00.000Z' }));
         /* ACROSS MIDNIGHT, which is the point: a refused snapshot must not
            quietly pick up the new day's prescription instead. */
-        await app.page.clock.setFixedTime(FRI_0010);
+        await app.page.clock.setFixedTime(SAT_0010);
         r = await app.page.evaluate(() => {
             const errs = [];
             const realError = console.error;
@@ -649,7 +671,7 @@ describe('a malformed stored snapshot keeps the work and withholds the claim', (
         expect(r.logLen).toBe(1);
         expect(r.recorded.routineType).toBe('girth');
         expect(r.recorded.xpEarned).toBeGreaterThan(0);
-        expect(r.recorded.date.startsWith('2026-03-13')).toBe(true);
+        expect(r.recorded.date.startsWith('2026-03-14')).toBe(true);
     });
 
     test('the identity is recorded as explicitly unknown', () => {
@@ -661,16 +683,16 @@ describe('a malformed stored snapshot keeps the work and withholds the claim', (
     });
 
     test('it did NOT silently adopt the new day\'s prescription', () => {
-        expect(r.recorded.prescriptionDate).not.toBe('2026-03-13');
-        expect(r.recorded.scheduledType).not.toBe('rest');
+        expect(r.recorded.prescriptionDate).not.toBe('2026-03-14');
+        expect(r.recorded.scheduledType).not.toBe('length');      // Saturday's Primary
     });
 
-    test('and it satisfies no dated Primary, Thursday or Friday', () => {
+    test('and it satisfies no dated Primary, Friday or Saturday', () => {
         /* The deliberate cost of the conservative rule. The member trained,
            and because the identity cannot be proven the programme does not
-           credit it. The alternative credits Friday for Thursday's work. */
-        expect(r.satisfied[4]).toBe(false);
+           credit it. The alternative credits Saturday for Friday's work. */
         expect(r.satisfied[5]).toBe(false);
+        expect(r.satisfied[6]).toBe(false);
         expect(r.weekCompleted).toBe(0);
     });
 });
@@ -678,7 +700,7 @@ describe('a malformed stored snapshot keeps the work and withholds the claim', (
 describe('completion is committed once', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
     }, 90_000);
@@ -814,7 +836,7 @@ describe('completion is committed once', () => {
 describe('the Weekly Report reads the canonical week', () => {
     let app, r;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
         r = await app.page.evaluate(() => {
@@ -895,7 +917,7 @@ describe('the Weekly Report reads the canonical week', () => {
 describe('nothing in the Today or session funnel reads the projection', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -958,7 +980,7 @@ describe('nothing in the Today or session funnel reads the projection', () => {
 describe('a genuine pre-3C.4 draft keeps the compatibility path', () => {
     let app, r;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
         r = await app.page.evaluate(() => {
@@ -1019,18 +1041,18 @@ describe('a genuine pre-3C.4 draft keeps the compatibility path', () => {
     });
 
     test('the completion resolves the prescription, exactly as it did before 3C.4', () => {
-        /* Thursday in the size week is girth, and the resumed draft is girth,
+        /* Friday in the size week is girth, and the resumed draft is girth,
            so the programme is followed and recorded as followed. */
-        expect(r.recorded.prescriptionDate).toBe('2026-03-12');
+        expect(r.recorded.prescriptionDate).toBe('2026-03-13');
         expect(r.recorded.scheduledType).toBe('girth');
         expect(r.recorded.routineType).toBe('girth');
         expect(r.recorded.manualOverride).toBe(false);
     });
 
     test('so the member keeps their programme credit', () => {
-        /* The behaviour the first draft of this phase removed. Thursday is
-           Sunday-index 4. */
-        expect(r.satisfied[4]).toBe(true);
+        /* The behaviour the first draft of this phase removed. Friday is
+           Sunday-index 5. */
+        expect(r.satisfied[5]).toBe(true);
         expect(r.weekCompleted).toBeGreaterThanOrEqual(1);
     });
 
@@ -1065,7 +1087,7 @@ describe('a genuine pre-3C.4 draft keeps the compatibility path', () => {
         /* The work is still kept. */
         expect(n.routineType).toBe('girth');
         /* And it still satisfies nothing. */
-        expect(n.satisfied[4]).toBe(false);
+        expect(n.satisfied[5]).toBe(false);
     }, 60_000);
 
     test('a malformed snapshot does not take it either, and IS reported', async () => {
@@ -1074,7 +1096,7 @@ describe('a genuine pre-3C.4 draft keeps the compatibility path', () => {
             const d = { exerciseIndex: 0, setIndex: 1, routineType: 'girth',
                         directionalIndex: 0, xp: 0,
                         sessionStartTime: Date.now() - 6e5, savedAt: Date.now(),
-                        prescription: { source: 'dated-plan', prescriptionDate: '2026-3-12',
+                        prescription: { source: 'dated-plan', prescriptionDate: '2026-3-13',
                                         scheduledType: 'girth' } };
             localStorage.setItem('bp_session_draft_' + currentUser.id, JSON.stringify(d));
             _launchedPrescription = null; _launchLegacyDraft = false;
@@ -1118,7 +1140,7 @@ describe('a genuine pre-3C.4 draft keeps the compatibility path', () => {
 describe('a throw at any pre-commit seam leaves nothing behind', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THURSDAY, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRIDAY, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'pa', loaded: false });
         await load(app.page, row());
     }, 90_000);

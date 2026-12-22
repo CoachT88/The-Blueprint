@@ -327,11 +327,14 @@ describe('the Erection Quality words fit a phone', () => {
 
 // ═══ 2, preserved. Everyone else keeps their own words and completion ═════
 describe('Stamina, All of It and Size members keep their own words and completion (flag on)', () => {
+    /* Monday, not Sunday: since the goal-based weekly schedules every goal
+       rests on Sunday, and Monday is Stamina for Last Longer and Length for
+       All of It and Size. */
     test.each([
-        ['stamina', SUN, STAMINA, 'stamina'],
+        ['stamina', MON, STAMINA, 'stamina'],
         ['all', WED, STAMINA, 'stamina'],          // All of It trains Stamina on Wednesday
-        ['all', SUN, LENGTH, 'length'],
-        ['size', SUN, LENGTH, 'length'],
+        ['all', MON, LENGTH, 'length'],
+        ['size', MON, LENGTH, 'length'],
     ])('%s member, %s: %j', async (goal, clock, words, routine) => {
         const app = await openApp({ row: null, clock, timezoneId: 'UTC' });
         try {
@@ -355,7 +358,8 @@ describe('Stamina, All of It and Size members keep their own words and completio
 
 describe('with EQ switched off (what ships today) an EQ-goal member sees exactly what shipped', () => {
     test('Stamina words, the legacy stamina routine, and a completed day', async () => {
-        const app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        /* Monday: with EQ off, the EQ goal is on the Last Longer week (Mon, Wed, Fri). */
+        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         try {
             await newMember(app, { goal: 'eq', flag: false });
             expect(await app.page.evaluate(() => EQ_SESSIONS_ENABLED)).toBe(false);
@@ -447,9 +451,9 @@ describe('a full-rest day says so, and does not suggest anything failed to load'
     }, 90_000);
 
     test('other goals\' rest days are unchanged: practice offered, no full-rest message', async () => {
-        const app = await openApp({ row: null, clock: TUE, timezoneId: 'UTC' });
+        const app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
         try {
-            await newMember(app, { goal: 'size' });              // Tuesday is a rest day in the Size week
+            await newMember(app, { goal: 'size' });              // Sunday is a rest day in the Size week (Tuesday was, until content version 2)
             const c = await card(app.page);
             expect(c.state).toBe('REST');
             expect(c.note).not.toBe(NOTE);

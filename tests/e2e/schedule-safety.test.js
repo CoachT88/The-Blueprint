@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { openApp, signIn } from './harness.js';
+import { legacyScheduleFor } from '../../src/weeklyTemplates.js';
 
 /**
  * The goal question can rewrite a member's weekly schedule. A calendar someone
@@ -7,7 +8,8 @@ import { openApp, signIn } from './harness.js';
  * the account is genuinely untouched, otherwise ask, and obey the answer.
  */
 const CUSTOM = ['girth', 'girth', 'rest', 'length', 'rest', 'stamina', 'rest'];
-const STAMINA_PRESET = ['stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest', 'rest'];
+/* The current Last Longer preset (content version 2): Mon, Wed, Fri. */
+const STAMINA_PRESET = legacyScheduleFor('stamina');
 const SIZE_PRESET = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
 
 describe('goal presets never trample an existing schedule', () => {

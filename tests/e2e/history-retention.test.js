@@ -18,7 +18,11 @@ import { openApp, signIn } from './harness.js';
  * Cross-tab and multi-device conflict resolution are 3C.6 and are not here.
  */
 
-const THU = new Date(Date.UTC(2026, 2, 12, 12));
+/* Friday 2026-03-13, a Girth day in the current Size week. This suite ran
+   on Thursday until the goal-based weekly schedules (content version 2) made
+   Thursday a rest day. SIZE is the version-1 week the fixture row stores;
+   cutover projects the current one. */
+const FRI = new Date(Date.UTC(2026, 2, 13, 12));
 const SIZE = ['length', 'girth', 'rest', 'length', 'girth', 'rest', 'rest'];
 
 /** A 3C.4-shaped entry: every field that existed before 3C.5, and no more. */
@@ -85,7 +89,7 @@ const completeAndReadTelemetry = (page, serverRow) => page.evaluate(async (r) =>
 describe('trimming is observable', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -219,7 +223,7 @@ describe('trimming is observable', () => {
 describe('rollback: a 3C.4 reader on 3C.5 data', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -290,7 +294,7 @@ describe('rollback: a 3C.4 reader on 3C.5 data', () => {
                 v: 1, exerciseIndex: 1, setIndex: 2, routineType: 'girth',
                 directionalIndex: 0, xp: 10, girthRound: 3, girthTotalRounds: 4,
                 sessionStartTime: Date.now() - 6e5, savedAt: Date.now(),
-                prescription: { source: 'dated-plan', prescriptionDate: '2026-03-12',
+                prescription: { source: 'dated-plan', prescriptionDate: '2026-03-13',
                     scheduledType: 'girth', performedType: 'girth', planMode: 'prescribed',
                     doseVersion: 1, appliedModifiers: [], readinessInput: 'none',
                     executionDose: { v: 1, shape: 'circuit', tier: 'intermediate',
@@ -309,7 +313,7 @@ describe('rollback: a 3C.4 reader on 3C.5 data', () => {
         }, row());
         expect(o.threw).toBeNull();
         expect(o.type).toBe('girth');
-        expect(o.identity).toBe('2026-03-12');
+        expect(o.identity).toBe('2026-03-13');
         expect(app.errors).toEqual([]);
     }, 120_000);
 });
@@ -317,7 +321,7 @@ describe('rollback: a 3C.4 reader on 3C.5 data', () => {
 describe('malformed history cannot reach current authority', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ clock: THU, timezoneId: 'UTC' });
+        app = await openApp({ clock: FRI, timezoneId: 'UTC' });
         await signIn(app.page, { id: 'ex', loaded: false });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -362,7 +366,7 @@ describe('malformed history cannot reach current authority', () => {
             const o = await withLog(log);
             expect(o.threw).toBeNull();
             /* The authoritative question is unaffected by broken history:
-               Thursday is girth because the PLAN says so. */
+               Friday is girth because the PLAN says so. */
             expect(o.prescriptionOk).toBe(true);
             expect(o.primaryType).toBe('girth');
             expect(o.scheduled).toBe('girth');
