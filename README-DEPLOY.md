@@ -4,7 +4,7 @@
 
 What a merge does **not** do: apply anything in `supabase/migrations/` (no workflow runs them), deploy edge functions (`.github/workflows/deploy-edge-functions.yml` runs only when `supabase/functions/**` changes on `main`), or turn EQ on (`EQ_SESSIONS_ENABLED` is whatever the merged file says, and it is `false`).
 
-After every merge: confirm the new `main` SHA, that the live files match the merged ones (`curl -s https://theblueprint.site/app/ | sha256sum` against `sha256sum app/index.html`), and that `EQ_SESSIONS_ENABLED` is still `false`.
+After every merge: confirm the new `main` SHA, that the live files match the merged ones (`curl -s https://theblueprint.site/app/ | sha256sum` against `sha256sum app/index.html`), and that `EQ_SESSIONS_ENABLED` and `EXTRA_SESSIONS_ENABLED` are still `false` (`curl -s https://theblueprint.site/app/ | grep -E '^let (EQ|EXTRA)_SESSIONS_ENABLED'`).
 
 **Deployment target:** `wrangler.jsonc` names the live Cloudflare Worker `the-blueprint`. The earlier `theblueprint` Worker is retired; do not deploy to it. Before a production release, verify the Workers Builds production branch is `main`, the production **Deploy command** is `npx wrangler deploy` (not `npx wrangler preview`), and the required secrets exist on `the-blueprint`. Keep Worker Previews disabled until separately configured with isolated preview settings and safe secrets. Cloudflare Pages deployments do not by themselves verify this Worker's `/api` routes.
 

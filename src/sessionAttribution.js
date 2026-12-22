@@ -75,6 +75,21 @@ export const ATTRIBUTION = Object.freeze({
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
+ * The logged routineType of an optional extra (see WEEK_EXTRAS in
+ * weeklyTemplates.js): a session offered beside a day's primary that is never
+ * part of the week.
+ *
+ * Like EQ_TYPE it is deliberately NOT a member of any mechanical-type or
+ * mission list, so every reader that asks "was this mechanical work?"
+ * (isQualifyingSession, the RPE window, lifetime exposure, the programme
+ * start) answers no without being edited, and an entry the code has never
+ * heard of fails closed rather than open. The other half is here: an extra is
+ * never ATTRIBUTED to a prescription, so it satisfies no day and shows on no
+ * week strip, whatever date it carries.
+ */
+export const EXTRA_TYPE = 'extra';
+
+/**
  * How one session-log entry is attributed.
  *
  * Returns { kind, key }. `key` is a 'YYYY-MM-DD' for DATED and LEGACY_DATE,
@@ -84,6 +99,13 @@ const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
  */
 export function attributeEntry(entry) {
     if (!isPlainObject(entry)) return { kind: ATTRIBUTION.UNKNOWN, key: null };
+
+    /* An extra is performed work and nothing more. It carries the date it was
+       done on, but a date is not a prescription: crediting it to the day's
+       primary would let optional work satisfy a day, and the ONE definition
+       five consumers share is the place to say no, so they cannot disagree.
+       The entry stays in history and in performed volume, like any UNKNOWN. */
+    if (entry.routineType === EXTRA_TYPE) return { kind: ATTRIBUTION.UNKNOWN, key: null };
 
     if ('prescriptionDate' in entry) {
         const p = entry.prescriptionDate;

@@ -100,7 +100,7 @@ describe('a goal template drives the daily practice',()=>{
  });
  test('no items, or a list the engine will not run as written, keeps the pre-template behaviour',()=>{
   const plain=build({...base,dayKind:'rest'});
-  for(const items of [undefined,null,'kegel',['catCow'],['breathing'],['squat','squat'],['squat','pigeon','happyBaby','butterfly']])
+  for(const items of [undefined,null,'kegel',['plank'],['catcow'],['breathing'],['squat','squat'],['squat','pigeon','happyBaby','butterfly']])
    expect(build({...base,dayKind:'rest',items,isBlocked:GATE.standard}),JSON.stringify(items)).toEqual(plain);
  });
  test('the validator takes four steps and refuses a fifth; every stored three-step plan stays valid',()=>{
@@ -110,5 +110,46 @@ describe('a goal template drives the daily practice',()=>{
   const stored={v:1,date:'2026-10-13',mode:'daily',steps:[{id:'breathing',index:8,sets:1,duration:120,restDur:0},{id:'floorRelease',index:2,sets:1,duration:45,restDur:0},{id:'squat',index:4,sets:2,duration:45,restDur:20}]};
   expect(normalise(stored)).toEqual(stored);
   expect(normalise({...stored,steps:[{...stored.steps[0]},{id:'kegel',index:3,sets:1,duration:60,restDur:0}]})).toBeNull(); // id/index must agree
+ });
+});
+describe('Cat-Cow is in the practice vocabulary and in no automatic plan',()=>{
+ const cat={id:'catCow',index:9,sets:2,duration:45,restDur:15};
+ test('it is appended at its library index, so nothing stored has moved',()=>{
+  expect(PRACTICE_EXERCISES.catCow).toBe(9);
+  expect(Object.entries(PRACTICE_EXERCISES).filter(([id])=>id!=='catCow').every(([,i])=>i<9)).toBe(true);
+ });
+ test('a template that lists it gets the library dose, in that position',()=>{
+  const p=build({...base,dayKind:'rest',items:['reverseRelease','catCow'],isBlocked:GATE.standard});
+  expect(p.mode).toBe('daily');
+  expect(p.steps).toEqual([{id:'breathing',index:8,sets:1,duration:120,restDur:0},{id:'reverseRelease',index:1,sets:1,duration:45,restDur:0},cat]);
+  expect(normalise(p)).toEqual(p);
+  expect(practiceSeconds(p)).toBe(120+45+2*45+15);
+ });
+ test.each(['standard','tight','unscreened'])('it is not a contraction: a member the gate blocks still gets it (%s)',state=>{
+  const p=build({...base,items:['kegel','floorRelease','catCow'],isBlocked:GATE[state]});
+  if(state==='standard')expect(ids(p)).toEqual(['breathing','kegel','floorRelease','catCow']);
+  else expect(ids(p)).toEqual(['breathing','reverseRelease','floorRelease','catCow']);   // release takes the contraction's place; Cat-Cow stays
+ });
+ test('paused and foundation plans ignore it, like every other listed item',()=>{
+  const items=['floorRelease','catCow'];
+  expect(build({...base,items,isBlocked:GATE.standard,feedback:'painful'}).steps).toEqual([]);
+  expect(build({...base,items,isBlocked:GATE.standard,feedback:'tense'})).toEqual(build({...base,feedback:'tense'}));
+  expect(build({...base,items,isBlocked:GATE.standard,busy:true})).toEqual(build({...base,busy:true}));
+ });
+ test('a stored plan holding it is valid, and the id and index must still agree',()=>{
+  const stored={v:1,date:'2026-10-13',mode:'daily',steps:[{id:'breathing',index:8,sets:1,duration:120,restDur:0},cat]};
+  expect(normalise(stored)).toEqual(stored);
+  expect(normalise({...stored,steps:[stored.steps[0],{...cat,index:4}]})).toBeNull();
+  expect(normalise({...stored,steps:[stored.steps[0],{...cat,id:'squat'}]})).toBeNull();
+ });
+ test('no automatic plan ever holds it: every date, kind, profile and mode without a template',()=>{
+  for(let d=1;d<=28;d++)for(const dayKind of ['primary','rest','support-only'])for(const profile of ['','tight','standard'])
+   for(const extra of [{},{busy:true},{feedback:'tense'},{feedback:'painful',painCleared:true},{feedback:'painful'}]){
+    const p=build({date:`2026-10-${String(d).padStart(2,'0')}`,dayKind,profile,...extra});
+    expect(ids(p),JSON.stringify({d,dayKind,profile,extra})).not.toContain('catCow');
+   }
+ });
+ test('no goal table lists it yet: it is available, pinned to no weekday, until the owner chooses days',()=>{
+  for(const [goal,week] of Object.entries(WEEK_TEMPLATES))week.forEach((d,i)=>expect(d.items,`${goal} day ${i}`).not.toContain('catCow'));
  });
 });

@@ -232,7 +232,8 @@ export function mergeRecovery(server, local, opts) {
     if (!o.authoritative && fresh.length && Array.isArray(completedDays)) {
         completedDays = completedDays.slice();
         for (const f of fresh) {
-            if (f.entry.workKind === 'dailyPractice') continue;
+            /* Neither is the day's session: a daily practice and an optional extra tick no weekday. */
+            if (f.entry.workKind === 'dailyPractice' || f.entry.workKind === 'extra') continue;
             if (o.weekKeyOf && o.weekKeyOf(f.entry.date) === o.currentWeekKey) completedDays[o.dayOfWeek(f.entry.date)] = true;
         }
     }
