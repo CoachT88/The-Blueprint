@@ -68,8 +68,16 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                             imgs: [...col.querySelectorAll('img')].map((i) => i.complete && i.naturalWidth > 0),
                             btnBg: cs(btn).backgroundColor, btnFg: cs(btn).color, btnRadius: cs(btn).borderTopLeftRadius,
                             cardBg: cs(c).backgroundColor, cardRadius: cs(c).borderTopLeftRadius, stripe: cs(c).borderTopColor, stripeW: cs(c).borderTopWidth,
+                            cardBorder: cs(c).borderLeftColor,
                         };
                     });
+                    /* The rule between the two narratives is a pseudo-element, so it has no box of its own to measure: its
+                       used offsets are relative to the grid's second row, which starts where the cards end. */
+                    const grid = document.querySelector('#team .cols'), rule = getComputedStyle(grid, '::after');
+                    const cardsEnd = Math.max(...cols.map((c) => c.card.bottom));
+                    const divider = { content: rule.content, position: rule.position, w: rule.width, color: rule.backgroundColor,
+                        x: box(grid).left + parseFloat(rule.left), top: cardsEnd + parseFloat(rule.top), bottom: cardsEnd + parseFloat(rule.top) + parseFloat(rule.height),
+                        gridBottom: box(grid).bottom };
                     const nav = document.querySelector('#team .pnav');
                     const type = (el) => ({ ...box(el), size: parseFloat(cs(el).fontSize), weight: cs(el).fontWeight, font: cs(el).fontFamily });
                     const SURNAME = /\b(Mumford|Grover)\b/;
@@ -82,7 +90,7 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                         jump: { text: jump.textContent.trim(), href: jump.getAttribute('href'), box: box(jump) },
                         story: box(document.getElementById('story')), lead: box(document.querySelector('#team .prose')),
                         nav: nav.getClientRects().length > 0 ? [...nav.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), text: [...a.children].map((c) => c.textContent.trim()).join(' '), ...box(a) })) : null,
-                        cols, buys: [...document.querySelectorAll('a.pbtn')].map((a) => a.getAttribute('href')),
+                        cols, divider, buys: [...document.querySelectorAll('a.pbtn')].map((a) => a.getAttribute('href')),
                         scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
                         bodyBg: cs(document.body).backgroundColor, bodyFg: cs(document.body).color, bodyFont: cs(document.body).fontFamily,
                         h1Font: cs(document.querySelector('h1')).fontFamily, h1Case: cs(document.querySelector('h1')).textTransform,
@@ -154,7 +162,20 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                     expect(Math.abs(a.col.top - b.col.top)).toBeLessThanOrEqual(1);
                     expect(Math.abs(a.button.top - b.button.top), 'the buttons are not on one line').toBeLessThanOrEqual(1);
                     expect(m.nav).toBeNull();
+                    /* A 1px rule in the cards' own border colour runs down the middle of the gap, from where the narratives
+                       start to the end of the columns, so the two tracks never read as one. It touches neither column. */
+                    const d = m.divider;
+                    expect([d.content, d.position, d.w, d.color]).toEqual(['""', 'absolute', '1px', a.cardBorder]);
+                    expect(a.cardBorder).toBe('rgb(35, 43, 58)');
+                    expect(Math.abs(d.x - (a.col.right + b.col.left) / 2), 'the rule is not centred in the gap').toBeLessThanOrEqual(1);
+                    expect(d.x - a.text.right, 'the rule crowds the left narrative').toBeGreaterThanOrEqual(12);
+                    expect(b.text.left - d.x, 'the rule crowds the right narrative').toBeGreaterThanOrEqual(12);
+                    expect(d.top, 'the rule starts beside the cards').toBeGreaterThan(Math.max(a.card.bottom, b.card.bottom));
+                    expect(Math.abs(d.top - Math.min(a.text.top, b.text.top)), 'the rule does not start with the narratives').toBeLessThanOrEqual(1);
+                    expect(Math.abs(d.bottom - d.gridBottom), 'the rule stops short of the columns\' end').toBeLessThanOrEqual(1);
                 } else {
+                    /* Stacked, there is nothing to divide: the rule is not generated at all. */
+                    expect(m.divider.content).toBe('none');
                     /* Phone and tablet: two complete product sections, one after the other, and a switcher to either. */
                     expect(m.cols[1].col.top).toBeGreaterThan(m.cols[0].last.bottom);
                     expect(m.nav.map((n) => [n.href, n.text])).toEqual([['#bedroom-athlete', '01 · Your mindset coach Bedroom Athlete'], ['#blueprint', '02 · Your trainer The Blueprint']]);

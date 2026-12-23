@@ -267,6 +267,14 @@ describe('the storefront page', () => {
         expect(wide).toContain('.pnav{display:none}');
         expect(wide).toContain('.cols{grid-template-columns:repeat(2,minmax(0,1fr))');
         expect(wide).toContain('.prod{display:grid;grid-row:span 2;grid-template-rows:subgrid');
+        /* The 1px rule between the two narratives exists only side by side, in the card-border colour, and takes no grid cell. */
+        expect(wide).toContain(".cols::after{content:'';position:absolute;grid-column:1/-1;grid-row:2;");
+        expect(wide).toMatch(/\.cols::after\{[^}]*width:1px;[^}]*background:var\(--line\)/);
+        const at = css.indexOf('.cols::after');
+        expect(css.split('.cols::after').length - 1, 'one rule, declared once').toBe(1);
+        const block = css.slice(css.lastIndexOf('@media', at), at);
+        expect(block, 'the rule must not exist when the columns stack').toMatch(/^@media \(min-width:960px\)\{/);
+        expect(block, 'the rule sits inside that block, not after it').not.toMatch(/\n\}/);
     });
     test('every purchase button goes to one of two places: Bedroom Athlete on its own site, or /blueprint/', () => {
         /* The storefront exception to the site's two-button rule, and its limit. The cards, the narratives and the decision

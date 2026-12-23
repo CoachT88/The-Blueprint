@@ -283,7 +283,9 @@ const GET_REDIRECT = `<script>
    A reader who is ready to buy taps the hero's jump and lands on the team; one who is not reads on. Below 960px the two
    columns stack, each a complete product section, and a two-link switcher under the team heading goes straight to
    either one. From 960px the columns stand side by side at equal width; the cards share a row (a subgrid), so the two
-   prices and buttons line up, and each narrative runs on below its own card. Every purchase button on the page goes to
+   prices and buttons line up, and each narrative runs on below its own card, with a 1px rule in the card-border colour
+   down the middle of the gap so the two narratives read as two tracks. It is absolutely placed in the second grid row,
+   so it takes no cell and starts where the narratives start; stacked, it does not exist. Every purchase button on the page goes to
    one of two places, the book's own site or /blueprint/: the columns and the decision help repeat those two
    destinations, they never add a third (tests/storefront.test.js holds that). */
 const PAGE_CSS = `*{box-sizing:border-box}
@@ -382,7 +384,8 @@ p{text-wrap:pretty}
 }
 @media (min-width:960px){
   .pnav{display:none}
-  .cols{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;column-gap:clamp(32px,4vw,56px)}
+  .cols{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;column-gap:clamp(32px,4vw,56px);position:relative}
+  .cols::after{content:'';position:absolute;grid-column:1/-1;grid-row:2;top:clamp(10px,2vw,18px);bottom:0;left:50%;width:1px;transform:translateX(-50%);background:var(--line);pointer-events:none}
   .prod{display:grid;grid-row:span 2;grid-template-rows:subgrid;align-content:start}
   .prod+.prod{margin-top:0;padding-top:0;border-top:0}
   .card-head{padding:26px 28px 0}
