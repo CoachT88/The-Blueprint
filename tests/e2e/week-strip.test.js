@@ -124,13 +124,14 @@ describe('the four states, and nothing resembling a fifth', () => {
         for (const d of strip.days) expect(allowed, d.name).toContain(d.state);
     });
 
-    test('a prescribed training day reads as pending, with its own colour', () => {
+    test('a prescribed training day reads as pending, with its own colour and the training flame', () => {
         /* Friday is girth in the current size week, and the plan for it was
            generated at cutover. (Thursday was, at content version 1; it is a
-           rest day now.) */
+           rest day now.) The strip has two icons, so a Girth day carries the
+           flame every training day does; its colour and label still say Girth. */
         expect(cell('FRI').state).toBe('pending');
         expect(cell('FRI').cls).toContain('type-girth');
-        expect(cell('FRI').icon).toContain('fa-expand');
+        expect(cell('FRI').icon).toContain('fa-fire-flame-curved');
         expect(cell('FRI').aria).toBe('FRI, Girth');
     });
 
@@ -233,7 +234,7 @@ describe('a finished session marks its own day and no other', () => {
         expect(fri.today).toBe(true);
         expect(fri.state).toBe('pending');
         expect(fri.cls).toContain('type-girth');
-        expect(fri.icon).toContain('fa-expand');
+        expect(fri.icon).toContain('fa-fire-flame-curved');
         expect(fri.aria).toBe('Today, Girth');
     });
 
