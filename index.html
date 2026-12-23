@@ -207,7 +207,8 @@ p{text-wrap:pretty}
 }
 @media (min-width:960px){
   .pnav{display:none}
-  .cols{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;column-gap:clamp(32px,4vw,56px)}
+  .cols{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;column-gap:clamp(32px,4vw,56px);position:relative}
+  .cols::after{content:'';position:absolute;grid-column:1/-1;grid-row:2;top:clamp(10px,2vw,18px);bottom:0;left:50%;width:1px;transform:translateX(-50%);background:var(--line);pointer-events:none}
   .prod{display:grid;grid-row:span 2;grid-template-rows:subgrid;align-content:start}
   .prod+.prod{margin-top:0;padding-top:0;border-top:0}
   .card-head{padding:26px 28px 0}
