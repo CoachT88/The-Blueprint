@@ -312,6 +312,9 @@
            the unfinished treatment: no tick, because there was no work to
            satisfy, and no hollowing out either. Quieter, and that is all. */
         .week-cell[data-state="rest"]>i{opacity:.45}
+        /* A Support day is rest in the data and work in the member's day:
+           its flame keeps full strength. */
+        .week-cell[data-support="1"]>i{opacity:1}
         /* No prescription this build can attribute to the date, which is what
            a midweek cutover leaves behind. Dashed and empty says "not part of
            your plan" without claiming rest and without claiming failure. */
@@ -573,6 +576,7 @@
         #step-0 .week-cell[data-today="1"]{background:#21262e;border-color:#ffffff1f;color:#f0f1ed}
         #step-0 .week-cell[data-today="1"]>span{color:#f0f1ed}
         #step-0 .week-cell[data-state="rest"]>i{opacity:.65}
+        #step-0 .week-cell[data-support="1"]>i{opacity:1}
         #step-0 .week-cell[data-state="unknown"]{border-style:dashed;border-color:#ffffff12}
         #step-0 .week-cell[data-state="satisfied"]::after{font-size:11px;
             top:1px;right:1px;color:#9ac4af;background:#0d1015;filter:none}
@@ -1788,7 +1792,7 @@
     <!-- Support / Mobility day banner: replaces the blackout banner on a
          goal's Support day. Same gating; different words. -->
     <div id="support-day-banner" class="blackout-banner mx-2 hidden">
-        <i class="fas fa-person-walking text-indigo-400 text-lg flex-shrink-0"></i>
+        <i class="fas fa-fire-flame-curved text-indigo-400 text-lg flex-shrink-0"></i>
         <div>
             <p class="text-indigo-300 text-[10px] font-black uppercase tracking-widest">Support / Mobility Day</p>
             <p class="text-slate-400 text-[11px] mt-0.5">Today is for your daily practice and the Recovery Protocol. Mechanical sessions pick up on your next training day.</p>
@@ -2916,6 +2920,11 @@ const DAY_TYPES={
 // rest day while the app still treats it as a training day.
 const UNKNOWN_DAY_ICON='fa-circle-question';
 function dayTypeIcon(t){ return (DAY_TYPES[t]&&DAY_TYPES[t].icon)||UNKNOWN_DAY_ICON; }
+/* The week strip speaks in two icons: this flame for every day that asks for
+   work (a primary session of any type, or a Support / Mobility day) and the
+   rest icon for genuine rest. Which session a day holds stays in the cell's
+   colour and its spoken label, and the day card names a Support day. */
+const TRAINING_DAY_ICON=DAY_TYPES.stamina.icon;
 /* DAY_TYPES describes SCHEDULE day types, and recovery is never one: it is
    a routine type a session can have. Labelling it here rather than adding a
    key keeps it out of every schedule picker that iterates DAY_TYPES, and
@@ -3150,6 +3159,14 @@ function _reportPlanIntegrity(kind,key){
  * and a corrupt Today is deliberately preserved rather than replaced so the
  * evidence survives. See retainPlans.
  */
+/* A validated plan for one date, or null. Silent: an absent plan on another
+   day of the week is ordinary (a midweek cutover leaves several), so unlike
+   todayPlan() it reports nothing. */
+function planForDate(key){
+    if(!onAuthoritativePlans()||!window.BP||!window.BP.normaliseDayPlan) return null;
+    const raw=(persisted.dayPlans||[]).find(p=>p&&p.date===key);
+    return raw?window.BP.normaliseDayPlan(raw):null;
+}
 function todayPlan(){
     if(!onAuthoritativePlans()) return null;
     if(!window.BP||!window.BP.planDateKey) return null;
@@ -8111,9 +8128,16 @@ function renderWeekStrip(){
             /* fa-minus for an unattributable day rather than a question mark:
                the member is not being asked anything and nothing is wrong
                with their data, there is simply no plan on that date. */
-            const icon=d.prescriptionKnown?dayTypeIcon(d.prescriptionType):'fa-minus';
+            /* TWO ICONS. A Support day is a 'rest' plan carrying a fuller
+               practice, so the model calls it rest and completion counts it
+               as rest; only what the cell shows changes. data-support lets
+               its flame keep full strength rather than the quieter rest
+               treatment, without touching data-state. */
+            const support=authoritative&&d.isRest&&!!supportGoalForPlan(planForDate(d.date));
+            if(support) cell.dataset.support='1';
+            const icon=!d.prescriptionKnown?'fa-minus':(d.isRest&&!support?dayTypeIcon('rest'):TRAINING_DAY_ICON);
             cell.innerHTML=`<span>${DAY_NAMES[d.weekdayIndex]}</span><i class="fas ${icon}"></i>`;
-            cell.setAttribute('aria-label',weekCellLabel(d));
+            cell.setAttribute('aria-label',weekCellLabel(d,support));
             /* The EQ session IS the plan on an EQ day, though its slot is
                'stamina' and the log therefore marks it as a departure from it.
                Calling it "done instead of Stamina", with the amber mark, would
@@ -8159,10 +8183,10 @@ function renderWeekStrip(){
  * would be a fifth state admitted through the back door. Rest is named as
  * rest and never as anything unfinished.
  */
-function weekCellLabel(d){
+function weekCellLabel(d,support){
     const when=d.isToday?'Today':DAY_NAMES[d.weekdayIndex];
     if(!d.prescriptionKnown) return `${when}, nothing planned`;
-    if(d.isRest) return `${when}, rest day`;
+    if(d.isRest) return support?`${when}, Support / Mobility day`:`${when}, rest day`;
     const what=sessionLabel(d.prescriptionType,d.date);
     return d.satisfied?`${when}, ${what}, done`:`${when}, ${what}`;
 }
@@ -8674,14 +8698,16 @@ function practiceSummary(plan){
    AND the template marks as support. Anything less, including a custom week
    and a plan written before the templates, keeps the ordinary rest copy. */
 const SUPPORT_DAY_COPY={
-    eyebrow:'Today · Support', icon:'fa-person-walking', headline:'Support / Mobility Day',
+    eyebrow:'Today · Support', icon:TRAINING_DAY_ICON, headline:'Support / Mobility Day',
     cue:{
         stamina:'Hip mobility and gentle pelvic-floor work today: unhurried and comfortable.',
         eq:'Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.',
     },
 };
-function supportDayGoal(){
-    const plan=todayPlan();
+function supportDayGoal(){ return supportGoalForPlan(todayPlan()); }
+/* The same test for any validated plan, so the week strip and the Today card
+   cannot disagree about which days are Support days. */
+function supportGoalForPlan(plan){
     if(!plan||plan.mode!=='rest')return null;
     const from=plan.generatedFrom;
     if(!from||from.programmeKey!==(persisted.programme&&persisted.programme.key))return null;

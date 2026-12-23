@@ -834,8 +834,9 @@ describe('the calendar tick', () => {
         await blankWeek(app.page);
         await finish(app.page, 'recovery');
         const c = await todayCell(app.page);
-        // The cell still shows the SCHEDULED mission's icon, not a new one.
-        expect(c.icon).toContain(await app.page.evaluate(() => dayTypeIcon('length')));
+        // The cell still shows the SCHEDULED day's icon, not a new one: the
+        // training flame every working day carries in the two-icon strip.
+        expect(c.icon).toContain('fa-fire-flame-curved');
         expect(c.icon).not.toMatch(/recovery|heart|leaf|spa/i);
     }, 30_000);
 

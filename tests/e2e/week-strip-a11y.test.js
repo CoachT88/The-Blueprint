@@ -64,7 +64,7 @@ const probe = (page) => page.evaluate(() => {
         cellW: Math.round(b.width), cellH: Math.round(b.height),
         roles: cells.filter(c => c.getAttribute('role') === 'button').length,
         tabbable: cells.filter(c => c.tabIndex === 0).length,
-        icons: new Set(cells.map(c => (c.querySelector('i') || {}).className)).size,
+        icons: [...new Set(cells.map(c => (c.querySelector('i') || {}).className))].sort(),
         aria: cells.map(c => c.getAttribute('aria-label')).filter(Boolean).length,
         ariaFirst: c0.getAttribute('aria-label'),
         states: [...new Set(cells.map(c => c.dataset.state))].sort(),
@@ -113,9 +113,11 @@ describe('the week strip reads and measures correctly', () => {
         await seed(app.page, legacyProgramme());
         const p = await probe(app.page);
         expect(p.count).toBe(7);
-        /* Icons encode the day TYPE, so a mixed week shows several. A single
-           distinct icon here would mean the type language had collapsed. */
-        expect(p.icons).toBeGreaterThanOrEqual(4);
+        /* Two icons and the unplanned mark: the flame for every day that asks
+           for work, whatever its type, the bed for rest, and the dash for a
+           day with no plan. Type stays in the colour and the label. A single
+           icon here would mean rest and work had become indistinguishable. */
+        expect(p.icons).toEqual(['fas fa-bed', 'fas fa-fire-flame-curved', 'fas fa-minus']);
         expect(p.aria, 'every cell keeps its label').toBe(7);
         expect(p.ariaFirst).toMatch(/done$/);
         expect(p.states).toContain('satisfied');

@@ -52,18 +52,26 @@ const observe = (page) => page.evaluate(() => {
     const shown = (id) => !document.getElementById(id).classList.contains('hidden');
     const today = {
         state: r.state, headline: txt('today-headline'), eyebrow: txt('today-state-label'),
+        icon: document.getElementById('today-state-icon').className,
         sub: shown('today-sub') ? txt('today-sub') : '', why: shown('today-why') ? txt('today-why') : '',
         blackout: isBlackoutDay(), mission: r.mission || null,
     };
+    const strip = [...document.querySelectorAll('#hq-week-strip .week-cell')].map(c => {
+        const i = c.querySelector('i');
+        return { weekday: +c.dataset.weekday, state: c.dataset.state, support: c.dataset.support === '1',
+                 icon: i.className, opacity: getComputedStyle(i).opacity, aria: c.getAttribute('aria-label') };
+    });
+    const week = (() => { const w = currentWeekCompletion(); return { completed: w.completed, target: w.target }; })();
     goToStep(3);
     const missions = {
         blackoutBanner: shown('blackout-banner'), supportBanner: shown('support-day-banner'),
+        supportBannerIcon: document.querySelector('#support-day-banner i').className,
         disabled: ['mission-length-btn', 'mission-girth-btn', 'mission-stamina-btn'].map(id => document.getElementById(id).disabled),
         recoveryEnabled: !document.getElementById('mission-recovery-btn').disabled,
     };
     goToStep(0);
     const plan = persisted.dayPlans.find(p => p.date === window.BP.planDateKey(new Date()));
-    return { today, missions, from: plan && plan.generatedFrom,
+    return { today, missions, strip, week, from: plan && plan.generatedFrom,
              labels: Object.fromEntries(['length', 'girth', 'stamina'].map(t => [t, sessionLabel(t)])) };
 });
 
@@ -103,6 +111,10 @@ describe.each(['size', 'stamina', 'eq', 'all'])('the %s week, day by day', (goal
         if (entry.support) {
             expect(o.today.headline, at).toBe('Support / Mobility Day');
             expect(o.today.eyebrow, at).toBe('Today · Support');
+            /* The card keeps its words and takes the training flame: there is
+               no third, walking icon, on the card or on the Mission Select banner. */
+            expect(o.today.icon, at).toBe('fas fa-fire-flame-curved');
+            expect(o.missions.supportBannerIcon, at).toContain('fa-fire-flame-curved');
             expect(o.today.sub, at).toBe(CUE[goal]);
             expect(JSON.stringify(o.today), at).not.toMatch(/Rest Day|Blackout/);
             expect(o.missions.supportBanner, at).toBe(true);
@@ -121,6 +133,40 @@ describe.each(['size', 'stamina', 'eq', 'all'])('the %s week, day by day', (goal
         expect(blackout).toEqual(expected);
         expect(blackout).toEqual(['Thu', 'Sun']);
         expect(app.errors).toEqual([]);
+    });
+
+    test(`${goal}: the week strip uses two icons, a flame for every working day and a bed only for Thursday and Sunday`, () => {
+        /* Read on every day of the week, so today's highlight lands on each
+           cell once and changes nothing about which icon it carries. Sunday
+           is weekday 0 in the strip's data and the last cell on screen. */
+        const SUNDAY_FIRST = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        for (const [d, o] of seen.entries()) {
+            const at = `${goal}, viewed ${WEEKDAY[d]}`;
+            expect(o.strip).toHaveLength(7);
+            const flame = o.strip.filter(c => /fa-fire-flame-curved/.test(c.icon)).map(c => SUNDAY_FIRST[c.weekday]);
+            const bed = o.strip.filter(c => /fa-bed/.test(c.icon)).map(c => SUNDAY_FIRST[c.weekday]);
+            expect(flame.sort(), at).toEqual(['Fri', 'Mon', 'Sat', 'Tue', 'Wed']);
+            expect(bed.sort(), at).toEqual(['Sun', 'Thu']);
+            for (const c of o.strip) expect(c.icon, at).not.toMatch(/fa-person-walking|fa-expand|fa-up-right-and-down-left-from-center/);
+            for (const [m, entry] of WEEK_TEMPLATES[goal].entries()) {
+                const c = o.strip.find(x => x.weekday === (m + 1) % 7);
+                const name = `${at}: ${WEEKDAY[m]}`;
+                /* A Support day is still rest to completion: same state, a
+                   full-strength flame, and its own spoken name. */
+                expect(c.support, name).toBe(!!entry.support);
+                if (entry.support) {
+                    expect(c.state, name).toBe('rest');
+                    expect(c.opacity, name).toBe('1');
+                    expect(c.aria, name).toMatch(/, Support \/ Mobility day$/);
+                } else if (!entry.primary) {
+                    expect(c.state, name).toBe('rest');
+                    expect(Number(c.opacity), name).toBeLessThan(1);
+                    expect(c.aria, name).toMatch(/, rest day$/);
+                }
+            }
+            /* Support days never enter the weekly target: it counts primary sessions only. */
+            expect(o.week.target, at).toBe(WEEK_TEMPLATES[goal].filter(e => e.primary).length);
+        }
     });
 
     test(`${goal}: the week the page now holds is the template week`, async () => {
