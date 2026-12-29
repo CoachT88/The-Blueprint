@@ -105,7 +105,9 @@ describe('deployed assets cover what the browser imports', () => {
            wrangler.jsonc points assets.directory at the repository root, so
            anything not named here is a fetchable URL. docs/ was serving the
            carried-debt list, the known-failures list and the content
-           standards to anyone who guessed the path.
+           standards to anyone who guessed the path. CLAUDE.md, the standing
+           rules for agents working in this repository, sits at the root next
+           to README-DEPLOY.md and was served the same way.
 
            This closes the theblueprint.site vector only. The repository is
            public, so these files remain readable on GitHub. */
@@ -118,6 +120,7 @@ describe('deployed assets cover what the browser imports', () => {
             'docs/site-information-architecture.md',
             'docs/app-screenshot-handoff.md',
             'README-DEPLOY.md',
+            'CLAUDE.md',
             'supabase/members-rls-hardening.sql',
             'functions/api/kofi-webhook.js',
             'tests/deployedAssets.test.js',
