@@ -53,9 +53,18 @@ docs
 # https://theblueprint.site/README-DEPLOY.md.
 #
 # Same vector as docs/ above, missed because the exclusions are named
-# individually and this is the only markdown file at the repository root.
+# individually and a markdown file at the repository root is not covered by
+# any directory name.
 # tests/deployedAssets.test.js now names it so it cannot be missed again.
 README-DEPLOY.md
+
+# The standing rules for agents working in this repository: operating
+# standards, model and effort routing, deployment and verification rules.
+# It holds no secrets, but internal working rules do not belong on the live
+# domain. It was reachable at https://theblueprint.site/CLAUDE.md, and like
+# README-DEPLOY.md above nothing on the site links to it. Excluding it
+# changes nothing a visitor can see. tests/deployedAssets.test.js names it.
+CLAUDE.md
 
 # Tests and tooling, not site content. img/ is deliberately absent from this
 # list: the screenshots and the link-preview card have to be fetchable.
