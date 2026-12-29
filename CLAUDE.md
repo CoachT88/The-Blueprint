@@ -119,8 +119,8 @@ finding changes direction.
 - **A merge into `main` deploys the application to production automatically** (Cloudflare
   Workers Builds; see README-DEPLOY.md). A merge approval is therefore a production-deploy
   approval: before asking for one, say what goes live for members; after merging, confirm the
-  new `main` SHA, that the live files match the merged ones, and that `EQ_SESSIONS_ENABLED` is
-  still `false`.
+  new `main` SHA, that the live files match the merged ones, and that `EQ_SESSIONS_ENABLED`
+  and `EXTRA_SESSIONS_ENABLED` are still `false`.
 - A merge does not apply database migrations or deploy edge functions. Those need their own
   explicit approval, and a migration is never run from CI.
 
