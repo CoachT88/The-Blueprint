@@ -14,6 +14,10 @@ import { onRequestPost as createSession } from '../functions/api/create-checkout
  */
 
 const ENV = {
+    STRIPE_WEBHOOK_SECRET: 'whsec_value',
+    SUPABASE_URL: 'https://stub.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
+    STRIPE_LIVEMODE: 'false',
     STRIPE_SECRET_KEY: 'sk_test_value',
     STRIPE_PRICE_ID: 'price_test_value',
     STRIPE_PRICE_CENTS: '9900',
@@ -39,6 +43,11 @@ function stripe({ promos = [{ id: 'promo_finish', active: true, code: 'FINISH202
     globalThis.fetch = async (url, opts = {}) => {
         const u = String(url);
         calls.push({ url: u, method: opts.method || 'GET', body: opts.body });
+        if (u.includes('/v1/webhook_endpoints')) {
+            return ok({ object: 'list', data: [{ status: 'enabled',
+                url: 'https://theblueprint.site/api/stripe-webhook',
+                enabled_events: ['checkout.session.completed'] }] });
+        }
         if (u.includes('/v1/prices/')) {
             return ok({ active: true, type: 'one_time', unit_amount: 9900, currency: 'usd' });
         }

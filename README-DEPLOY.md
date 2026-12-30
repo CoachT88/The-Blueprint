@@ -43,7 +43,7 @@ Same place, same Worker. These are what the launch added.
 
 | Name | Kind | Used by | Notes |
 |---|---|---|---|
-| `STRIPE_SECRET_KEY` | **Secret** | both Stripe endpoints | A restricted key is enough and is what to use. It needs **Checkout Sessions: write** to create a session, **Checkout Sessions: read** because the webhook fetches `line_items` to prove the buyer bought our Price, and looks up the session behind a refunded or disputed payment (`GET /v1/checkout/sessions?payment_intent=`) to prove it was ours before writing or restoring anything, and **Prices: read** for the pre-flight. Nothing else — not Customers, Charges or Refunds write |
+| `STRIPE_SECRET_KEY` | **Secret** | both Stripe endpoints | A restricted key is enough and is what to use. It needs **Checkout Sessions: write** to create a session, **Checkout Sessions: read** because the webhook fetches `line_items` to prove the buyer bought our Price, and looks up the session behind a refunded or disputed payment (`GET /v1/checkout/sessions?payment_intent=`) to prove it was ours before writing or restoring anything, **Prices: read** for the pre-flight, and **Webhook Endpoints: read** so checkout can confirm Stripe holds an enabled endpoint before it sells anything (without it checkout stays closed and the log names this permission). If codes are used it also needs **Promotion codes: read**. Nothing else — not Customers, Charges or Refunds write |
 | `STRIPE_WEBHOOK_SECRET` | **Secret** | `/api/stripe-webhook` | Stripe → Webhooks → the endpoint → signing secret, one `whsec_` value. Without it the webhook returns **503** and refuses every request rather than accepting forgeries. During a secret roll Stripe sends several `v1=` signatures in one header and the handler accepts any that verifies, so the window is survivable, but the variable itself still has to be updated |
 | `STRIPE_PRICE_ID` | Secret | both | The Price object for the $99 one-time product. The webhook grants access **only** for this Price, and treats a refund or dispute as The Blueprint's only if its Checkout Session bought this Price. **Changing it later:** a won dispute on a purchase made at the old Price is then treated as another product's and does not restore access automatically; restore that member by hand. Out-of-order refunds and disputes are unaffected, because they belong to new purchases at the current Price |
 | `STRIPE_PRICE_CENTS` | Secret | both | `9900`. Checked against the live Price before a session opens, so a dashboard price change closes checkout instead of charging an amount the webhook will refuse |
@@ -61,6 +61,15 @@ Same place, same Worker. These are what the launch added.
 read-only, never opens a checkout, and fails by naming the missing variable. A missing variable
 answers 503 and looks like nothing is wrong; in December 2026 the live Worker had no `SUPABASE_URL`
 and no `STRIPE_LIVEMODE`, so its webhook answered 503 to Stripe until Stripe disabled the endpoint.
+
+**Checkout will not open unless fulfilment is in place.** `/api/create-checkout-session`
+answers 503 ("unavailable") unless `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY` and `STRIPE_LIVEMODE` are all set, `STRIPE_LIVEMODE` is exactly `true`
+or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe itself lists an
+**enabled** webhook endpoint for this host's `/api/stripe-webhook` that receives
+`checkout.session.completed`. A sale that cannot be fulfilled is not taken, and an endpoint Stripe
+disables takes the checkout down with it. The log line says which condition failed (variable names
+only). A positive endpoint answer is cached for 60 seconds; a negative one never is.
 
 The browser never sees any of these. The publishable `pk_live_` key in
 `index.html` is public by design and can do nothing on its own.

@@ -24,6 +24,19 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
 
 const SECRET = 'whsec_test_blueprint_0123456789abcdef';
+
+/* Checkout opens only when fulfilment is in place (see fulfilmentConfig in
+   create-checkout-session.js), so every session-endpoint test needs the
+   webhook-side variables and a Stripe account that holds an enabled endpoint. */
+const FULFILMENT_ENV = {
+    STRIPE_WEBHOOK_SECRET: SECRET,
+    SUPABASE_URL: 'https://stub.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
+    STRIPE_LIVEMODE: 'false',
+};
+const ENDPOINT_LIST = { object: 'list', data: [{
+    status: 'enabled', url: 'https://theblueprint.site/api/stripe-webhook',
+    enabled_events: ['checkout.session.completed'] }] };
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)]
     .map(b => b.toString(16).padStart(2, '0')).join('');
@@ -462,6 +475,7 @@ describe('the session endpoint keeps the secret key and identity server-side', (
             calls.push({ url: String(url), method: opts.method || 'GET', headers: opts.headers });
             const ok = (j) => new Response(JSON.stringify(j),
                 { status: 200, headers: { 'content-type': 'application/json' } });
+            if (String(url).includes('/v1/webhook_endpoints')) return ok(ENDPOINT_LIST);
             if (String(url).includes('/v1/prices/')) {
                 return ok({ unit_amount: 9900, currency: 'usd', active: true, type: 'one_time' });
             }
@@ -478,6 +492,7 @@ describe('the session endpoint keeps the secret key and identity server-side', (
     };
 
     const SESSION_ENV = {
+        ...FULFILMENT_ENV,
         STRIPE_SECRET_KEY: 'sk_test_value',
         STRIPE_PRICE_ID: 'price_configured',
         STRIPE_PRICE_CENTS: '9900',
@@ -1508,6 +1523,7 @@ describe('price changes cannot bypass the paid-purchase check', () => {
            when the Price disagrees, NO session is created, so a customer is
            never charged an amount the webhook will go on to refuse. */
         const SESSION_ENV = {
+            ...FULFILMENT_ENV,
             STRIPE_SECRET_KEY: 'sk_test_value',
             STRIPE_PRICE_ID: 'price_configured',
             STRIPE_PRICE_CENTS: '9900',
@@ -1521,6 +1537,7 @@ describe('price changes cannot bypass the paid-purchase check', () => {
                 calls.push({ url: u, method: opts.method || 'GET' });
                 const ok = (st, j) => new Response(JSON.stringify(j),
                     { status: st, headers: { 'content-type': 'application/json' } });
+                if (u.includes('/v1/webhook_endpoints')) return ok(200, ENDPOINT_LIST);
                 if (u.includes('/v1/prices/')) return ok(200, priceBody);
                 if (u.includes('/v1/checkout/sessions')) {
                     return ok(200, { client_secret: 'cs_secret_value' });
