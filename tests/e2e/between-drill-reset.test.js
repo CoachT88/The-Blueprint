@@ -125,7 +125,7 @@ describe('the between-drill reset',()=>{
   expect(r).toEqual({a:true,b:false,c:false,d:false,e:false});
  });
 
- test('it is labelled Between-drill reset, points at the two full cards, and starts closed',async()=>{
+ test('it is labelled Between-drill reset, has no Full versions footer, and starts closed',async()=>{
   const r=await app.page.evaluate(()=>{
    const ov=document.getElementById('rest-overlay');
    const closedFirst=ov.classList.contains('hidden');
@@ -134,21 +134,22 @@ describe('the between-drill reset',()=>{
    if(session.timer){session.timer.cancel();session.timer=null}
    startRest();
    const text=ov.innerText;
-   const link=document.getElementById('rest-crosslink').innerText;
+   const hasLink=!!document.getElementById('rest-crosslink');
    skipRest();
-   return {closedFirst,text,link};
+   return {closedFirst,text,hasLink};
   });
   expect(r.closedFirst).toBe(true);
   expect(r.text).toMatch(/BETWEEN-DRILL RESET/i);
   expect(r.text).not.toMatch(/ACTIVE REST/i);
-  expect(r.link).toMatch(/Diaphragmatic breathing/);
-  expect(r.link).toMatch(/Reverse Kegel Stretch/);
+  expect(r.hasLink).toBe(false);
+  expect(r.text).not.toMatch(/FULL VERSIONS/i);
   /* the inhale is where the floor opens, with a very light outward push, and the screen says so */
-  expect(r.text).toMatch(/INHALE 4S\s+belly widens, very light outward push to open the floor, no straining/i);
+  expect(r.text).toMatch(/INHALE 4S\s+belly widens, light push out with the muscle you use to pass pee or gas, no straining/i);
+  expect(r.text).toMatch(/LIGHT PUSH OUT, PEE OR GAS MUSCLE/i);
   expect(r.text).toMatch(/EXHALE 4S\s+slow breath out, the floor returns on its own/i);
  });
 
- test('on a phone the heading and the cross-link wrap inside the screen and stay on it, with RE-LUBE on and off',async()=>{
+ test('on a phone the heading and the reminder wrap inside the screen and stay on it, with RE-LUBE on and off',async()=>{
   for(const [w,h] of [[390,844],[375,667],[360,640],[320,568]]){
    await app.page.setViewportSize({width:w,height:h});
    const r=await app.page.evaluate(`(()=>{const rest=(type,index)=>{
@@ -157,7 +158,7 @@ describe('the between-drill reset',()=>{
      if(session.timer){session.timer.cancel();session.timer=null}
      startRest();
      const box=id=>{const b=document.getElementById(id).getBoundingClientRect();return {left:b.left,right:b.right,bottom:b.bottom,w:document.getElementById(id).scrollWidth,cw:document.getElementById(id).clientWidth}};
-     const o={ins:box('rest-instruction'),link:box('rest-crosslink'),skip:box('rest-skip-btn'),vw:innerWidth,vh:innerHeight};
+     const o={ins:box('rest-instruction'),link:box('rest-reminder'),skip:box('rest-skip-btn'),vw:innerWidth,vh:innerHeight};
      skipRest();return o;};
      return {lube:rest('stamina',0),plain:rest('length',0)};})()`);
    for(const [k,v] of Object.entries(r)){
@@ -167,8 +168,8 @@ describe('the between-drill reset',()=>{
      expect(v[part].w,`${w}px ${k} ${part} scrollWidth`).toBeLessThanOrEqual(v[part].cw+1);
     }
     expect(v.skip.right,`${w}px ${k} skip`).toBeLessThanOrEqual(v.vw);
-    /* the cross-link is the last line on the screen: it must still be on it, so the two lines it adds never push the reminder off the bottom */
-    expect(v.link.bottom,`${w}x${h} ${k} cross-link bottom`).toBeLessThanOrEqual(v.vh);
+    /* the reminder is the last block on the screen: it must still be on it */
+    expect(v.link.bottom,`${w}x${h} ${k} reminder bottom`).toBeLessThanOrEqual(v.vh);
    }
   }
  });

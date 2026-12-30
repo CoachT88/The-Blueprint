@@ -216,10 +216,13 @@ describe('the inhale carries an explicit motor cue, floor only, with its guardra
 
     test('the between-drill reset says it on the screen: the phase label, the reminder and the Manual', () => {
         const overlay = between('<div id="rest-overlay"', '<!-- Hidden elements needed by box breathing JS -->');
-        expect(overlay).toMatch(/INHALE 4s<\/strong> belly widens, very light outward push to open the floor, no straining/);
-        expect(overlay).toMatch(/>very light push, feel it open</);
-        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).toMatch(/\{label:'INHALE', sub:'very light push, feel it open'/);
+        expect(overlay).toMatch(/INHALE 4s<\/strong> belly widens, light push out with the muscle you use to pass pee or gas, no straining/);
+        expect(overlay).toMatch(/>light push out, pee or gas muscle</);
+        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).toMatch(/\{label:'INHALE', sub:'light push out, pee or gas muscle'/);
         expect(between('perform Box Breathing (Inhale 4s', 'Re-lubricate before the next round')).toMatch(CUE);
+        /* On the rest screen the member is counting breaths, so the label and the reminder name the muscle
+           and say what to do. "Feel it open" and "open the floor" were too vague to act on mid-breath. */
+        expect(overlay).not.toMatch(/feel it open|to open the floor/i);
         expect(overlay).toMatch(/EXHALE 4s<\/strong> slow breath out, the floor returns on its own/);
     });
 
@@ -299,7 +302,7 @@ describe('both cards are complete: payoff, signs, how it should feel, what you s
 
 /* ── Standalone card and between-drill reset: separate, and cross-linked ─ */
 
-describe('the between-drill reset is labelled as a reset and linked to the two cards', () => {
+describe('the between-drill reset is labelled as a reset, and the cards name it back', () => {
     const overlay = between('<div id="rest-overlay"', '<!-- Hidden elements needed by box breathing JS -->');
     const plain = overlay.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
 
@@ -313,12 +316,8 @@ describe('the between-drill reset is labelled as a reset and linked to the two c
         expect(overlay).toMatch(/<p id="rest-instruction"[^>]*>Mini breath \+ reverse kegel\.<span id="rest-relube" class="hidden"[^>]*> Re-lube\.<\/span><\/p>/);
     });
 
-    test('it points at the full versions, by their card names', () => {
-        const link = (overlay.match(/<p id="rest-crosslink"[^>]*>([^<]*)<\/p>/) || [])[1];
-        expect(link, 'rest-crosslink not found').toBeTruthy();
-        expect(link).toMatch(/Diaphragmatic breathing/);
-        expect(link).toMatch(/Reverse Kegel Stretch/);
-        expect(link).toMatch(/^Full versions:/);
+    test('it carries no "Full versions" footer: the screen is for keeping up with the breath', () => {
+        expect(overlay).not.toMatch(/rest-crosslink|Full versions/i);
     });
 
     test('the cards point back at the reset by the same name', () => {
