@@ -1063,12 +1063,20 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
      * (STRIPE_PROMO_CODES) names it. So this page can show the field without
      * trusting what is typed into it.
      *
-     * A code can arrive three ways: typed here, or as ?code=NAME on a link in
-     * an email or a post. Set CODE_FIELD to false to show the field only to
-     * visitors who arrive with a code, which keeps it from inviting a hunt
-     * for codes when no campaign is running. The page makes no claim about
-     * what a code is worth: the discount is shown in the order summary by
-     * Stripe, once the code has been checked. */
+     * A code arrives typed here, or as ?promo=NAME on a link in an email or a
+     * post. ?promo_code= and ?discount_code= are read too, because those are
+     * the names an ordinary marketing link already uses.
+     *
+     * NEVER ?code=. That is the Supabase auth-callback parameter, and the
+     * forwarder in <head> sends any ?code= visitor straight to /app/ to finish
+     * a password recovery. A ?code=FINISH2026 link would drop a buyer into the
+     * app instead of this page. tests/e2e/promo-code.test.js pins it.
+     *
+     * Set CODE_FIELD to false to show the field only to visitors who arrive
+     * with a code, which keeps it from inviting a hunt for codes when no
+     * campaign is running. The page makes no claim about what a code is
+     * worth: the discount is shown in the order summary by Stripe, once the
+     * code has been checked. */
     var CODE_FIELD = true;
     var codeRow = document.getElementById('code-row');
     var codeToggle = document.getElementById('code-toggle');
@@ -1087,7 +1095,7 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
         codeMsg.textContent = text || '';
         codeMsg.hidden = !text;
     }
-    var linkCode = cleanCode(params.get('code'));
+    var linkCode = cleanCode(params.get('promo') || params.get('promo_code') || params.get('discount_code'));
     if (codeRow && codeToggle && codeField && codeInput && codeMsg && (CODE_FIELD || linkCode)) {
         codeRow.hidden = false;
         codeToggle.addEventListener('click', function () {
