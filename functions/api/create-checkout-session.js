@@ -181,6 +181,21 @@ let endpointOkUntil = 0;
 
 const bareHost = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
 
+/* Does this list hold an ENABLED endpoint for https://<host>/api/stripe-webhook
+   that receives checkout.session.completed? Pure, so the owner-run check in
+   tools/launch/check-live-webhook.mjs judges by exactly the same rule. */
+function hasEnabledEndpoint(endpoints, host) {
+  const here = bareHost(host);
+  return endpoints.some((ep) => {
+    if (!ep || ep.status !== 'enabled' || typeof ep.url !== 'string') return false;
+    let u;
+    try { u = new URL(ep.url); } catch { return false; }
+    if (u.pathname !== '/api/stripe-webhook' || bareHost(u.hostname) !== here) return false;
+    const events = Array.isArray(ep.enabled_events) ? ep.enabled_events : [];
+    return events.includes('*') || events.includes('checkout.session.completed');
+  });
+}
+
 async function webhookEndpointEnabled(env, request) {
   if (Date.now() < endpointOkUntil) return { ok: true };
   let res;
@@ -203,14 +218,7 @@ async function webhookEndpointEnabled(env, request) {
   if (!endpoints) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list' };
 
   const here = bareHost(new URL(request.url).hostname);
-  const live = endpoints.some((ep) => {
-    if (!ep || ep.status !== 'enabled' || typeof ep.url !== 'string') return false;
-    let u;
-    try { u = new URL(ep.url); } catch { return false; }
-    if (u.pathname !== '/api/stripe-webhook' || bareHost(u.hostname) !== here) return false;
-    const events = Array.isArray(ep.enabled_events) ? ep.enabled_events : [];
-    return events.includes('*') || events.includes('checkout.session.completed');
-  });
+  const live = hasEnabledEndpoint(endpoints, here);
   if (!live) {
     return { ok: false, why: `Stripe has no ENABLED webhook endpoint for https://${here}/api/stripe-webhook`
       + ' that receives checkout.session.completed' };
@@ -346,4 +354,4 @@ export async function onRequestPost({ request, env }) {
 }
 
 export const __test = { identifyBuyer, redactEmail, priceMatchesConfig, fulfilmentConfig,
-  webhookEndpointEnabled, forgetEndpointCheck: () => { endpointOkUntil = 0; } };
+  webhookEndpointEnabled, hasEnabledEndpoint, forgetEndpointCheck: () => { endpointOkUntil = 0; } };

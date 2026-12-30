@@ -61,6 +61,12 @@ read-only, never opens a checkout, and fails by naming the missing variable. A m
 answers 503 and looks like nothing is wrong; in December 2026 the live Worker had no `SUPABASE_URL`
 and no `STRIPE_LIVEMODE`, so its webhook answered 503 to Stripe until Stripe disabled the endpoint.
 
+**Can the guard read Stripe's webhook configuration with the live key?** Run
+`tools/launch/check-live-webhook.mjs` on your own machine with the Worker's key in your own shell
+(the usage note at the top of the file shows how; the key is read from the environment only and is
+never printed). It makes one read-only request and says which of three things is wrong: the key
+lacks **Webhook Endpoints: Read**, no endpoint exists for the host, or the endpoint is disabled.
+
 **Checkout will not open unless fulfilment is in place.** `/api/create-checkout-session`
 answers 503 ("unavailable") unless `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL`,
 `SUPABASE_SERVICE_ROLE_KEY` and `STRIPE_LIVEMODE` are all set, `STRIPE_LIVEMODE` is exactly `true`
