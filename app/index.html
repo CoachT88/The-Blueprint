@@ -3408,8 +3408,8 @@ const HABIT_PROTOCOLS=[
         signsOfProgress:"Your hips and pelvic floor feel looser by the next session, your breath resets work faster, and you stay relaxed instead of clenching as arousal climbs."},
     {id:'eqSession', name:'Erection Quality session', surface:null, gatedReviewOnly:true, gate:'EQ_SESSIONS_ENABLED',
         slot:'Erection Quality session days: Monday, Wednesday and Friday. Unreachable while EQ_SESSIONS_ENABLED is false.',
-        payoff:"Three short sessions a week of easy breathing, a pelvic floor release and one gentle hip movement, so you stay relaxed and in tune with your body.",
-        signsOfProgress:"You settle into the breathing faster, you spot tension underneath your pelvis sooner and let it go, and your hips move more freely."},
+        payoff:"Three short sessions a week of easy breathing, a pelvic floor release and one gentle mobility movement, so you practise staying relaxed and in tune.",
+        signsOfProgress:"You settle into the breathing faster, you notice tension underneath your pelvis sooner and let it go, and the movement feels easier."},
     {id:'saturdayStaminaExtra', name:'Saturday Stamina extra', surface:null, gatedReviewOnly:true, gate:'EXTRA_SESSIONS_ENABLED',
         slot:'Optional, after the day\'s own session. Unreachable while EXTRA_SESSIONS_ENABLED is false.'},
 ];
@@ -4029,7 +4029,11 @@ function _practiceSteps(items){
 function eqFuturePlansStale(){
     const today=window.BP.planDateKey?window.BP.planDateKey(new Date()):null;
     const key=persisted.programme&&persisted.programme.key;
-    if(!today||!key||!Array.isArray(persisted.dayPlans)||typeof window.BP.normaliseDayPlan!=='function') return false;
+    /* Only a programme that IS Erection Quality is compared. One that names
+       another preset (a queued switch is not yet the programme) would never
+       match, and the refresh would drop and rebuild its plans on every load. */
+    if(!today||!key||!window.BP.presetKeyFor||window.BP.presetKeyFor(key)!=='eq') return false;
+    if(!Array.isArray(persisted.dayPlans)||typeof window.BP.normaliseDayPlan!=='function') return false;
     return persisted.dayPlans.some(raw=>{
         if(!raw||typeof raw.date!=='string'||raw.date<=today) return false;
         const p=window.BP.normaliseDayPlan(raw);
@@ -6219,7 +6223,7 @@ function goToStep(step){
         const draft={v:DRAFT_SCHEMA_VERSION,exerciseIndex:session.exerciseIndex,setIndex:session.setIndex,routineType:session.routineType,directionalIndex:session.directionalIndex,xp:session.xp,
             /* The EQ step list, by recovery index. Without it a resumed EQ
                session fell back to ROUTINES.eq and silently changed its
-               mobility exercise: a Sunday Cat-Cow session resumed as Deep
+               mobility exercise: a Monday Cat-Cow session resumed as Deep
                Squat. exerciseIndex points into this list, so losing it also
                means resuming at the wrong step. Indices rather than objects,
                because the index is the identity and the text is not state. */
@@ -6606,9 +6610,20 @@ function goalSchedule(k){
    replaced, their customised Tuesday was suppressed, and EQ completion rules
    were applied to days that were not EQ days.
 
-   So the question is asked of their stored week, not of their goal. */
+   So the question is asked of their stored week, not of their goal.
+
+   The week alone is not enough either, now that the EQ week and the stamina
+   week are the same seven days. A member on Last Longer who queues a switch
+   to Erection Quality has the goal at once and the programme only from the
+   effective Monday ("This week's training stays the same"). Until then their
+   stored week matches, so the check also asks the programme they are on: one
+   that names another preset is not the EQ week yet. An unknown or missing key
+   gives no answer and falls through to the week. */
 function onEqWeek(){
     if(!eqEnabled()||getGoalKey()!=='eq') return false;
+    const prog=persisted.programme&&persisted.programme.key;
+    const onPreset=prog&&window.BP&&window.BP.presetKeyFor?window.BP.presetKeyFor(prog):null;
+    if(onPreset&&onPreset!=='eq') return false;
     const want=goalSchedule('eq'), cur=persisted.schedule;
     if(!Array.isArray(want)||!Array.isArray(cur)||cur.length!==want.length) return false;
     return cur.every((t,i)=>t===want[i]);
@@ -6630,12 +6645,13 @@ function resolvedWeekSlots(){
 /* Weekday indices an EQ completion may satisfy: the EQ week's session days,
    INTERSECTED with what the live prescription actually asks for.
 
-   The intersection is what honours a preserved dated plan. migrateEqWeek()
-   deliberately keeps today's prescription, so on the day of a migration the
-   stored week is the new one while today's plan is still the old one. A day
-   the old plan filled with Length and the new week leaves at rest is NOT an
-   EQ day: today answers to the prescription the member actually launched
-   against. */
+   The intersection is what honours a preserved dated plan. A member can
+   reach the EQ week by a goal change that keeps this week's plans, so the
+   stored week may be the EQ one while today's plan is still the old one. A
+   day the old plan filled with Length and the EQ week leaves at rest is NOT
+   an EQ day: today answers to the prescription the member actually launched
+   against. migrateEqWeek() likewise keeps today's plan when it refreshes the
+   coming ones. */
 function eqSatisfiableDays(){
     if(!onEqWeek()) return [];
     const want=goalSchedule('eq')||[], live=resolvedWeekSlots();
@@ -7046,7 +7062,7 @@ function updateExUI(){
     document.getElementById('feel-msg').innerText=ex.feel;
     document.getElementById('dont-feel-msg').innerText=ex.dontFeel;
     /* An Erection Quality session and the optional Saturday extra are the two gated routines
-       (see HABIT_PROTOCOLS): their coaching copy has not been reviewed, so it stays hidden there. */
+       (see HABIT_PROTOCOLS): both stay tagged gatedReviewOnly until switched on, so the coaching block stays hidden there. */
     renderCoaching(document.getElementById('ex-coaching'),(session.routineType==='eq'||session.isExtra===true)?null:ex,isRecovSession);
     _curExDuration=ex.duration;
     document.getElementById('ex-timer').innerText=fmtDuration(ex.duration,ex.duration);
@@ -7626,7 +7642,7 @@ function advanceEx(){
        finishes so a session that is left and resumed keeps them. exerciseIndex
        points into the EQ step list, so the practice index comes from there.
        Cat-Cow is a practice exercise now (it joined PRACTICE_EXERCISES when it
-       was promoted into the shared library), so Sunday's EQ session records it
+       was promoted into the shared library), so Monday's EQ session records it
        like the others. The record says what was actually done, not what the
        plan listed. */
     if(session.routineType==='eq'){
@@ -8108,7 +8124,15 @@ function currentWeekCompletion(){
 function currentWeekComplete(){ return currentWeekCompletion().allDone; }
 function currentReturnContext(){
     if(!window.BP) return null;
-    return window.BP.returnContext(persisted.sessionLog,{now:new Date()});
+    /* "Away" is measured from the last qualifying MECHANICAL day, so a member
+       whose week is Erection Quality sessions would be greeted as returning a
+       week after their last stamina session while training three times a
+       week. For them an EQ session counts as being here. A relabelled copy is
+       read; the saved log is never touched. */
+    const log=onEqWeek()
+        ?(persisted.sessionLog||[]).map(e=>e&&e.routineType==='eq'?{...e,routineType:'stamina'}:e)
+        :persisted.sessionLog;
+    return window.BP.returnContext(log,{now:new Date()});
 }
 /**
  * WHAT was completed today, for the COMPLETE card's wording.
@@ -8243,6 +8267,12 @@ function nameNudgeEligible(r,livenessKey){
 /** The previous finished week, if it is honest to say it did not go to plan. */
 function currentMissedWeek(){
     if(!window.BP) return null;
+    /* The ledger records the mechanical target and what qualified against it,
+       and an Erection Quality session is deliberately not mechanical work, so
+       a full EQ week is a ledger "missed" week. It is not one for the member,
+       and telling them "Last week did not go to plan" after three finished
+       sessions would be wrong. The ledger itself is untouched. */
+    if(onEqWeek()) return null;
     return window.BP.missedWeekReentry(persisted.progressionLedger,getCurrentWeekKey());
 }
 

@@ -551,9 +551,8 @@ describe('switching the flag on for a member already on the EQ week moves no day
                 const days = { tue: '2026-11-24', wed: '2026-11-25', thu: '2026-11-26', fri: '2026-11-27', sat: '2026-11-28' };
                 const read = () => Object.fromEntries(Object.entries(days).map(([k, d]) => [k, stepsOf(d)]));
                 const before = read();
-                /* The member the refresh is for: classified from a legacy week (programme.migration), so generation
-                   may rewrite their coming plans. A member onboarded natively on this build has no migration record
-                   and is left to the plans already stored, which differ only by the extra mobility step on Friday. */
+                /* Classified like a member who came from a legacy week (programme.migration), the way a real member is once
+                   the dashboard has loaded, so generation may rewrite their coming plans. */
                 persisted.programme = { ...persisted.programme, migration: { source: 'preset', presetKey: 'eq' } };
                 EQ_SESSIONS_ENABLED = true;                  // this page only, never persisted
                 const stale = eqFuturePlansStale();
@@ -577,6 +576,38 @@ describe('switching the flag on for a member already on the EQ week moves no day
             expect(r.plans).toBeGreaterThanOrEqual(7);
             expect(r.second).toEqual({ stale: false, migrated: false, changed: false });
             expect(app.errors).toEqual([]);
+        } finally { await app.close(); }
+    }, 120_000);
+
+    test('a full EQ week is not called a missed week, and an EQ session counts as being here', async () => {
+        const app = await openApp({ row: null, clock: WED, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: true });
+            const r = await app.page.evaluate(() => {
+                const DAY = 864e5, now = Date.now();
+                // The clock is pinned to a Wednesday in November, so the week before is simply one lower.
+                const lastWeek = getCurrentWeekKey().replace(/w(\d+)$/, (_, n) => 'w' + (Number(n) - 1));
+                // What the ledger records for a week of three finished EQ sessions: a mechanical target, nothing qualifying.
+                persisted.progressionLedger = [{ weekKey: lastWeek, targetSessions: 3, qualifyingSessions: 0, verdict: 'missed' }];
+                const entry = (daysAgo, routineType) => ({ date: new Date(now - daysAgo * DAY).toISOString(), routineType, scheduledType: 'stamina' });
+                // A stamina session twelve days ago, then EQ sessions since.
+                persisted.sessionLog = [entry(12, 'stamina'), entry(5, 'eq'), entry(3, 'eq'), entry(1, 'eq')];
+                const eqMember = { onWeek: onEqWeek(), missed: currentMissedWeek(), back: currentReturnContext() };
+                EQ_SESSIONS_ENABLED = false;                 // the control: the same state, the stamina week
+                const control = { onWeek: onEqWeek(), missed: currentMissedWeek(), back: currentReturnContext() };
+                EQ_SESSIONS_ENABLED = true;
+                renderDashboard();
+                const line = (document.getElementById('today-liveness').textContent || '').trim();
+                return { eqMember, control, line };
+            });
+            expect(r.eqMember.onWeek).toBe(true);
+            expect(r.eqMember.missed).toBeNull();
+            expect(r.eqMember.back).toBeNull();
+            expect(r.line).not.toMatch(/did not go to plan|You're back/i);
+            // Without the EQ week the same ledger and log do say both, so the checks above can fail.
+            expect(r.control.onWeek).toBe(false);
+            expect(r.control.missed).not.toBeNull();
+            expect(r.control.back).not.toBeNull();
         } finally { await app.close(); }
     }, 120_000);
 

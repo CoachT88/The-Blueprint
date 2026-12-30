@@ -859,6 +859,40 @@ describe('the EQ foundation', () => {
         expect(r).toEqual({eligible: false, migrated: false, kept: 3});
     });
 
+    test('a Last Longer member who has queued a switch to EQ is not on the EQ week yet, and nothing is refreshed', async () => {
+        /* The goal changes at once and the programme on the effective Monday, and the two weeks are now the same
+           seven days, so the stored week alone cannot tell them apart. The programme key does. */
+        const r = await on(() => {
+            persisted.primaryGoal = 'eq';
+            persisted.schedule = goalSchedule('eq').slice();
+            const key = 'lastLonger';
+            persisted.programme = {key, custom: false, migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            const was = EQ_SESSIONS_ENABLED;
+            EQ_SESSIONS_ENABLED = false;
+            persisted.dayPlans = ['2026-11-13', '2026-11-16'].map(date => ({
+                date, mode: 'prescribed', primarySession: {type: 'stamina'},
+                dailyPractice: plannedPelvicItems(date, 'stamina', key),
+                generatedFrom: {programmeKey: key, version: window.BP.PROGRAMME_CONTENT_VERSION}}));
+            EQ_SESSIONS_ENABLED = was;
+            const out = {onWeek: onEqWeek(), routine: eqRoutineFor('stamina'), days: eqSatisfiableDays(),
+                         stale: eqFuturePlansStale(), eligible: eqMigrationEligible(), migrated: migrateEqWeek(),
+                         kept: persisted.dayPlans.length};
+            // The control: the same member once the programme really is Erection Quality.
+            persisted.programme = {...persisted.programme, key: 'erectionQuality'};
+            out.control = {onWeek: onEqWeek(), days: eqSatisfiableDays()};
+            return out;
+        });
+        expect(r.onWeek).toBe(false);
+        expect(r.routine).toBe('stamina');
+        expect(r.days).toEqual([]);
+        expect(r.stale).toBe(false);
+        expect(r.eligible).toBe(false);
+        expect(r.migrated).toBe(false);
+        expect(r.kept).toBe(2);
+        expect(r.control.onWeek).toBe(true);
+        expect(r.control.days).toContain(5);          // Friday has a stored EQ-week plan; the others have none stored here
+    });
+
     test('a customised programme is never overwritten', async () => {
         const r = await on(() => {
             persisted.dayPlans = window.__staleEqPlans();

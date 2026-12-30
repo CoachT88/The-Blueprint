@@ -219,3 +219,28 @@ describe('rolling the flag back loses nothing', () => {
         expect(offState.week.target).toBe(3);
     });
 });
+
+describe('switching the flag on mid-week', () => {
+    test('KNOWN LIMIT: a stamina session done before the switch stops counting toward that week, and loses nothing else', async () => {
+        /* Week credit for a session on an EQ day is given to an EQ entry only (src/weekCompletion.js), so a stamina
+           session logged on Monday before activation is not counted once Wednesday loads with the flag on. History, XP
+           and progression are untouched, the ledger still records the stamina session, and it clears itself at the next
+           Monday. Pinned so a change is deliberate; reported in PR A as a launch-timing choice for PR B. */
+        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: false });
+            const done = await session1(app.page);
+            expect(done.routine).toBe('stamina');
+            const r = await app.page.evaluate(() => {
+                const wk = () => { const w = currentWeekCompletion(); return { completed: w.completed, target: w.target }; };
+                const off = { week: wk(), n: persisted.sessionLog.length, xp: persisted.totalXp, ledger: JSON.stringify(persisted.progressionLedger) };
+                EQ_SESSIONS_ENABLED = true; renderDashboard();
+                const on = { week: wk(), n: persisted.sessionLog.length, xp: persisted.totalXp, ledger: JSON.stringify(persisted.progressionLedger) };
+                return { off, on };
+            });
+            expect(r.off.week).toEqual({ completed: 1, target: 3 });
+            expect(r.on.week).toEqual({ completed: 0, target: 3 });
+            expect({ n: r.on.n, xp: r.on.xp, ledger: r.on.ledger }).toEqual({ n: r.off.n, xp: r.off.xp, ledger: r.off.ledger });
+        } finally { await app.close(); }
+    }, 120_000);
+});
