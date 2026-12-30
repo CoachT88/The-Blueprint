@@ -13,7 +13,13 @@
 //   STRIPE_PRICE_CENTS  - 9900. Checked against the live Price below, so a
 //                         dashboard change closes checkout rather than
 //                         charging an amount the webhook will refuse
-//   SUPABASE_URL        - to verify a signed-in buyer's token
+//   STRIPE_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+//   STRIPE_LIVEMODE     - the webhook's own variables. CHECKOUT REFUSES TO
+//                         OPEN WITHOUT THEM (see fulfilmentConfig): a sale
+//                         that cannot be fulfilled must not be taken. The key
+//                         also needs Webhook Endpoints: Read, so checkout can
+//                         confirm Stripe has an enabled endpoint.
+//   SUPABASE_URL        - also used to verify a signed-in buyer's token
 //   SUPABASE_ANON_KEY   - the public key, used only for the token check.
 //                         MISSING IT FAILS QUIETLY: checkout still works but
 //                         no client_reference_id is set, so the purchase
@@ -126,9 +132,108 @@ async function priceMatchesConfig(env) {
   return { ok: true };
 }
 
+/**
+ * NO CHECKOUT WITHOUT FULFILMENT.
+ *
+ * This endpoint needs only the Stripe key and Price to open a checkout, but a
+ * payment is worth nothing to the buyer unless the webhook can grant access
+ * afterwards. The two used to be independent, so a Worker missing the
+ * webhook's variables, or a Stripe endpoint that had been disabled, still sold
+ * the product and delivered nothing. Checkout now opens only when everything
+ * that fulfils the purchase is in place:
+ *
+ *   1. the webhook's own variables exist (the webhook answers 503 without
+ *      them);
+ *   2. STRIPE_LIVEMODE is set to exactly 'true' or 'false' and agrees with the
+ *      key. Both handlers read anything but 'true' as test mode, so a live
+ *      key with the flag unset would take real payments and then refuse every
+ *      live event;
+ *   3. Stripe itself holds an ENABLED webhook endpoint for this host that
+ *      receives checkout.session.completed. Stripe disables an endpoint that
+ *      keeps failing, and an event created while it is off is never sent.
+ *
+ * Failing any of them answers 503 "unavailable", the page's existing
+ * unavailable state, and the log names what is wrong (variable NAMES only).
+ */
+function fulfilmentConfig(env) {
+  const missing = [];
+  if (!env.STRIPE_WEBHOOK_SECRET) missing.push('STRIPE_WEBHOOK_SECRET');
+  if (!env.SUPABASE_URL) missing.push('SUPABASE_URL');
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) missing.push('SUPABASE_SERVICE_ROLE_KEY');
+  const flag = String(env.STRIPE_LIVEMODE ?? '').trim().toLowerCase();
+  if (flag !== 'true' && flag !== 'false') missing.push('STRIPE_LIVEMODE (must be exactly true or false)');
+  if (missing.length) return { ok: false, why: `missing ${missing.join(', ')}` };
+
+  const key = String(env.STRIPE_SECRET_KEY);
+  const keyIsLive = /^(sk|rk)_live_/.test(key) ? true : /^(sk|rk)_test_/.test(key) ? false : null;
+  if (keyIsLive === null) return { ok: false, why: 'STRIPE_SECRET_KEY is not a recognisable Stripe key' };
+  if (keyIsLive !== (flag === 'true')) {
+    return { ok: false, why: `STRIPE_LIVEMODE is ${flag} but STRIPE_SECRET_KEY is a ${keyIsLive ? 'live' : 'test'} key` };
+  }
+  return { ok: true };
+}
+
+/* A positive answer is remembered briefly so a burst of buyers does not make
+   a burst of listing calls. A negative answer is never remembered: the first
+   request after the endpoint is re-enabled should succeed. */
+const ENDPOINT_OK_MS = 60 * 1000;
+let endpointOkUntil = 0;
+
+const bareHost = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
+
+async function webhookEndpointEnabled(env, request) {
+  if (Date.now() < endpointOkUntil) return { ok: true };
+  let res;
+  try {
+    res = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
+      headers: {
+        Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+        ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
+      },
+    });
+  } catch (e) {
+    return { ok: false, why: `could not reach Stripe to check the webhook endpoint (${e.message})` };
+  }
+  if (!res.ok) {
+    return { ok: false, why: `Stripe answered ${res.status} when listing webhook endpoints;`
+      + ' the key needs Webhook Endpoints: Read' };
+  }
+  const body = await res.json().catch(() => null);
+  const endpoints = body && Array.isArray(body.data) ? body.data : null;
+  if (!endpoints) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list' };
+
+  const here = bareHost(new URL(request.url).hostname);
+  const live = endpoints.some((ep) => {
+    if (!ep || ep.status !== 'enabled' || typeof ep.url !== 'string') return false;
+    let u;
+    try { u = new URL(ep.url); } catch { return false; }
+    if (u.pathname !== '/api/stripe-webhook' || bareHost(u.hostname) !== here) return false;
+    const events = Array.isArray(ep.enabled_events) ? ep.enabled_events : [];
+    return events.includes('*') || events.includes('checkout.session.completed');
+  });
+  if (!live) {
+    return { ok: false, why: `Stripe has no ENABLED webhook endpoint for https://${here}/api/stripe-webhook`
+      + ' that receives checkout.session.completed' };
+  }
+  endpointOkUntil = Date.now() + ENDPOINT_OK_MS;
+  return { ok: true };
+}
+
 export async function onRequestPost({ request, env }) {
   if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {
     console.error('Stripe: checkout session config missing; refusing');
+    return json({ error: 'Checkout is unavailable right now.' }, 503);
+  }
+
+  /* Nothing is sold that cannot be delivered. See fulfilmentConfig. */
+  const config = fulfilmentConfig(env);
+  if (!config.ok) {
+    console.error(`Stripe: REFUSING TO OPEN CHECKOUT, fulfilment is not configured - ${config.why}.`);
+    return json({ error: 'Checkout is unavailable right now.' }, 503);
+  }
+  const endpoint = await webhookEndpointEnabled(env, request);
+  if (!endpoint.ok) {
+    console.error(`Stripe: REFUSING TO OPEN CHECKOUT, ${endpoint.why}.`);
     return json({ error: 'Checkout is unavailable right now.' }, 503);
   }
 
@@ -201,4 +306,5 @@ export async function onRequestPost({ request, env }) {
   }
 }
 
-export const __test = { identifyBuyer, redactEmail, priceMatchesConfig };
+export const __test = { identifyBuyer, redactEmail, priceMatchesConfig, fulfilmentConfig,
+  webhookEndpointEnabled, forgetEndpointCheck: () => { endpointOkUntil = 0; } };
