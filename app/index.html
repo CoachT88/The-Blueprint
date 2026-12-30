@@ -782,6 +782,17 @@
         /* Exercise detail drawer */
         .ex-detail-card{background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.15);border-radius:1rem;padding:.9rem 1rem;font-size:.75rem;line-height:1.6;color:#cbd5e1;display:none}
         .ex-detail-card.show{display:block}
+        /* Payoff and signs of progress. It lives inside Setup and technique (and the collapsed
+           hydration and sleep panels), below What you should feel and When to stop, so it can
+           never push the timer, the main button or the stop cue off a small screen. The text wraps
+           instead of clipping, and a record with no copy hides the whole block rather than
+           showing labels with nothing under them. */
+        .coaching-block{background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.14);border-radius:1rem;padding:.8rem 1rem;margin:0;text-align:left;min-width:0;max-width:100%}
+        .coaching-block.hidden{display:none}
+        .coaching-block dt{margin:0 0 .2rem;font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#60a5fa}
+        .coaching-block dd{margin:0 0 .7rem;font-size:12px;line-height:1.55;color:#cbd5e1;overflow-wrap:anywhere;word-break:normal}
+        .coaching-block dd:last-child{margin-bottom:0}
+        .coaching-block.amber dt{color:#fbbf24}
         /* Hydration tracker */
         .hydration-bar-track{height:6px;background:#1e293b;border-radius:999px;width:100%;overflow:hidden}
         .hydration-bar-fill{height:100%;border-radius:999px;transition:width .5s cubic-bezier(.4,0,.2,1);background:linear-gradient(90deg,#3b82f6,#06b6d4)}
@@ -1613,6 +1624,7 @@
                     <button id="hydration-undo-btn" class="hidden text-[9px] font-black uppercase tracking-widest u-text-2 px-2 py-1"><i class="fas fa-rotate-left mr-1"></i>Undo last</button>
                 </div>
                 <p id="hydration-msg" class="text-[10px] u-text-2 italic mt-1 text-center">Sip through the day rather than drinking a lot at once.</p>
+                <dl id="hydration-coaching" class="coaching-block hidden mt-3"></dl>
             </div>
         </div>
         <!-- History is available in Progress; avoid duplicating it above HQ navigation. -->
@@ -1702,6 +1714,7 @@
                     <button class="quick-tap" data-sleep="good">Good</button>
                     <button class="quick-tap" data-sleep="great">Great</button>
                 </div>
+                <dl id="sleep-coaching" class="coaching-block hidden mt-3"></dl>
             </details>
         </div>
 
@@ -1959,6 +1972,7 @@
                 <div class="border-l border-slate-700/50 pl-4"><p class="text-[9px] font-black text-red-400 uppercase mb-1">When to stop</p><p id="dont-feel-msg" class="text-[11px] text-slate-300 italic leading-relaxed">--</p></div>
             </div>
         </div>
+        <dl id="ex-coaching" class="coaching-block hidden"></dl>
         <div id="howto-panel" class="howto-panel mx-2">
             <p class="text-[9px] font-black text-blue-400 uppercase tracking-widest mb-2 flex items-center gap-1.5"><i class="fas fa-list-ol"></i> How To Do It</p>
             <div id="howto-steps"></div>
@@ -2311,7 +2325,7 @@
                     </div>
                     <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                         <p class="text-white font-bold text-xs mb-1"><i class="fas fa-droplet text-blue-400 mr-1.5"></i>Hydration Tracker</p>
-                        <p>Log your water intake throughout the day using the oz or L toggle. Tap the 1L, 2L, 3L milestone bubbles when you hit each one, or enter a custom amount. The minimum target is 3L daily. The app adjusts its hydration warning based on your difficulty level and time of day — a morning warning is encouragement, an evening warning at Advanced tier is serious.</p>
+                        <p>Log your water intake throughout the day using the oz or L toggle. Tap the 1L, 2L, 3L milestone bubbles when you hit each one, or enter a custom amount. 3L a day is the minimum baseline. The app adjusts its hydration warning based on your difficulty level and time of day — a morning warning is encouragement, an evening warning at Advanced tier is serious.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                         <p class="text-white font-bold text-xs mb-1"><i class="fas fa-trophy text-yellow-400 mr-1.5"></i>Personal Records</p>
@@ -2364,7 +2378,7 @@
                         <p class="text-purple-300 font-bold text-xs mb-1"><i class="fas fa-fire-flame-curved mr-1.5"></i>Stamina &amp; Blood Flow</p>
                         <p class="mb-2">A separate protocol focused on arousal management and vascular conditioning. Runs as standard sets — not a circuit.</p>
                         <div class="space-y-2 mt-2">
-                            <p><strong class="text-slate-300">Edging — Controlled Hold</strong> — Slow strokes to the arousal plateau, then hold. Cycle controlled arousal for the full duration. EQ: 70–80%. Trains stamina through disciplined repetition.</p>
+                            <p><strong class="text-slate-300">Edging — Controlled Hold</strong> — Slow strokes until you feel the urge building, then stop completely and let it fully settle before you restart. Repeat for the full duration. EQ: 70–80%. Trains stamina through disciplined repetition.</p>
                             <p><strong class="text-slate-300">Lateral Compression</strong> — Gentle coronal ridge squeeze using thumb and two fingers just below the head. 10–20 second holds. EQ: 60–70%.</p>
                         </div>
                     </div>
@@ -2609,7 +2623,7 @@
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                     <p class="text-white font-bold text-xs mb-1">Hydration is structural</p>
-                    <p>Water is a major component of connective tissue, and turning up well hydrated is part of turning up in good shape. Spread your intake across the day in sips rather than drinking a lot right before training. 3L is the daily target this app tracks, not a line you cross into danger.</p>
+                    <p>Water is a major component of connective tissue, and turning up well hydrated is part of turning up in good shape. Spread your intake across the day in sips rather than drinking a lot right before training. 3L a day is the minimum baseline this app tracks.</p>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                     <p class="text-white font-bold text-xs mb-1">Sleep is when you grow</p>
@@ -3347,10 +3361,76 @@ const WARMUP_TIPS=[
     {icon:'fa-chart-line',        color:'text-yellow-400', label:'Long-Term Returns',     title:'The Warmup IS the Protocol',           body:'Warming up before loading tissue is standard practice across every training discipline, and it costs ten minutes. Treat it as part of the session rather than a preamble to it.'},
 ];
 
+/* PAYOFF AND SIGNS OF PROGRESS FOR THE HABITS AND ROUTINES THAT ARE NOT EXERCISES.
+   Every exercise in ROUTINES carries the same two fields next to feel and dontFeel. These
+   records cover the rest of the library: the daily habits and the two kinds of day that have
+   no timer. Both fields are plain, member-facing strings: payoff is one or two short sentences
+   (about 160 characters), signsOfProgress two or three everyday cues (about 200).
+   `slot` says where the record sits in the rotation and is never shown. `surface` is the id of
+   the element that shows it; a record with no surface has no home in the app yet.
+
+   gatedReviewOnly marks a routine that sits behind EQ_SESSIONS_ENABLED or
+   EXTRA_SESSIONS_ENABLED. Its copy is not written and not shown until the brief that turns that
+   routine on has been reviewed, and renderCoaching() refuses any record carrying the tag. */
+const HABIT_PROTOCOLS=[
+    {id:'hydration', name:'Hydration', surface:'hydration-coaching',
+        slot:'Daily, all day. Tracked on the HQ hydration card against the 3L bar (HYDRATION_GOAL_ML).',
+        payoff:"Supports stronger erections and steadier blood flow by keeping circulation volume up; 3L of water is the minimum baseline.",
+        signsOfProgress:"Clearer or lighter-yellow urine most of the day, fewer afternoon energy crashes, and steadier fullness during sessions."},
+    {id:'sleep', name:'Sleep', surface:'sleep-coaching',
+        slot:'Daily. The optional Sleep tap in the pre-session check-in.',
+        payoff:"Sleep is when you recover between sessions, so you show up ready and sharp for the next one.",
+        signsOfProgress:"You wake up rested, morning wood shows up more often, and soreness and energy stay steady from session to session."},
+    {id:'warmup', name:'Warm shower warm-up', surface:null,
+        slot:'Before every session. Step 2, ten minutes of warm water (the warm-up tips above).',
+        payoff:"Ten minutes of warm water before you start gets the area warm and loose, so you ease into the first set comfortably.",
+        signsOfProgress:"You settle into the first set faster, the area feels warm and soft instead of tight, and nothing feels stiff or cold when you start."},
+    {id:'restDay', name:'Rest day', surface:null,
+        slot:'The rest slots in the weekly plan: Thursday and Sunday on every goal week.',
+        payoff:"Rest days are part of the plan. Recovery is when you bounce back, so you start your next session fresh.",
+        signsOfProgress:"You wake up with no soreness or pelvic ache, you feel keen for the next session, and your numbers hold steady from week to week."},
+    {id:'supportDay', name:'Support / Mobility day', surface:null,
+        slot:'Tuesday and Saturday on Last Longer and Erection Quality weeks. A rest slot with light practice (SUPPORT_DAY_COPY).',
+        payoff:"Light hip mobility, breathing and gentle pelvic floor work between sessions, so you stay loose and your breath resets are sharp when you need them.",
+        signsOfProgress:"Your hips and pelvic floor feel looser by the next session, your breath resets work faster, and you stay relaxed instead of clenching as arousal climbs."},
+    {id:'eqSession', name:'Erection Quality session', surface:null, gatedReviewOnly:true, gate:'EQ_SESSIONS_ENABLED',
+        slot:'Erection Quality session days. Unreachable while EQ_SESSIONS_ENABLED is false.'},
+    {id:'saturdayStaminaExtra', name:'Saturday Stamina extra', surface:null, gatedReviewOnly:true, gate:'EXTRA_SESSIONS_ENABLED',
+        slot:'Optional, after the day\'s own session. Unreachable while EXTRA_SESSIONS_ENABLED is false.'},
+];
+/* The two fields, or null when the block should not show: no record, a gated record, or either
+   field missing or blank. Both are required so a half-written record never renders. */
+function coachingFields(rec){
+    if(!rec||rec.gatedReviewOnly) return null;
+    const payoff=typeof rec.payoff==='string'?rec.payoff.trim():'';
+    const signs=typeof rec.signsOfProgress==='string'?rec.signsOfProgress.trim():'';
+    return payoff&&signs?{payoff,signs}:null;
+}
+/* Fills a <dl> with the payoff and the signs of progress, or hides it with nothing inside. */
+function renderCoaching(el,rec,amber){
+    if(!el) return false;
+    const f=coachingFields(rec);
+    el.textContent='';
+    el.classList.toggle('amber',!!amber);
+    if(!f){el.classList.add('hidden');return false}
+    [['The payoff',f.payoff],['Signs of progress',f.signs]].forEach(([label,text])=>{
+        const dt=document.createElement('dt');dt.textContent=label;
+        const dd=document.createElement('dd');dd.textContent=text;
+        el.append(dt,dd);
+    });
+    el.classList.remove('hidden');
+    return true;
+}
+function renderHabitCoaching(){
+    HABIT_PROTOCOLS.forEach(h=>{if(h.surface) renderCoaching(document.getElementById(h.surface),h)});
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',renderHabitCoaching);
+else renderHabitCoaching();
+
 const COACH_TIPS = [
     { title: 'Blood flow is the foundation.', body: 'Every gain you make comes down to blood. More blood in = more pressure, more stretch, more adaptation. Train your vascular system like it\'s part of the protocol, because it is.' },
     { title: 'Your pelvic floor needs to relax.', body: 'A chronically tight pelvic floor is common in men dealing with stress, long hours sitting and pelvic pain, and squeezing it harder makes it worse. Learning to release is as much of the work as learning to contract.' },
-    { title: 'Hydration is basic upkeep.', body: 'Blood is mostly water, and being properly hydrated supports normal circulation. 3L a day is the target this app tracks because it is a simple habit to hold, not because something goes wrong the moment you fall short.' },
+    { title: 'Hydration is basic upkeep.', body: 'Blood is mostly water, and being properly hydrated supports normal circulation. 3L a day is the minimum baseline this app tracks. Spread it across the day in sips.' },
     { title: 'Morning EQ is worth watching.', body: 'Nocturnal and morning erections are a rough read on vascular and nerve function, which is why clinicians ask about them. A clear change over weeks is worth raising with a doctor rather than training around.' },
     { title: 'Break up long spells of sitting.', body: 'Prolonged sitting loads the perineum and the pudendal nerve and artery that run through it. Getting up and walking for five minutes every hour is a cheap habit, and it is better evidenced than most supplements.' },
     { title: 'Slow breathing helps you down-regulate.', body: 'Diaphragmatic breathing is a dependable way to drop tension before a session, and there is emerging evidence for it as one part of combined rehabilitation for premature ejaculation. On its own, treat it as a relaxation tool rather than a treatment.' },
@@ -3366,7 +3446,7 @@ const COACH_TIPS = [
     { title: 'Zinc is worth getting from food.', body: 'Zinc is required for testosterone synthesis, and deficiency is associated with lower levels. Red meat, pumpkin seeds and shellfish are dense sources. Topping up when you are not deficient is not known to do anything.' },
     { title: 'Kegels alone are not enough.', body: 'A strong pelvic floor that can\'t release is worse than a weak one. The goal is strength AND flexibility. Contract hard, then relax fully. Both ends of the range matter.' },
     { title: 'Walking counts.', body: 'A daily walk is the lowest friction way to get regular aerobic activity, and regular aerobic exercise is one of the better supported habits for erectile function. It does not have to be hard to count.' },
-    { title: 'Drink before you feel thirsty.', body: 'Blood vessels work in a body that is not running dry, so hydration is worth staying on top of. The link between day to day water intake and erection quality is mechanistic rather than demonstrated, so treat it as upkeep and not as a lever.' },
+    { title: 'Drink before you feel thirsty.', body: 'Blood vessels work in a body that is not running dry, so hydration is worth staying on top of. Keeping your circulation volume up supports steady blood flow and stronger erections, and 3L a day is the minimum baseline. Sip through the day rather than waiting for thirst.' },
     { title: 'You adapt while you sleep.', body: 'Growth hormone peaks in deep sleep, and tissue repair runs while you are out. Late nights and alcohol cut into that window. The link to how fast you progress is mechanistic rather than measured, but the sleep itself is not optional.' },
     { title: 'Magnesium is easy to get from food.', body: 'Magnesium is involved in smooth muscle relaxation, including in arterial walls. Intake below the recommended amount is common. Dark leafy greens, nuts and dark chocolate are good sources.' },
     { title: 'Sexual confidence follows sexual health.', body: 'EQ anxiety, performance anxiety, and avoidance behaviors are often rooted in poor vascular or pelvic floor health. Fix the physical foundation and the mental side often resolves with it.' },
@@ -3392,6 +3472,8 @@ const DAILY_PELVIC_RESET={
     detail:'Find an easy rhythm: in for four, out for six. Breathe into your lower ribs and belly, and let any tension underneath your pelvis ease without pushing or straining.',
     feel:'A longer breath out than in, and a gradual settling. Nothing needs to be forced.',
     dontFeel:'Pain, pressure, pushing down or a forced contraction.',
+    payoff:"Your mini breath reset. A long, slow exhale cues your pelvic floor to soften, so you drop tension before you clench.",
+    signsOfProgress:"Your exhale gets longer and smoother, you catch belly and pelvic floor tension sooner, and you settle faster between rounds.",
     howto:[
         'Get comfortable. Sitting with your back supported is fine. If you want the easiest version, lie on your back and rest your lower legs on a chair or sofa so your hips and knees sit at about right angles — the 90/90 position. It is optional; it just takes the work out of holding yourself up.',
         'Put one hand on your lower belly and one on your chest. Let your jaw, shoulders and buttocks go soft.',
@@ -3413,6 +3495,8 @@ const ROUTINES={
         {title:'Directional Pulls',sets:3,duration:30,isDirectional:true,eq:'3-4 EQ',
             feel:'60-70% force at pubic bone ligament. Deep tension, not skin stretch.',
             dontFeel:'Sharp internal pain or stinging skin. If you feel a sting, reduce force immediately.',
+            payoff:"Your main length-day move. One steady pull, a new angle each set, so every session builds on the last one.",
+            signsOfProgress:"You hold each pull steady for the full 30 seconds, the stretch feels deep and not sharp, and you wake up the next day with no soreness.",
             howto:[
                 'Start nearly flaccid (3-4 EQ). You want some blood flow, but no stiffness. It should be plump but completely soft and bendable. Do not attempt this with a hard erection.',
                 'Grasp firmly. Retract the skin (if uncut). Grip just behind the head with one hand.',
@@ -3422,6 +3506,8 @@ const ROUTINES={
             ],
             cues:[{time:30,text:'Grip below glans. Pull {DIR} at firm 60% force.'},{time:20,text:'Hold steady. Feel the ligament tension — not the skin.'},{time:5,text:'Exhale. Hold the bone tension.'}]},
         {title:'V-Stretch',sets:3,duration:30,eq:'3-4 EQ',feel:'Pressurized lateral base flare. Moderate 50% force.',dontFeel:'Pinching base pain.',
+            payoff:"Second move on length days. Adds a different line of stretch after your pulls, at a lighter 50% force.",
+            signsOfProgress:"You hold the pull and press for the full 30 seconds with no pinch at the base, your grip stays calm, and the area feels fine the next day.",
             howto:[
                 'Start nearly flaccid (3-4 EQ). You want some blood flow, but no stiffness. It should be slightly plump but completely soft and bendable. Do not attempt this with a hard erection.',
                 'Grasp and pull firmly. Retract the skin (if uncut). Grip just behind the head with one hand and pull forward until you feel a comfortable stretch.',
@@ -3445,6 +3531,8 @@ const ROUTINES={
             eq:'6-8 EQ (60-80%)',
             feel:'A rolling wave of hydraulic pressure moving from base to head with each stroke. Steady rhythm, even pressure.',
             dontFeel:'Dry friction, skin burning, or stroking past the head. If you feel friction, add more lube immediately.',
+            payoff:"Opens every girth round. Slow, wet strokes get blood moving, then the Uli clamp that follows holds the pressure.",
+            signsOfProgress:"Your strokes stay smooth and even to the end of the timer, the skin stays comfortable, and you finish each round with energy to spare.",
             cues:[
                 {time:120, text:'60-80% EQ — the sweet spot. Lube applied. OK grip at the base.'},
                 {time:100, text:'3 full seconds per stroke. Base to just before the head. Switch hands each rep.'},
@@ -3467,6 +3555,8 @@ const ROUTINES={
             eq:'7-8 EQ (80%)',
             feel:'High internal pressure — like a firmly inflated balloon. Firm, full, with visible vascularity.',
             dontFeel:'Sharp pain, numbness, tingling, or a glans that feels tight or keeps swelling. Those are overload signals — release immediately.',
+            payoff:"Closes every girth round. A short, firm clamp right after the jelq holds the pressure you just built.",
+            signsOfProgress:"You hold the full timer with a steady grip and no tingling, the clamp feels firm and not painful, and you release smoothly into the next round.",
             cues:[
                 {time:45, text:'80% EQ. OK grip at the very base — seal it tight. Blood cannot escape.'},
                 {time:30, text:'Free hand milks blood upward. Firm and steady — you want a pressure you could hold for the whole set, not the most you can make.'},
@@ -3487,6 +3577,8 @@ const ROUTINES={
             ],
             eq:'Soft — 0-3 EQ', feel:'A small lift inside the pelvis followed by a clear letting-go feeling. Your buttocks and thighs stay relaxed.',
             dontFeel:'Pain, pressure, growing tightness, holding your breath or squeezing your buttocks and thighs. Stop if these occur.',
+            payoff:"Helps you get harder erections and last longer by giving you cleaner control over the muscles that support blood flow and timing.",
+            signsOfProgress:"Your lift feels cleaner with less clenching in your buttocks and thighs, you let go fully after each one, and control carries into sex.",
             cues:[
                 {time:60, text:'Fully relax the pelvic floor. Breathe slow and deep.'},
                 {time:55, text:'Contract upward — squeeze as if stopping urine. Hold 3 seconds.'},
@@ -3516,6 +3608,8 @@ const ROUTINES={
             ],
             eq:'Soft, 0-2 EQ', feel:'A subtle softening or letting-go feeling underneath your pelvis. Your belly stays soft and you can breathe easily.',
             dontFeel:'Pushing or straining, a hard belly, breath-holding, pain or pressure. Stop rather than trying harder.',
+            payoff:"Pairs with your mini breath resets: the exhale lets your pelvic floor soften, so you release tension on command instead of clenching early.",
+            signsOfProgress:"Smoother release on the exhale, less involuntary clenching when arousal climbs, and faster resets between rounds.",
             cues:[
                 {time:45, text:'Belly and jaw soft. Breathe in gently; let your lower ribs widen.'},
                 {time:30, text:'Think of letting pee start or allowing gas to pass easily. Let go; do not push anything out.'},
@@ -3534,6 +3628,8 @@ const ROUTINES={
             ],
             eq:'Soft — 0 EQ', feel:'A small easing of tension while your belly and breathing remain relaxed. The movement may be subtle.',
             dontFeel:'Pain, pressure, pushing downward, a braced belly or holding your breath. Stop if these occur.',
+            payoff:"Lets go of the tension you hold in your pelvic floor, so you stay loose and in control when arousal climbs.",
+            signsOfProgress:"You spot the tension sooner, it eases in a breath or two, and your hips and pelvic floor feel less tight through the day.",
             cues:[
                 {time:45, text:'Keep the rhythm from the last step. Attention underneath now.'},
                 {time:36, text:'Are you gripping down there? Most men are, without noticing.'},
@@ -3553,6 +3649,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A small, steady lift followed by a clear letting-go feeling between repetitions.',
             dontFeel:'Pain, pressure, growing tightness, holding your breath or squeezing your buttocks and thighs. Stop if these occur.',
+            payoff:"Builds staying power in the same muscles, so your control lasts longer in bed. Short lifts, full release every time.",
+            signsOfProgress:"Each lift feels steadier by the last rep, you let go completely between lifts, and your control lasts longer before you need a break.",
             cues:[{time:60,text:'Only lift while comfortable. Breathe normally.'},
                 {time:30,text:'Release fully between each short hold. Stop if technique fades.'},
                 {time:5,text:'Finish with a complete release.'}]
@@ -3569,6 +3667,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A gentle stretch around your hips or inner thighs. Your position feels stable and you can breathe easily.',
             dontFeel:'Knee, hip or back pain, pelvic pressure or loss of balance. Do not force a deeper squat.',
+            payoff:"Opens your hips and loosens your pelvic floor, so positions during sex feel easier and less tight.",
+            signsOfProgress:"You sit lower with your heels down, your hips and inner thighs feel looser, and you move in and out of positions with less effort.",
             cues:[
                 {time:60, text:'Feet a little wider than hips. Hold a stable support and lower slowly.'},
                 {time:48, text:'Knees follow your toes. Stop at a comfortable depth; keep your heels supported.'},
@@ -3588,6 +3688,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A gentle stretch in your hips or inner thighs while your head and back stay supported.',
             dontFeel:'Pain in your knees, hips, back or neck, pelvic pressure, or pulling hard to make the stretch deeper.',
+            payoff:"A gentle hip opener that eases hip and pelvic tightness, so positions during sex feel more comfortable.",
+            signsOfProgress:"Your knees fall wider with less pulling, your lower back rests easy, and your hips feel looser through the day.",
             cues:[
                 {time:45, text:'Lie on your back. Keep your head supported and bring your knees toward your chest.'},
                 {time:35, text:'Let the knees widen. Hold your feet, or behind your thighs if reaching is difficult.'},
@@ -3607,6 +3709,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A gentle stretch in the hip or buttock of your front leg. Your knee remains comfortable.',
             dontFeel:'Knee, hip or back pain, numbness, or pelvic pressure. Stop instead of forcing a different angle.',
+            payoff:"Loosens deep hip and glute tightness, so your pelvis moves more freely and holds less tension.",
+            signsOfProgress:"You sink into the stretch without forcing it, the front hip feels looser, and long stretches of sitting feel easier.",
             cues:[
                 {time:60, text:'Bring one knee forward and slide the other leg back. Keep the front knee comfortable.'},
                 {time:45, text:'Use your hands and a cushion to support your hips. Do not force the shin sideways.'},
@@ -3626,6 +3730,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A gentle pulling sensation along your inner thighs. Your knees remain comfortable and your breathing stays easy.',
             dontFeel:'Knee, hip or back pain, tingling or pelvic pressure. Avoid bouncing or pushing your knees down.',
+            payoff:"Eases tight inner thighs and groin, so your hips open up and staying relaxed in bed gets easier.",
+            signsOfProgress:"Your knees settle lower without pressing, your inner thighs feel looser, and you hold the stretch longer while breathing easy.",
             cues:[
                 {time:45, text:'Sit upright. Soles of feet together; let your knees settle to the sides.'},
                 {time:32, text:'Hold your feet lightly. Use cushions under your knees if helpful.'},
@@ -3671,6 +3777,8 @@ const ROUTINES={
             eq:'7-8 EQ (70-80%) to start',
             feel:'The urge rising, then fully settling while your hand is off. You should recognise it earlier each time.',
             dontFeel:'Carrying on at the edge. Slowing down instead of stopping. Restarting while you can still feel the urge. Going past the point where you could stop.',
+            payoff:"Trains you to last longer and have better control over your arousal so you don't finish too fast.",
+            signsOfProgress:"Your arousal climbs slower, spikes don't sneak up on you as fast, and the urge settles fully when you stop so you can restart calm.",
             cues:[
                 {time:120, text:'Slow strokes, 2 to 3 seconds per pass.'},
                 {time:90,  text:'Urge building? Hand off completely. Not slower. Off.'},
@@ -3693,6 +3801,8 @@ const ROUTINES={
             eq:'6-7 EQ (60-70%)',
             feel:'A mild, superficial pinch restricted entirely to the area just below the head. A steady, controlled drop in erection fullness and a noticeable decrease in urge to ejaculate.',
             dontFeel:'Any sharp pain, throbbing, numbness, coldness at the tip, or a tingling/electric sensation. Release your grip immediately and do not resume the exercise.',
+            payoff:"Second step of your stamina session. Cuts a rising urge fast so you last longer, and helps prevent aching blue balls after a long session.",
+            signsOfProgress:"The urge drops faster after each squeeze, you finish with less heaviness or ache, and you feel back to normal sooner.",
             cues:[
                 {time:15, text:'60-70% EQ. Thumb on frenulum, two fingers opposite — gentle static squeeze.'},
                 {time:8,  text:'Hold light pressure only. Feel the urge backing off.'},
@@ -6206,6 +6316,8 @@ ROUTINES.recovery.push({
     ],
     feel:'Your spine moving freely through an easy range, and your breath leading the movement rather than following it.',
     dontFeel:'Pinching or sharp pain anywhere in the wrists, knees, hips, lower back or pelvis. Stop and come out rather than adjusting around it.',
+    payoff:"A slow, breath-led move that loosens your back and hips and lets your pelvis move freely between harder sessions.",
+    signsOfProgress:"Your spine moves smoother with your breath, your back and hips feel looser after, and you stay relaxed going into your next set.",
     cues:[
         {time:45, text:'Hands under shoulders, knees under hips. Forearms or fists if your wrists object; padding if your knees do.'},
         {time:34, text:'Breathe in — chest and tailbone lift, middle sags. Easy range only.'},
@@ -6892,6 +7004,9 @@ function updateExUI(){
     document.getElementById('ex-eq-req').innerText=ex.eq;
     document.getElementById('feel-msg').innerText=ex.feel;
     document.getElementById('dont-feel-msg').innerText=ex.dontFeel;
+    /* An Erection Quality session and the optional Saturday extra are the two gated routines
+       (see HABIT_PROTOCOLS): their coaching copy has not been reviewed, so it stays hidden there. */
+    renderCoaching(document.getElementById('ex-coaching'),(session.routineType==='eq'||session.isExtra===true)?null:ex,isRecovSession);
     _curExDuration=ex.duration;
     document.getElementById('ex-timer').innerText=fmtDuration(ex.duration,ex.duration);
 
