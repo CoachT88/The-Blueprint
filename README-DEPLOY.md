@@ -70,6 +70,17 @@ or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe 
 disables takes the checkout down with it. The log line says which condition failed (variable names
 only). A positive endpoint answer is cached for 60 seconds; a negative one never is.
 
+**Checkout is immediate card payments only.** Each session this endpoint creates is limited to
+`card` (Apple Pay and Google Pay are card) with Link switched off for that session. The account's
+default payment methods include delayed ones, and the webhook grants access only to a session that is
+already paid; it does not handle `checkout.session.async_payment_succeeded`, so a delayed method
+would charge a buyer and grant nothing. The restriction is per session: no account-wide payment
+method setting is changed, and other products' checkouts are untouched. Current Stripe API versions
+reject `payment_method_types` and want `allowed_payment_method_types`; the endpoint tries that first,
+falls back to the old name only if Stripe does not know it, and refuses to hand out a session that
+Stripe reports would offer anything other than card. **Before offering any other method**, add
+`checkout.session.async_payment_succeeded` handling to the webhook.
+
 The browser never sees any of these. The publishable `pk_live_` key in
 `index.html` is public by design and can do nothing on its own.
 

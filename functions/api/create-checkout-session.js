@@ -275,8 +275,29 @@ export async function onRequestPost({ request, env }) {
      somebody wants to add analytics. */
   form.set('metadata[product]', 'blueprint');
 
-  try {
-    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+  /* IMMEDIATE CARD PAYMENTS ONLY. The account's default payment methods
+     include delayed ones (bank debit, Pay by Bank). Those complete as unpaid
+     and settle days later, and the webhook grants access only to a session
+     that is already paid, so such a buyer would be charged and granted
+     nothing. Cards, Apple Pay and Google Pay settle at once. This is a
+     property of the sessions this endpoint creates; the account's payment
+     method settings, and every other product's checkout, are untouched.
+
+     The parameter is named differently across Stripe API versions: current
+     ones accept ONLY allowed_payment_method_types and reject
+     payment_method_types outright ("no longer supported"), while the versions
+     before that know only the old name. So the new name is tried first and,
+     only if Stripe says it does not know it, the old one. Either way the
+     session is checked against what Stripe reports it will offer, below. */
+  const createSessionWith = (restrictBy) => {
+    const body = new URLSearchParams(form);
+    body.set(`${restrictBy}[0]`, 'card');
+    /* Link rides along with card. Its own funding options (a bank account,
+       Klarna "powered by Link") still appear on a card-only session, and a
+       bank-funded Link payment is not instant. Link is switched off here, for
+       this session only. */
+    body.set('wallet_options[link][display]', 'never');
+    return fetch('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
@@ -285,15 +306,33 @@ export async function onRequestPost({ request, env }) {
            the payload shape the webhook parses. */
         ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
       },
-      body: form.toString(),
+      body: body.toString(),
     });
+  };
 
-    const data = await res.json().catch(() => null);
+  try {
+    let res = await createSessionWith('allowed_payment_method_types');
+    let data = await res.json().catch(() => null);
+    if (res.status === 400 && data && data.error
+        && String(data.error.param || '').startsWith('allowed_payment_method_types')) {
+      res = await createSessionWith('payment_method_types');
+      data = await res.json().catch(() => null);
+    }
     if (!res.ok || !data || !data.client_secret) {
       /* The upstream body can carry account detail, and the browser has no
          use for it either way. */
       console.error('Stripe: session creation failed, status', res.status,
-        data && data.error ? data.error.code : '');
+        data && data.error ? `${data.error.code || ''} param=${data.error.param || ''}` : '');
+      return json({ error: 'Checkout is unavailable right now.' }, 502);
+    }
+
+    /* Belt and braces: trust Stripe's own record of what this session will
+       offer. A session that would take anything but card is never handed to
+       the browser; it simply expires unused. */
+    const offered = Array.isArray(data.payment_method_types) ? data.payment_method_types : null;
+    if (offered && offered.some((t) => t !== 'card')) {
+      console.error('Stripe: REFUSING TO OPEN CHECKOUT, the session would offer',
+        offered.join(','), 'but only card settles immediately');
       return json({ error: 'Checkout is unavailable right now.' }, 502);
     }
 
