@@ -182,13 +182,17 @@ describe('every exercise carries payoff and signsOfProgress', () => {
 
     test('the paired drills say how they work together', () => {
         const by = Object.fromEntries(records.map(r => [r.id, r]));
-        /* The reverse kegel and the breathing reset are one cycle: the exhale
-           cues the release, so tension drops before the member clenches. Each
-           half has to say so, or the pair reads as two unrelated drills. */
-        expect(by['Reverse Kegel Stretch'].payoff).toMatch(/breath/i);
+        /* The reverse kegel and the breathing reset are one cycle: the floor
+           drops on the inhale and comes back on its own, so tension drops before
+           the member clenches. Each half has to say so, and name the
+           between-drill reset they both feed, or the pair reads as two unrelated
+           drills. tests/breathResetCopy.test.js holds the inhale-only rule. */
+        expect(by['Reverse Kegel Stretch'].payoff).toMatch(/on the inhale/i);
         expect(by['Reverse Kegel Stretch'].payoff).toMatch(/instead of clenching/i);
-        expect(by['Diaphragmatic breathing'].payoff).toMatch(/exhale/i);
+        expect(by['Reverse Kegel Stretch'].payoff).toMatch(/between-drill reset/i);
+        expect(by['Diaphragmatic breathing'].payoff).toMatch(/breathe in/i);
         expect(by['Diaphragmatic breathing'].payoff).toMatch(/before you clench/i);
+        expect(by['Diaphragmatic breathing'].payoff).toMatch(/between-drill reset/i);
         /* Edging and Lateral Compression are the two steps of the stamina
            session, in that order. */
         expect(by['Lateral Compression'].payoff).toMatch(/stamina session/i);

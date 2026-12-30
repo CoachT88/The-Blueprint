@@ -30,8 +30,8 @@ export function createGuideSpeech({synth,Utterance,isAllowed=()=>true,onUnavaila
  */
 export function guideSetup(ex={}) {
     const cues={
-        'Diaphragmatic breathing':'Settle into a comfortable position. Breathe gently into your lower ribs and belly. Let go as if allowing pee or gas to pass easily; do not push anything out.',
-        'Reverse Kegel Stretch':'Sit or lie supported, with your belly soft. Breathe in gently and let go as if allowing pee or gas to pass easily. Do not push anything out.',
+        'Diaphragmatic breathing':'Settle into a comfortable position. Breathe gently into your lower ribs and belly. As you breathe in, give your pelvic floor a very light outward push, just enough to feel it open. No straining.',
+        'Reverse Kegel Stretch':'Sit or lie supported, with your belly soft. As you breathe in, give a very light outward push with the muscle you use to pass pee or gas, just enough to feel it open. No straining or forcing.',
         'Pelvic Floor Release':'Let your body settle. Breathe comfortably and let the pelvic floor soften.',
         'Happy Baby':'Lie on your back and bring your knees toward your chest. Keep the position comfortable.',
         'Deep Squat — Malasana':'Find a comfortable squat, using support if needed. Keep breathing and avoid forcing depth.',
