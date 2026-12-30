@@ -207,8 +207,14 @@ describe('the uid is never taken from the page', () => {
         expect(click).toMatch(/Authorization/);
         expect(click, 'the page sends a uid in the request body')
             .not.toMatch(/client_reference_id|user_id|uid:/);
-        /* A POST with no body at all is the strongest form of that. */
-        expect(click).toMatch(/method: 'POST', headers: headers \}/);
+        /* The only thing the page may put in the body is a promotion code,
+           and it sends no body at all when there is none, which is exactly
+           how the endpoint was called before codes existed. */
+        expect(click).toMatch(/method: 'POST', headers: headers, body: body \}/);
+        const bodies = [...click.matchAll(/JSON\.stringify\(([^)]*)\)/g)].map(m => m[1].trim());
+        expect(bodies, 'the request body may carry a code and nothing else')
+            .toEqual(['{ code: code }']);
+        expect(click).toMatch(/var body = code \? JSON\.stringify\(\{ code: code \}\) : undefined;/);
     });
 });
 

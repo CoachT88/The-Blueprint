@@ -94,6 +94,17 @@ describe('checkout return status never grants unpaid access', () => {
     expect(body).not.toContain('service-key');
   });
 
+  test('a DISCOUNTED purchase is verified: the list price is what is compared', async () => {
+    /* FINISH2026 takes $30 off, so Stripe reports amount_total 6900 and
+       amount_subtotal 9900. The webhook records the list price, so the page
+       must compare the subtotal on both sides or a paying buyer lands on
+       "review" instead of a verified purchase. */
+    stub({ session: { ...baseSession, amount_total: 6900,
+      total_details: { amount_discount: 3000 } } });
+    const response = await onRequestGet({ request: request(), env: ENV });
+    expect((await response.json()).state).toBe('verified');
+  });
+
   test('refunded or disputed purchases are never verified', async () => {
     for (const status of ['refunded', 'disputed']) {
       stub({ ledger: [{ status, amount_cents: 9900, currency: 'usd' }] });

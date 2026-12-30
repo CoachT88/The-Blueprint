@@ -207,6 +207,11 @@ p b,li b{color:var(--fg);font-weight:700}
 .btn.ghost{background:transparent;color:var(--fg);border-color:var(--fg-2)}
 .btn.ghost:hover{background:var(--surface);border-color:var(--fg)}
 .btn-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+/* The optional promotion code, under the purchase button. */
+.code-row{margin-top:14px;text-align:center}
+.code-row [hidden],.code-row[hidden]{display:none!important}
+.code-link{background:none;border:0;padding:8px 6px;min-height:44px;font:inherit;font-size:15px;color:var(--training-text);text-decoration:underline;cursor:pointer}
+.code-input{display:block;margin:6px auto 0;width:min(260px,100%);min-height:48px;padding:8px 12px;border-radius:var(--r-btn);border:1px solid var(--fg-2);background:var(--surface);color:var(--fg);font:inherit;font-size:17px;letter-spacing:.05em;text-transform:uppercase}
 /* Brief purchase reassurance beneath the primary hero CTA; wraps naturally on phones. */
 .purchase-assurance{font-size:15px;line-height:1.5;font-weight:700;color:var(--fg-2);margin-top:14px;max-width:60ch}
 
@@ -881,6 +886,14 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
       <div class="btn-row" style="justify-content:center">
         <button class="btn" id="buy-onsite" type="button" hidden></button>
       </div>
+      <div class="code-row" id="code-row" hidden>
+        <button class="code-link" id="code-toggle" type="button" aria-expanded="false" aria-controls="code-field">Have a code?</button>
+        <div id="code-field" hidden>
+          <label class="tiny" for="promo-code">Your code</label>
+          <input class="code-input" id="promo-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32">
+        </div>
+        <p class="tiny" id="code-msg" role="status" aria-live="polite" hidden></p>
+      </div>
       <p class="tiny" style="margin-top:16px" id="buy-note-onsite" hidden>
         Pay here with Apple&nbsp;Pay, Google&nbsp;Pay or a card. Card charges generally
         appear as COACH TEE on statements; banks may format the name differently.
@@ -1042,6 +1055,52 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
     onsite.hidden = false;
     noteOnsite.hidden = false;
 
+    /* THE PROMOTION CODE.
+     *
+     * Stripe's own code box is NOT used: it accepts every active code on the
+     * account, including another product's. The code travels to our own
+     * endpoint instead, which applies it only if the Worker's allow-list
+     * (STRIPE_PROMO_CODES) names it. So this page can show the field without
+     * trusting what is typed into it.
+     *
+     * A code can arrive three ways: typed here, or as ?code=NAME on a link in
+     * an email or a post. Set CODE_FIELD to false to show the field only to
+     * visitors who arrive with a code, which keeps it from inviting a hunt
+     * for codes when no campaign is running. The page makes no claim about
+     * what a code is worth: the discount is shown in the order summary by
+     * Stripe, once the code has been checked. */
+    var CODE_FIELD = true;
+    var codeRow = document.getElementById('code-row');
+    var codeToggle = document.getElementById('code-toggle');
+    var codeField = document.getElementById('code-field');
+    var codeInput = document.getElementById('promo-code');
+    var codeMsg = document.getElementById('code-msg');
+    function cleanCode(s) {
+        return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 32);
+    }
+    function showCodeField() {
+        codeField.hidden = false;
+        codeToggle.hidden = true;
+        codeToggle.setAttribute('aria-expanded', 'true');
+    }
+    function codeNote(text) {
+        codeMsg.textContent = text || '';
+        codeMsg.hidden = !text;
+    }
+    var linkCode = cleanCode(params.get('code'));
+    if (codeRow && codeToggle && codeField && codeInput && codeMsg && (CODE_FIELD || linkCode)) {
+        codeRow.hidden = false;
+        codeToggle.addEventListener('click', function () {
+            showCodeField();
+            codeInput.focus();
+        });
+        if (linkCode) {
+            codeInput.value = linkCode;
+            showCodeField();
+            codeNote('Code added. It is checked when checkout opens.');
+        }
+    }
+
     function fail(e) {
         /* Show a safe diagnostic for the controlled live-checkout check.
            Never display a Stripe response body, key, token or customer data. */
@@ -1110,22 +1169,50 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
         var token = bearer();
         if (token) headers.Authorization = 'Bearer ' + token;
 
+        /* No body at all unless there is a code, which is exactly how this
+           endpoint has always been called. */
+        var code = codeInput ? cleanCode(codeInput.value) : '';
+        var body = code ? JSON.stringify({ code: code }) : undefined;
+        if (codeMsg) codeNote('');
+
         Promise.all([
             loadStripe(),
-            fetch('/api/create-checkout-session', { method: 'POST', headers: headers })
-                .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('session ' + r.status)); })
+            fetch('/api/create-checkout-session', { method: 'POST', headers: headers, body: body })
+                .then(function (r) {
+                    if (r.ok) return r.json();
+                    return r.json().catch(function () { return null; }).then(function (b) {
+                        var err = new Error('session ' + r.status);
+                        if (b && (b.code === 'code_invalid' || b.code === 'code_unavailable')) {
+                            err.codeProblem = b.code;
+                        }
+                        return Promise.reject(err);
+                    });
+                })
         ]).then(function (out) {
             var Stripe = out[0], data = out[1];
             if (!data || !data.clientSecret) throw new Error('no client secret');
             return Stripe(PUBLISHABLE).initEmbeddedCheckout({ clientSecret: data.clientSecret })
                 .then(function (checkout) {
                     onsite.hidden = true;
+                    if (codeRow) codeRow.hidden = true;
                     mount.hidden = false;
                     checkout.mount('#checkout-mount');
                 });
         }).catch(function (e) {
             opened = false;
             console.error('checkout failed:', e && e.message);
+            if (e && e.codeProblem && codeInput) {
+                /* A problem with the CODE is not a problem with checkout:
+                   nobody was charged, and the regular checkout is one click
+                   away once the box is cleared. */
+                showCodeField();
+                codeNote(e.codeProblem === 'code_unavailable'
+                    ? 'Codes are unavailable right now. Clear the box to continue at ' + PRICE_LABEL + '.'
+                    : 'That code is not active. Check it, or clear the box to continue at ' + PRICE_LABEL + '.');
+                onsite.disabled = false;
+                onsite.textContent = BUY_TEXT;
+                return;
+            }
             fail(e);
         });
     });

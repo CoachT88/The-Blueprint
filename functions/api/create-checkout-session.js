@@ -20,6 +20,14 @@
 //                         binds by email instead of to the account
 //
 // Optional:
+//   STRIPE_PROMO_CODES  - comma-separated promotion codes this Worker will
+//                         apply, e.g. FINISH2026. EMPTY OR UNSET MEANS NO
+//                         CODE IS APPLIED, which is today's behaviour. The
+//                         buyer never types into Stripe's own code box (it is
+//                         not enabled), so a code on the account that is not
+//                         listed here, such as another product's, cannot be
+//                         redeemed on this checkout. A key that applies codes
+//                         also needs Promotion codes: Read.
 //   STRIPE_CURRENCY     - defaults to usd
 //   STRIPE_API_VERSION  - sent only if set; see priceMatchesConfig below
 //   STRIPE_RETURN_URL   - defaults to
@@ -126,6 +134,96 @@ async function priceMatchesConfig(env) {
   return { ok: true };
 }
 
+const CODE_SHAPE = /^[A-Z0-9]{3,32}$/;
+
+/**
+ * THE CODE THE BUYER ASKED FOR, or null.
+ *
+ * The page sends `{ "code": "..." }` only when there is one, and sends no
+ * body at all otherwise, which is how it has always called this endpoint. A
+ * body that is absent, empty, unreadable or oversized is "no code", never an
+ * error, so a client that predates codes keeps working. A code that is
+ * present but malformed comes back as the string itself so the caller can
+ * refuse it by name instead of silently charging full price.
+ */
+async function requestedCode(request) {
+  let raw = '';
+  try { raw = await request.text(); } catch (e) { return null; }
+  if (!raw || raw.length > 512) return null;
+  let body;
+  try { body = JSON.parse(raw); } catch (e) { return null; }
+  if (!body || typeof body.code !== 'string') return null;
+  const code = body.code.trim().toUpperCase();
+  return code === '' ? null : code;
+}
+
+/**
+ * RESOLVE A CODE TO A STRIPE PROMOTION CODE, FROM AN ALLOW-LIST ONLY.
+ *
+ * Stripe's own code box accepts every active code on the account, and this
+ * account also sells Bedroom Athlete, whose FOUNDING code would then take
+ * money off the $99 checkout. So that box is never enabled. The Worker
+ * applies a code itself, and only one named in STRIPE_PROMO_CODES.
+ *
+ * Answers:
+ *   { ok: true, id }                 apply this promotion code
+ *   { ok: false, reason: 'invalid' } not offered, unknown, expired or used
+ *                                    up. One answer for all four, so the
+ *                                    response cannot be used to learn which
+ *                                    codes exist on the account.
+ *   { ok: false, reason: 'unavailable' }  Stripe could not be asked
+ *
+ * NOTHING HERE DECIDES WHAT THE CODE IS WORTH. The webhook and the return
+ * page compare the list price (amount_subtotal), so any discount still
+ * fulfils, and a 100% code (payment_status no_payment_required) is refused
+ * there. The size and scope of a code are set in the Stripe dashboard.
+ */
+async function resolvePromotion(env, code) {
+  const offered = String(env.STRIPE_PROMO_CODES || '')
+    .split(',').map(c => c.trim().toUpperCase()).filter(c => CODE_SHAPE.test(c));
+  if (!CODE_SHAPE.test(code) || !offered.includes(code)) {
+    return { ok: false, reason: 'invalid' };
+  }
+  let res;
+  try {
+    res = await fetch(
+      'https://api.stripe.com/v1/promotion_codes?active=true&limit=1&code='
+        + encodeURIComponent(code), {
+        headers: {
+          Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+          ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
+        },
+      });
+  } catch (e) {
+    console.error('Stripe: promotion code lookup threw -', e.message);
+    return { ok: false, reason: 'unavailable' };
+  }
+  if (!res.ok) {
+    /* 403 here is a restricted key without Promotion codes: Read. It must not
+       read as "your code is wrong". */
+    console.error('Stripe: promotion code lookup failed, HTTP', res.status);
+    return { ok: false, reason: 'unavailable' };
+  }
+  const list = await res.json().catch(() => null);
+  const promo = list && Array.isArray(list.data) ? list.data[0] : null;
+  if (!promo || typeof promo.id !== 'string' || promo.active === false) {
+    return { ok: false, reason: 'invalid' };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (Number.isFinite(promo.expires_at) && promo.expires_at <= now) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (Number.isFinite(promo.max_redemptions) && Number.isFinite(promo.times_redeemed)
+      && promo.times_redeemed >= promo.max_redemptions) {
+    return { ok: false, reason: 'invalid' };
+  }
+  return { ok: true, id: promo.id };
+}
+
+const codeRefusal = (reason) => reason === 'unavailable'
+  ? json({ error: 'Codes are unavailable right now.', code: 'code_unavailable' }, 503)
+  : json({ error: 'That code is not active.', code: 'code_invalid' }, 422);
+
 export async function onRequestPost({ request, env }) {
   if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {
     console.error('Stripe: checkout session config missing; refusing');
@@ -142,6 +240,18 @@ export async function onRequestPost({ request, env }) {
       + ' Reconcile the Stripe Price, STRIPE_PRICE_CENTS and the figure shown'
       + ' on the website before activating.');
     return json({ error: 'Checkout is unavailable right now.' }, 503);
+  }
+
+  /* A code is checked AFTER the price and BEFORE a session exists, so a
+     refused code costs the buyer nothing and the page can offer the regular
+     checkout. Stripe's own code box is deliberately not enabled; see
+     resolvePromotion. */
+  const wanted = await requestedCode(request);
+  let promotionId = null;
+  if (wanted) {
+    const promo = await resolvePromotion(env, wanted);
+    if (!promo.ok) return codeRefusal(promo.reason);
+    promotionId = promo.id;
   }
 
   const { uid, email } = await identifyBuyer(request, env);
@@ -162,6 +272,9 @@ export async function onRequestPost({ request, env }) {
 
   if (uid) form.set('client_reference_id', uid);
   if (email) form.set('customer_email', email);
+  /* Stripe refuses `discounts` together with `allow_promotion_codes`, and
+     this endpoint never sets the second. */
+  if (promotionId) form.set('discounts[0][promotion_code]', promotionId);
 
   /* NOTHING ABOUT HIS HEALTH GOES TO STRIPE. No assessment answers, no
      measurements, no erection-quality ratings, no session history, no Coach
@@ -189,16 +302,21 @@ export async function onRequestPost({ request, env }) {
          use for it either way. */
       console.error('Stripe: session creation failed, status', res.status,
         data && data.error ? data.error.code : '');
+      /* With a code applied, a 400 is almost always that code (a coupon
+         limited to another product, for one). Say so rather than blaming the
+         checkout, and let the page offer the regular price. */
+      if (promotionId && res.status === 400) return codeRefusal('invalid');
       return json({ error: 'Checkout is unavailable right now.' }, 502);
     }
 
     console.log(`Stripe: session created, signedIn=${Boolean(uid)}`
-      + `, prefill=${redactEmail(email)}`);
-    return json({ clientSecret: data.client_secret });
+      + `, prefill=${redactEmail(email)}, promo=${Boolean(promotionId)}`);
+    return json({ clientSecret: data.client_secret, codeApplied: Boolean(promotionId) });
   } catch (e) {
     console.error('Stripe: session creation threw -', e.message);
     return json({ error: 'Checkout is unavailable right now.' }, 502);
   }
 }
 
-export const __test = { identifyBuyer, redactEmail, priceMatchesConfig };
+export const __test = { identifyBuyer, redactEmail, priceMatchesConfig, requestedCode,
+  resolvePromotion };

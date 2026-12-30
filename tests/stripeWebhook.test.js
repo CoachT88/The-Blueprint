@@ -873,6 +873,89 @@ describe('onRequestPost, end to end against a stubbed Supabase', () => {
         } finally { f.restore(); }
     });
 
+    /* DISCOUNTED PAYMENTS: FINISH2026 AND ANY OTHER CODE.
+     *
+     * A code lowers amount_total and leaves amount_subtotal at the list
+     * price. Fulfilment compares the SUBTOTAL, so a buyer who paid $69 for a
+     * $99 product is a purchase, and the ledger records the list price. The
+     * refund comparison uses the CHARGE's own amount, so a full refund of
+     * the $69 that was actually paid is a full refund, not a partial one.
+     * Both facts are unchanged by the promotion-code work; these tests exist
+     * so a later change to either comparison fails here rather than in
+     * production on the first discounted refund. */
+    const discounted = (over = {}) => paidSession({
+        amount_subtotal: 9900, amount_total: 6900,
+        total_details: { amount_discount: 3000 }, ...over,
+    });
+
+    test('A DISCOUNTED PAYMENT IS A PURCHASE, RECORDED AT THE LIST PRICE', async () => {
+        const body = event('checkout.session.completed', discounted());
+        const { header } = await sign(body);
+        const f = stubFetch();
+        try {
+            expect((await post(body, header)).status).toBe(200);
+            const written = f.calls.find(c => c.method === 'POST'
+                && c.url.includes('/rest/v1/purchases'));
+            expect(written, 'a discounted payment was not recorded').toBeTruthy();
+            const row = [].concat(JSON.parse(written.body))[0];
+            expect(row).toMatchObject({ provider: 'stripe', provider_ref: 'pi_test_1',
+                status: 'paid', amount_cents: 9900, currency: 'usd' });
+            expect(f.calls.some(c => c.method === 'POST' && c.url.includes('/rest/v1/members')),
+                'a discounted payment granted no access').toBe(true);
+        } finally { f.restore(); }
+    });
+
+    test('A DISCOUNT DOES NOT LOWER THE BAR: A DISCOUNTED WRONG PRODUCT STILL GRANTS NOTHING', async () => {
+        /* $69 off a $79 product is not The Blueprint at a discount. */
+        const body = event('checkout.session.completed',
+            discounted({ amount_subtotal: 7900, amount_total: 4900 }));
+        const { header } = await sign(body);
+        const f = stubFetch();
+        try {
+            expect((await post(body, header)).status).toBe(200);
+            expect(f.calls.some(c => c.url.includes('/rest/v1/members'))).toBe(false);
+        } finally { f.restore(); }
+    });
+
+    test('A 100% CODE IS NOT A PAID PURCHASE', async () => {
+        const body = event('checkout.session.completed', discounted({
+            payment_status: 'no_payment_required', amount_total: 0,
+            total_details: { amount_discount: 9900 },
+        }));
+        const { header } = await sign(body);
+        const f = stubFetch();
+        try {
+            expect((await post(body, header)).status).toBe(200);
+            expect(f.calls.some(c => c.url.includes('/rest/v1/members')),
+                'a free checkout granted paid access').toBe(false);
+        } finally { f.restore(); }
+    });
+
+    test('A FULL REFUND OF A DISCOUNTED CHARGE REVOKES, AGAINST THE $69 ACTUALLY PAID', async () => {
+        const body = event('charge.refunded', {
+            id: 'ch_1', payment_intent: 'pi_test_1', amount: 6900, amount_refunded: 6900,
+        });
+        const { header } = await sign(body);
+        const f = stubFetch();
+        try {
+            expect((await post(body, header)).status).toBe(200);
+            expect(f.calls.some(c => c.url.includes('revoke_if_unpaid')),
+                'refunding the whole $69 left the buyer with access').toBe(true);
+        } finally { f.restore(); }
+    });
+
+    test('A PARTIAL REFUND OF A DISCOUNTED CHARGE KEEPS ACCESS', async () => {
+        const body = event('charge.refunded', {
+            id: 'ch_1', payment_intent: 'pi_test_1', amount: 6900, amount_refunded: 3000,
+        });
+        const { header } = await sign(body);
+        const f = stubFetch();
+        try {
+            expect((await post(body, header)).status).toBe(200);
+            expect(f.calls.some(c => c.url.includes('revoke_if_unpaid'))).toBe(false);
+        } finally { f.restore(); }
+    });
+
     test('A WON DISPUTE RESTORES THROUGH restore_if_paid', async () => {
         const body = event('charge.dispute.closed', {
             id: 'dp_1', payment_intent: 'pi_test_1', status: 'won',
