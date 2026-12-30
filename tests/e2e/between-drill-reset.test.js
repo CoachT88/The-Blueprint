@@ -145,7 +145,9 @@ describe('the between-drill reset',()=>{
   expect(r.text).not.toMatch(/FULL VERSIONS/i);
   /* the inhale is where the floor opens, with a very light outward push, and the screen says so */
   expect(r.text).toMatch(/INHALE 4S\s+belly widens, light push out with the muscle you use to pass pee or gas, no straining/i);
-  expect(r.text).toMatch(/LIGHT PUSH OUT, PEE OR GAS MUSCLE/i);
+  expect(r.text).toMatch(/LIGHT PELVIC FLOOR PUSH OUT/i);
+  /* the muscle is named once on the screen (the reminder box), not again in the label */
+  expect((r.text.match(/PEE OR GAS/gi)||[]).length).toBe(1);
   expect(r.text).toMatch(/EXHALE 4S\s+slow breath out, the floor returns on its own/i);
  });
 
@@ -172,6 +174,29 @@ describe('the between-drill reset',()=>{
     expect(v.link.bottom,`${w}x${h} ${k} reminder bottom`).toBeLessThanOrEqual(v.vh);
    }
   }
+ });
+
+ test('the four phases read INHALE + light pelvic floor push out, HOLD, EXHALE + relax, HOLD, and the block never changes height',async()=>{
+  const r=await app.page.evaluate(()=>{
+   session.dailyPelvicPhase=false;session.dailyPracticeOnly=false;
+   session.routineType='stamina';session.exerciseIndex=0;session.setIndex=1;session.isExtra=false;
+   if(session.timer){session.timer.cancel();session.timer=null}
+   startRest();
+   const label=document.getElementById('box-phase-label'),sub=document.getElementById('box-phase-sub'),count=document.getElementById('box-phase-count');
+   const seen=[];
+   for(let i=0;i<4;i++){
+    _boxPhaseIdx=i;renderBoxPhase();
+    seen.push({label:label.innerText.trim(),sub:sub.innerText.replace(/\u00a0/g,' ').trim(),subH:Math.round(sub.getBoundingClientRect().height),countTop:Math.round(count.getBoundingClientRect().top)});
+   }
+   skipRest();
+   return seen;
+  });
+  expect(r.map(x=>[x.label.toUpperCase(),x.sub.toUpperCase()])).toEqual([
+   ['INHALE','LIGHT PELVIC FLOOR PUSH OUT'],['HOLD',''],['EXHALE','RELAX'],['HOLD',''],
+  ]);
+  /* an empty HOLD sub would collapse its line and make the number jump every four seconds */
+  expect(new Set(r.map(x=>x.subH)).size).toBe(1);
+  expect(new Set(r.map(x=>x.countTop)).size).toBe(1);
  });
 
  test('both session flags stay false',async()=>{

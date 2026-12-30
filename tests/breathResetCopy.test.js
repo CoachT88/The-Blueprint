@@ -217,8 +217,19 @@ describe('the inhale carries an explicit motor cue, floor only, with its guardra
     test('the between-drill reset says it on the screen: the phase label, the reminder and the Manual', () => {
         const overlay = between('<div id="rest-overlay"', '<!-- Hidden elements needed by box breathing JS -->');
         expect(overlay).toMatch(/INHALE 4s<\/strong> belly widens, light push out with the muscle you use to pass pee or gas, no straining/);
-        expect(overlay).toMatch(/>light push out, pee or gas muscle</);
-        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).toMatch(/\{label:'INHALE', sub:'light push out, pee or gas muscle'/);
+        expect(overlay).toMatch(/>light pelvic floor push out</);
+        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).toMatch(/\{label:'INHALE', sub:'light pelvic floor push out'/);
+        /* the owner's three labels: INHALE + light pelvic floor push out, HOLD, EXHALE + relax */
+        const labels = [...between('const BOX_PHASES=[', 'let _boxPhaseIdx').matchAll(/\{label:'([A-Z]+)',\s+sub:'([^']*)'/g)].map(m => [m[1], m[2]]);
+        expect(labels).toEqual([
+            ['INHALE', 'light pelvic floor push out'],
+            ['HOLD', '\\u00a0'],
+            ['EXHALE', 'relax'],
+            ['HOLD', '\\u00a0'],
+        ]);
+        /* the muscle is named once on the screen, in the reminder box, not again in a label */
+        expect(overlay.match(/pee or gas/gi) || []).toHaveLength(1);
+        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).not.toMatch(/pee or gas/i);
         expect(between('perform Box Breathing (Inhale 4s', 'Re-lubricate before the next round')).toMatch(CUE);
         /* On the rest screen the member is counting breaths, so the label and the reminder name the muscle
            and say what to do. "Feel it open" and "open the floor" were too vague to act on mid-breath. */

@@ -996,7 +996,7 @@
         <!-- Box breathing phase -->
         <div class="text-center mb-4 rest-gap">
             <p id="box-phase-label" data-breath="label" class="text-3xl font-black uppercase italic text-emerald-400 leading-none mb-1">INHALE</p>
-            <p id="box-phase-sub" data-breath="sub" class="text-emerald-600/70 text-[9px] font-black uppercase tracking-widest">light push out, pee or gas muscle</p>
+            <p id="box-phase-sub" data-breath="sub" class="text-emerald-600/70 text-[9px] font-black uppercase tracking-widest">light pelvic floor push out</p>
             <div id="box-phase-count" data-breath="count" class="text-5xl font-black text-emerald-300 tabular-nums mt-2">4</div>
         </div>
 
@@ -7387,13 +7387,16 @@ function onSetDone(){
 }
 // ── Box breathing (4-4-4-4) ────────────────────────────────────────────
 const BOX_PHASES=[
-    /* Was "bear down — reverse kegel". Same Valsalva cue as the Reverse
-       Kegel exercise carried, and a member meets this one on every round
-       rest rather than once a session. Release, not push. */
-    {label:'INHALE', sub:'light push out, pee or gas muscle',secs:4, circleScale:1.55},
-    {label:'HOLD',   sub:'stay full',                 secs:4, circleScale:1.55},
-    {label:'EXHALE', sub:'slow breath out, floor returns',secs:4, circleScale:1.0},
-    {label:'HOLD',   sub:'stay empty',                secs:4, circleScale:1.0},
+    /* The member is counting breaths here, so each label is short. INHALE
+       carries the light pelvic floor push out. HOLD carries nothing: its sub
+       is a non-breaking space so the block keeps its height and the number
+       does not jump. EXHALE says relax. The reminder box under the ring says
+       once which muscle it is. The earlier cue on this screen was a Valsalva
+       cue and was removed. */
+    {label:'INHALE', sub:'light pelvic floor push out',secs:4, circleScale:1.55},
+    {label:'HOLD',   sub:'\u00a0',                    secs:4, circleScale:1.55},
+    {label:'EXHALE', sub:'relax',                     secs:4, circleScale:1.0},
+    {label:'HOLD',   sub:'\u00a0',                    secs:4, circleScale:1.0},
 ];
 let _boxPhaseIdx=0, _boxPhaseElapsed=0, _boxInterval=null;
 
