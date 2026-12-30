@@ -33,6 +33,7 @@ const FULFILMENT_ENV = {
     SUPABASE_URL: 'https://stub.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
     STRIPE_LIVEMODE: 'false',
+    STRIPE_CHECKOUT_OPEN: 'true',
 };
 const ENDPOINT_LIST = { object: 'list', data: [{
     status: 'enabled', url: 'https://theblueprint.site/api/stripe-webhook',

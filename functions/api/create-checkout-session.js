@@ -13,6 +13,9 @@
 //   STRIPE_PRICE_CENTS  - 9900. Checked against the live Price below, so a
 //                         dashboard change closes checkout rather than
 //                         charging an amount the webhook will refuse
+//   STRIPE_CHECKOUT_OPEN - exactly 'true' opens checkout to the public. Unset
+//                         keeps it closed. Set last, after a live payment has
+//                         been seen to fulfil.
 //   STRIPE_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 //   STRIPE_LIVEMODE     - the webhook's own variables. CHECKOUT REFUSES TO
 //                         OPEN WITHOUT THEM (see fulfilmentConfig): a sale
@@ -149,7 +152,11 @@ async function priceMatchesConfig(env) {
  *      key with the flag unset would take real payments and then refuse every
  *      live event;
  *   3. Stripe itself holds an ENABLED webhook endpoint for this host that
- *      receives checkout.session.completed. Stripe disables an endpoint that
+ *      receives checkout.session.completed;
+ *   4. STRIPE_CHECKOUT_OPEN is exactly 'true'. This is the owner's explicit,
+ *      last switch: it stays unset until a live payment has been seen to
+ *      fulfil, so checkout is never opened to the public as a side effect of
+ *      the checks above becoming true. Stripe disables an endpoint that
  *      keeps failing, and an event created while it is off is never sent.
  *
  * Failing any of them answers 503 "unavailable", the page's existing
@@ -163,6 +170,16 @@ function fulfilmentConfig(env) {
   const flag = String(env.STRIPE_LIVEMODE ?? '').trim().toLowerCase();
   if (flag !== 'true' && flag !== 'false') missing.push('STRIPE_LIVEMODE (must be exactly true or false)');
   if (missing.length) return { ok: false, why: `missing ${missing.join(', ')}` };
+
+  /* THE LAST SWITCH, AND IT IS A DELIBERATE ONE. Everything above can become
+     true by accident or in the middle of verifying a launch (re-enabling the
+     Stripe endpoint is itself the last condition). Opening checkout to the
+     public is a separate act, done by setting this to exactly 'true' once a
+     live payment has been seen to fulfil. Unset, blank or anything else keeps
+     it closed. */
+  if (String(env.STRIPE_CHECKOUT_OPEN ?? '').trim().toLowerCase() !== 'true') {
+    return { ok: false, why: 'STRIPE_CHECKOUT_OPEN is not "true": checkout is deliberately closed' };
+  }
 
   const key = String(env.STRIPE_SECRET_KEY);
   const keyIsLive = /^(sk|rk)_live_/.test(key) ? true : /^(sk|rk)_test_/.test(key) ? false : null;

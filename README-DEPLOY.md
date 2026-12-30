@@ -54,6 +54,7 @@ Same place, same Worker. These are what the launch added.
 | `SUPABASE_ANON_KEY` | **Required here** | `/api/create-checkout-session` | Public, and already in the page source. Used only to ask Supabase to verify a buyer's access token. **A missing anon key does not fail loudly:** checkout still works, but `identifyBuyer` returns nulls, no `client_reference_id` is set, and the purchase binds by email instead of to the account. Set it |
 | `STRIPE_API_VERSION` | Optional | both | Sent as `Stripe-Version` **only if set**. Set it only to match a webhook endpoint deliberately pinned in the dashboard; leave it unset to use the account default. Pinning a version the account cannot serve fails every call |
 | `STRIPE_RETURN_URL` | Optional | `/api/create-checkout-session` | Defaults to `https://theblueprint.site/welcome/?session_id={CHECKOUT_SESSION_ID}` |
+| `STRIPE_CHECKOUT_OPEN` | **Secret** | `/api/create-checkout-session` | Exactly `true` opens checkout to the public. **Unset, blank or anything else keeps it closed**, whatever else is configured. Set it last, after a live payment has been seen to grant access. A private first payment can go through a Stripe Payment Link for the same Price (the webhook identifies the product by its Price, not by how the session was created). A hosted link offers the account's default payment methods, so pay that test by card, keep the link unshared, and deactivate it afterwards |
 
 **After every deploy, and before enabling a webhook endpoint in Stripe:**
 `node tools/launch/check-stripe-config.mjs` (add `--base URL --mode test` for a test Worker). It is
@@ -68,7 +69,8 @@ never printed). It makes one read-only request and says which of three things is
 lacks **Webhook Endpoints: Read**, no endpoint exists for the host, or the endpoint is disabled.
 
 **Checkout will not open unless fulfilment is in place.** `/api/create-checkout-session`
-answers 503 ("unavailable") unless `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL`,
+answers 503 ("unavailable") unless `STRIPE_CHECKOUT_OPEN` is exactly `true` (the owner's last, deliberate
+switch: leave it unset until a live payment has been seen to fulfil) and unless `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL`,
 `SUPABASE_SERVICE_ROLE_KEY` and `STRIPE_LIVEMODE` are all set, `STRIPE_LIVEMODE` is exactly `true`
 or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe itself lists an
 **enabled** webhook endpoint for this host's `/api/stripe-webhook` that receives

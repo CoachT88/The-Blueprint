@@ -23,6 +23,7 @@ const ENV = {
     SUPABASE_URL: 'https://stub.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
     STRIPE_LIVEMODE: 'true',
+    STRIPE_CHECKOUT_OPEN: 'true',
 };
 
 const realFetch = globalThis.fetch;

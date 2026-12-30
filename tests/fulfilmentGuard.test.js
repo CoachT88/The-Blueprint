@@ -22,6 +22,7 @@ const FULL = {
     SUPABASE_URL: 'https://stub.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'service-role-stub',
     STRIPE_LIVEMODE: 'true',
+    STRIPE_CHECKOUT_OPEN: 'true',
 };
 
 const realFetch = globalThis.fetch;
@@ -79,6 +80,45 @@ describe('the whole chain in place', () => {
     test('a restricted live key and FALSE/TRUE in any case are read correctly', async () => {
         stripe();
         expect((await call({ ...FULL, STRIPE_SECRET_KEY: 'rk_live_value', STRIPE_LIVEMODE: ' TRUE ' })).status).toBe(200);
+    });
+});
+
+describe('THE LAST SWITCH: checkout opens to the public only when the owner says so', () => {
+    test('with every other condition true, an UNSET switch keeps checkout closed', async () => {
+        const s = stripe();
+        const res = await call({ ...FULL, STRIPE_CHECKOUT_OPEN: undefined });
+        expect(res.status).toBe(503);
+        expect(s.sessions()).toHaveLength(0);
+    });
+
+    test('anything but exactly "true" keeps it closed', async () => {
+        const s = stripe();
+        for (const v of ['', 'false', 'yes', '1', 'open', 'truee']) {
+            expect((await call({ ...FULL, STRIPE_CHECKOUT_OPEN: v })).status, JSON.stringify(v)).toBe(503);
+        }
+        expect(s.sessions()).toHaveLength(0);
+    });
+
+    test('"true" in any case, with spaces, opens it', async () => {
+        stripe();
+        expect((await call({ ...FULL, STRIPE_CHECKOUT_OPEN: ' TRUE ' })).status).toBe(200);
+    });
+
+    test('the log says it is deliberately closed, and names no value', async () => {
+        stripe();
+        const errors = [];
+        const real = console.error;
+        console.error = (...a) => errors.push(a.join(' '));
+        try { await call({ ...FULL, STRIPE_CHECKOUT_OPEN: undefined }); } finally { console.error = real; }
+        expect(errors.join('\n')).toContain('STRIPE_CHECKOUT_OPEN');
+        expect(errors.join('\n')).toContain('deliberately closed');
+    });
+
+    test('the switch does not make a broken configuration open', async () => {
+        const s = stripe();
+        expect((await call({ ...FULL, SUPABASE_URL: undefined, STRIPE_CHECKOUT_OPEN: 'true' })).status).toBe(503);
+        expect((await call({ ...FULL, STRIPE_LIVEMODE: 'false', STRIPE_CHECKOUT_OPEN: 'true' })).status).toBe(503);
+        expect(s.sessions()).toHaveLength(0);
     });
 });
 
