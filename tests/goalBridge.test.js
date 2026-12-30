@@ -503,7 +503,7 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
             expect(t, 'the new programme is advertised before it is on').not.toMatch(/three short sessions|Sunday, Wednesday and Friday|Cat-Cow|Happy Baby/i);
             expect(onPage, 'a purchase invitation appeared on a goal that is not on yet').not.toContain('href="/#get"');
             expect(hubReading[0]).toMatch(/no separate erection quality session/i);
-            expect(visible(hubReading[0])).not.toMatch(/three days a week/i);
+            expect(visible(hubReading[0])).not.toMatch(/three short sessions a week/i);
         }
     });
 
@@ -511,16 +511,25 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
 
     test('the activation copy states the real EQ week, read from the app', () => {
         const slots = readArray(appSrc.slice(appSrc.indexOf('eq:      {label:'), appSrc.indexOf('all:     {label:')), 'eqSchedule');
-        const fullRest = readArray(appSrc.slice(appSrc.indexOf('eq:      {label:'), appSrc.indexOf('all:     {label:')), 'fullRestDays').map(Number);
+        const eqBlock = appSrc.slice(appSrc.indexOf('eq:      {label:'), appSrc.indexOf('all:     {label:'));
+        const supportDays = readArray(eqBlock, 'supportDays').map(Number);
+        const fullRest = readArray(eqBlock, 'fullRestDays').map(Number);
         expect(slots, 'a week has seven slots').toHaveLength(7);
         const sessionDays = slots.flatMap((t, i) => t === 'stamina' ? [i] : []);
-        const fullRestDays = fullRest;
-        const supportDays = slots.flatMap((t, i) => t === 'rest' && !fullRestDays.includes(i) ? [i] : []);
-        const why = 'GOALS.eq.eqSchedule or fullRestDays changed; rewrite tools/launch/eq-bridge.live.html to match';
+        /* The copy reads Monday first, so Sunday (index 0) comes last. */
+        const mondayFirst = (x, y) => ((x + 6) % 7) - ((y + 6) % 7);
+        const restDays = slots.flatMap((t, i) => t === 'rest' && !supportDays.includes(i) ? [i] : []).sort(mondayFirst);
+        const why = 'GOALS.eq.eqSchedule, supportDays or fullRestDays changed; rewrite tools/launch/eq-bridge.live.html to match';
         expect(sessionDays.length, why).toBeGreaterThan(0);
-        expect(liveText, why).toContain(`${words[sessionDays.length]} short sessions, on ${list(sessionDays.map(dayName))}`);
-        expect(liveText, why).toContain(`${list(supportDays.map(dayName))} are a lighter supporting practice`);
-        expect(liveText, why).toContain(`${list(fullRestDays.map(dayName))} are full rest`);
+        /* The flag changes what a session day serves, never which days a member trains: the week the flag-on code
+           reads is the week a member is on today, and the copy describes that week. */
+        expect(slots, 'eqSchedule must be the week the member is on with the flag off').toEqual(
+            readArray(eqBlock.slice(0, eqBlock.indexOf('supportDays')), 'schedule'));
+        expect(fullRest, 'every rest day keeps its short daily practice, so the copy may not call one full rest').toEqual([]);
+        expect(liveText, why).toContain(`${words[sessionDays.length][0].toUpperCase()}${words[sessionDays.length].slice(1)} short sessions a week, on ${list(sessionDays.map(dayName))}`);
+        expect(liveText, why).toContain(`${list(supportDays.map(dayName))} are Support days with hip mobility, breathing and gentle pelvic floor work`);
+        expect(liveText, why).toContain(`${list(restDays.map(dayName))} are rest days with a short daily practice`);
+        expect(liveText).not.toMatch(/full rest|nothing asked|nothing is asked/i);
         // Nothing but legacy slot values, so the Worker and older clients read the week unchanged.
         for (const t of slots) expect(['stamina', 'rest'], `slot ${t}`).toContain(t);
     });
@@ -533,8 +542,11 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
         expect(liveText).toMatch(/helps the app decide/i);
         expect(liveText).toMatch(/not a diagnosis/i);
         expect(liveText).toMatch(/professional evaluation/i);
-        expect(liveText).toMatch(/does not treat erectile dysfunction/i);
-        expect(liveText).toMatch(/no one can promise/i);
+        /* The one safety note: a stop line, the pause after pain, and what it is. Said once. */
+        expect(liveText).toMatch(/If anything hurts, stop\./);
+        expect(liveText).toMatch(/pauses your training until you tell it your symptoms have settled/);
+        expect(liveText).toMatch(/practice, not treatment/i);
+        expect(liveText.match(/practice, not treatment/gi) || []).toHaveLength(1);
         expect(liveText).not.toMatch(/made worse by/i);
         expect(liveText).not.toMatch(/\bdiagnoses\b|\bdetects\b|\bmeasures your (tone|muscle)/i);
         // It describes practice, and never an outcome.
@@ -547,8 +559,11 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
         for (const claim of FORBIDDEN_CLAIMS) expect(liveText, `forbidden claim ${claim}`).not.toMatch(claim);
         for (const ch of ['—', '–', '⸺', '⸻', '&mdash;', '&ndash;']) expect(LIVE_BRIDGE.includes(ch), JSON.stringify(ch)).toBe(false);
         expect(LIVE_BRIDGE).toContain('class="recognition"');
+        /* Leads with what a member does and tracks; the safety note comes after, once. */
         expect(LIVE_BRIDGE).toContain('What is actually in the app');
-        expect(LIVE_BRIDGE).toContain('The honest limit');
+        expect(LIVE_BRIDGE).toContain('What you track');
+        expect(LIVE_BRIDGE.indexOf('What you track')).toBeLessThan(LIVE_BRIDGE.indexOf('Before you start'));
+        expect(liveText).not.toMatch(/not asking you to buy|under review|mismatch between the name/i);
         expect(liveText).toMatch(/read first/i);
         // Selling bridge shape: exactly one secondary purchase action, no primary one, the one price.
         expect(LIVE_BRIDGE.match(/class="cta secondary"/g) || []).toHaveLength(1);
@@ -592,6 +607,7 @@ describe('THE ERECTION QUALITY WEBSITE COPY IS GATED ON THE PROGRAMME BEING ON',
         expect(t).not.toMatch(/no erection quality session type|three stamina sessions a week|not asking you to buy on this goal yet|under review/i);
         for (const claim of FORBIDDEN_CLAIMS) expect(t, `forbidden claim ${claim}`).not.toMatch(claim);
         expect(visible(out.hub)).not.toMatch(/no separate erection quality session/i);
-        expect(visible(out.hub)).toMatch(/three days a week/i);
+        expect(visible(out.hub)).toMatch(/three short sessions a week/i);
+        expect(visible(out.hub)).toMatch(/practice, not treatment/i);
     });
 });

@@ -250,14 +250,27 @@ describe('gated routines do not slip into the active rotation', () => {
         expect(html).toMatch(/^let EXTRA_SESSIONS_ENABLED=false;/m);
     });
 
-    test('a gated record carries no copy and has no place to render', () => {
-        /* The copy is written and reviewed in the brief that turns the routine
-           on. Until then there is nothing to show, and nothing to show it in. */
-        for (const h of gated) {
-            expect(h.payoff, h.id).toBeUndefined();
-            expect(h.signsOfProgress, h.id).toBeUndefined();
-            expect(h.surface, h.id).toBeNull();
+    test('the EQ session carries approved copy that passes the same rules, and still has no place to render', () => {
+        /* The copy was written in the Erection Quality launch brief and the owner approved it. The record stays
+           tagged until the flag is switched on, so renderCoaching() still refuses it, and it has no surface. */
+        const eq = gated.find(h => h.id === 'eqSession');
+        expect(problems(eq), problems(eq).join('; ')).toEqual([]);
+        expect(eq.surface).toBeNull();
+        expect(eq.gatedReviewOnly).toBe(true);
+        expect(eq.payoff).toMatch(/breathing/i);
+        expect(eq.payoff).toMatch(/pelvic floor release/i);
+        /* Practice and what a member notices, never an erection outcome. */
+        for (const field of [eq.payoff, eq.signsOfProgress]) {
+            expect(field).not.toMatch(/\berections?\b/i);
+            expect(field).not.toMatch(/will (improve|boost|restore|strengthen|fix|increase)/i);
         }
+    });
+
+    test('the Saturday extra has no copy yet and no place to render', () => {
+        const extra = gated.find(h => h.id === 'saturdayStaminaExtra');
+        expect(extra.payoff).toBeUndefined();
+        expect(extra.signsOfProgress).toBeUndefined();
+        expect(extra.surface).toBeNull();
     });
 
     test('nothing is exempt from the schema unless it is tagged', () => {

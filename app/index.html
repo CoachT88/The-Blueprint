@@ -2975,30 +2975,38 @@ const GOALS={
               mission:'stamina', coach:'Their focus is lasting longer. Lead with ejaculatory control, pelvic floor state (assess hypertonic vs weak before recommending anything), arousal management and stamina work. Do not push size training unless they ask.'},
     eq:      {label:'Erection quality',blurb:'Firmness and blood flow',      icon:'fa-heart-pulse', color:'emerald',
               schedule:['rest','stamina','rest','stamina','rest','stamina','rest'],
-              /* Above is the DISABLED-STATE answer, the week offered while
-                 EQ_SESSIONS_ENABLED is false: three stamina sessions (Monday,
-                 Wednesday, Friday) and no Length session, derived from
-                 WEEK_TEMPLATES.eq in src/weeklyTemplates.js. Kept directly
-                 under the key because tests/goalBridge.test.js parses this
-                 schedule out of the source with a 400-character window, to
-                 hold the website copy to the shipped week. */
-              /* Weekday indices (Sunday = 0) that are Support / Mobility days
-                 in the disabled-state week: Tuesday and Saturday, 'rest' slots
-                 carrying a fuller practice. Read only while the flag is off;
-                 the EQ week below uses fullRestDays instead. */
+              /* Above is the week a member is on, with the flag off or on:
+                 three session days (Monday, Wednesday, Friday), two Support /
+                 Mobility days (Tuesday, Saturday) and two rest days (Thursday,
+                 Sunday), derived from WEEK_TEMPLATES.eq in
+                 src/weeklyTemplates.js. While EQ_SESSIONS_ENABLED is false the
+                 session days serve the stamina routine; when it is true they
+                 serve the Erection Quality session. Kept directly under the
+                 key because tests/goalBridge.test.js parses this schedule out
+                 of the source with a 400-character window, to hold the website
+                 copy to the shipped week. */
+              /* Weekday indices (Sunday = 0) that are Support / Mobility days:
+                 Tuesday and Saturday, 'rest' slots carrying a fuller practice.
+                 Read with the flag off and with it on. */
               supportDays:[2,6],
-              /* The EQ week, offered only through goalSchedule() and only when
-                 the flag is on. Three session days with a day between each, two
-                 supporting-practice days, two genuine rest days. Every slot is
-                 'stamina' or 'rest': both are legacy vocabulary, so an older
-                 cached client reads this column without normaliseSchedule()
-                 rewriting it to a Size default. */
-              eqSchedule:['stamina','rest','rest','stamina','rest','stamina','rest'],
-              /* Weekday indices that require nothing at all. Expressed as goal
+              /* The week the flag-on code reads, through goalSchedule(). It is
+                 the same week as the column above on purpose: switching the
+                 flag changes what a session day serves, never which days a
+                 member trains, so there is no schedule to rewrite when it is
+                 switched on and switching it off again moves nothing. A unit
+                 test holds the two together. Every slot is 'stamina' or
+                 'rest': both are legacy vocabulary, so an older cached client
+                 reads this column without normaliseSchedule() rewriting it to
+                 a Size default. */
+              eqSchedule:['rest','stamina','rest','stamina','rest','stamina','rest'],
+              /* Weekday indices that require nothing at all. Empty: every rest
+                 day of the EQ week, Thursday and Sunday included, keeps the
+                 short daily practice every goal's rest days carry. The
+                 mechanism stays for a goal that wants a no-task day. Goal
                  metadata rather than a slot value because 'full-rest' outside
                  DAY_TYPES would be silently rewritten to a MECHANICAL type and
                  saved by an older client -- see src/scheduleSlot.js:105. */
-              fullRestDays:[2,6],
+              fullRestDays:[],
               mission:'stamina', coach:'Their focus is erection quality. Lead with vascular health, nitric oxide and endothelial function, sleep, and pelvic floor blood flow. Do not push size training unless they ask.'},
     all:     {label:'All of it',       blurb:'The complete protocol',        icon:'fa-layer-group', color:'amber',
               schedule:['rest','length','girth','stamina','rest','length','girth'],
@@ -3373,8 +3381,10 @@ const WARMUP_TIPS=[
    the element that shows it; a record with no surface has no home in the app yet.
 
    gatedReviewOnly marks a routine that sits behind EQ_SESSIONS_ENABLED or
-   EXTRA_SESSIONS_ENABLED. Its copy is not written and not shown until the brief that turns that
-   routine on has been reviewed, and renderCoaching() refuses any record carrying the tag. */
+   EXTRA_SESSIONS_ENABLED. renderCoaching() refuses any record carrying the tag, so nothing shows
+   until the tag is taken off. The EQ session's copy was written in the Erection Quality launch
+   brief and the owner approved it; the Saturday extra has none yet. The EQ session screen shows
+   no coaching block either way. */
 const HABIT_PROTOCOLS=[
     {id:'hydration', name:'Hydration', surface:'hydration-coaching',
         slot:'Daily, all day. Tracked on the HQ hydration card against the 3L bar (HYDRATION_GOAL_ML).',
@@ -3397,7 +3407,9 @@ const HABIT_PROTOCOLS=[
         payoff:"Light hip mobility, breathing and gentle pelvic floor work between sessions, so you stay loose and your breath resets are sharp when you need them.",
         signsOfProgress:"Your hips and pelvic floor feel looser by the next session, your breath resets work faster, and you stay relaxed instead of clenching as arousal climbs."},
     {id:'eqSession', name:'Erection Quality session', surface:null, gatedReviewOnly:true, gate:'EQ_SESSIONS_ENABLED',
-        slot:'Erection Quality session days. Unreachable while EQ_SESSIONS_ENABLED is false.'},
+        slot:'Erection Quality session days: Monday, Wednesday and Friday. Unreachable while EQ_SESSIONS_ENABLED is false.',
+        payoff:"Three short sessions a week of easy breathing, a pelvic floor release and one gentle hip movement, so you stay relaxed and in tune with your body.",
+        signsOfProgress:"You settle into the breathing faster, you spot tension underneath your pelvis sooner and let it go, and your hips move more freely."},
     {id:'saturdayStaminaExtra', name:'Saturday Stamina extra', surface:null, gatedReviewOnly:true, gate:'EXTRA_SESSIONS_ENABLED',
         slot:'Optional, after the day\'s own session. Unreachable while EXTRA_SESSIONS_ENABLED is false.'},
 ];
@@ -3987,43 +3999,61 @@ function adoptPersisted(raw){
     return persisted;
 }
 
-/* ── Correcting an existing EQ member's week ───────────────────────────────
-   FOUR GATES, ALL OF WHICH MUST HOLD. mayGenerateOver() alone is not enough:
+/* ── Refreshing an existing EQ member's future plans ───────────────────────
+   The EQ week and the stamina week are the same seven days, so switching the
+   flag on rewrites no schedule. What it does change is the pelvic practice an
+   EQ session day carries: the session is breathing, release and movement, so
+   the add-on items a stamina day's template attached (a contraction item, a
+   second release item) are not attached to it. Plans already stored for the
+   coming days were generated before the flag was on and still carry them.
+
+   FIVE GATES, ALL OF WHICH MUST HOLD. mayGenerateOver() alone is not enough:
    it returns true for a custom programme as long as adoptedAt parses, because
    it gates on known PROVENANCE rather than on leaving custom work alone. So
-   `custom` is checked separately and explicitly.
-
-   An exact match against the old preset is the fourth gate. A member who has
-   rearranged their week has expressed a preference, and silently restoring a
-   template over it would be the rudest possible correction. Those members are
-   left exactly as they are; the week they chose keeps working, and offering
-   them the update is a conversation rather than a migration.
+   `custom` is checked separately and explicitly. A member who has rearranged
+   their week has expressed a preference, and silently restoring a template
+   over it would be the rudest possible correction, so the stored week must
+   still be the EQ preset (onEqWeek()). The fifth gate makes this run once: a
+   future session-day plan must differ from what generation would write now.
+   After the refresh they match, so the next load changes nothing, with no
+   new field saved anywhere.
 
    WHAT IS PRESERVED, BY CONSTRUCTION. sessionLog, totalXp, measurements,
-   progressionLedger and completedDays are neither read nor written here.
-   completedDays is weekday-indexed and the indices do not move, so a member
-   who completed Tuesday keeps that completion even though Tuesday becomes a
-   rest day. */
+   progressionLedger, completedDays and the schedule itself are neither read
+   nor written here. */
+function _practiceSteps(items){
+    const it=(Array.isArray(items)?items:[]).find(x=>x&&x.type==='pelvic-practice');
+    const steps=it&&it.dose&&Array.isArray(it.dose.steps)?it.dose.steps:[];
+    return steps.map(s=>s&&s.index).join(',');
+}
+function eqFuturePlansStale(){
+    const today=window.BP.planDateKey?window.BP.planDateKey(new Date()):null;
+    const key=persisted.programme&&persisted.programme.key;
+    if(!today||!key||!Array.isArray(persisted.dayPlans)||typeof window.BP.normaliseDayPlan!=='function') return false;
+    return persisted.dayPlans.some(raw=>{
+        if(!raw||typeof raw.date!=='string'||raw.date<=today) return false;
+        const p=window.BP.normaliseDayPlan(raw);
+        /* Unreadable or not a session day: nothing is claimed that cannot be proven. */
+        if(!p||p.mode!=='prescribed'||!p.primarySession||p.primarySession.type!=='stamina') return false;
+        return _practiceSteps(p.dailyPractice)!==_practiceSteps(plannedPelvicItems(p.date,'stamina',key));
+    });
+}
 function eqMigrationEligible(){
     if(!eqEnabled()) return false;                                  // 1. the gate
     if(getGoalKey()!=='eq') return false;                           // 2. their goal
     if(!window.BP||typeof window.BP.mayGenerateOver!=='function') return false;
     if(!window.BP.mayGenerateOver(persisted.programme)) return false;  // 3. authority
     if(persisted.programme&&persisted.programme.custom===true) return false;
-    const cur=persisted.schedule, old=GOALS.eq.schedule;            // 4. untouched preset
-    if(!Array.isArray(cur)||cur.length!==old.length) return false;
-    return cur.every((t,i)=>t===old[i]);
+    if(!onEqWeek()) return false;                                   // 4. untouched preset
+    return eqFuturePlansStale();                                    // 5. something to refresh
 }
 
 function migrateEqWeek(){
     if(!eqMigrationEligible()) return false;
-    const next=goalSchedule('eq');
-    if(!Array.isArray(next)) return false;
-    persisted.schedule=next.slice();
     /* TODAY'S PRESCRIPTION IS HONOURED. The member may already have launched
        against it, and a dated plan is the identity a completion attributes to.
-       Only FUTURE plans are dropped, so they regenerate from the new week
-       through the normal authority path rather than being rewritten here. */
+       Only FUTURE plans are dropped, so they regenerate through the normal
+       authority path rather than being rewritten here. */
     const today=window.BP.planDateKey?window.BP.planDateKey(new Date()):null;
     if(today&&Array.isArray(persisted.dayPlans)){
         persisted.dayPlans=persisted.dayPlans
@@ -6443,10 +6473,11 @@ const EQ_FIXED_STEPS=[
 ];
 
 /* Mobility rotates across the three session days, so the week is not the same
-   ten minutes three times. Deterministic from the PRESCRIBED date, never from
-   the clock at render time, and captured once when the session begins. */
+   few minutes three times. Deterministic from the PRESCRIBED date, never from
+   the clock at render time, and captured once when the session begins. Keyed
+   by the EQ week's session days: Monday, Wednesday and Friday. */
 const EQ_MOBILITY_BY_WEEKDAY=Object.freeze({
-    0: 9,   // Sunday    — Cat-Cow        (movement)
+    1: 9,   // Monday    — Cat-Cow        (movement)
     3: 4,   // Wednesday — Deep Squat     (hold)
     5: 5,   // Friday    — Happy Baby     (hold)
 });
@@ -6531,11 +6562,15 @@ function currentRoutine(){
    inside the legacy vocabulary that an older cached client can read without
    normaliseSchedule() rewriting it to a Size default. Only the ROUTINE
    performed -- and logged, so history is accurate -- becomes 'eq'. */
-/* THE ACTIVATION GATE. False until the behaviour and the exercise guidance
-   have been reviewed. Without it this change is not inert: an existing EQ
+/* THE ACTIVATION GATE. False until the owner approves switching the Erection
+   Quality session on. Without it this change is not inert: an existing EQ
    member already has stamina slots, so flipping the routine would hand them
    the new session the moment this shipped. Same role MOVE_UI_PREVIEW plays,
-   and checked in the one place that decides what gets performed. */
+   and checked in the one place that decides what gets performed.
+
+   The owner waived a separate clinical sign-off on 2026-12-30. The guardrails
+   stay in the guidance itself: no straining, forcing or pushing down, and the
+   stop lines in each exercise's dontFeel. */
 let EQ_SESSIONS_ENABLED=false;
 
 /* ONE source for "is today an EQ session day", shared with completion, so
@@ -6549,8 +6584,8 @@ function eqRoutineFor(mission){
 /* ONE gate for the whole experience. Session selection, the schedule preset,
    full rest, completion eligibility and the migration all ask this, so the
    programme cannot half-activate: there is no state where a member has the EQ
-   week but the old completion rules, or genuine rest days that still demand a
-   practice. */
+   week but the old completion rules, or a declared no-task day that still
+   demands a practice. */
 function eqEnabled(){ return EQ_SESSIONS_ENABLED===true; }
 
 /* The schedule preset a goal offers. The EQ week is substituted here, at read
@@ -8646,12 +8681,18 @@ function pelvicPracticeNeedsReview(){
 /* ── Goal weekly templates ───────────────────────────────────────────────
    src/weeklyTemplates.js names each goal's weekday items; these decide WHEN
    a template applies, and nothing else. A template applies only to a preset
-   programme (a custom week never generates, so it never reaches here), and
-   never to the flag-gated EQ week, which has its own days and rest rules. */
-function templateGoalFor(programmeKey){
+   programme (a custom week never generates, so it never reaches here).
+
+   `slot` is the day's legacy slot. With the flag on, an EQ session day is the
+   Erection Quality session and nothing is attached to it: the session is its
+   own breathing, release and movement, so a template's add-on pelvic items
+   would double up on it. An EQ rest day keeps its template either way, which
+   is what makes Tuesday and Saturday Support / Mobility days and gives
+   Thursday and Sunday their short practice. */
+function templateGoalFor(programmeKey,slot){
     const goal=window.BP&&window.BP.presetKeyFor?window.BP.presetKeyFor(programmeKey):null;
     if(!goal||!GOALS[goal])return null;
-    if(goal==='eq'&&eqEnabled())return null;
+    if(goal==='eq'&&eqEnabled()&&slot!=='rest')return null;
     return goal;
 }
 /* The template entry behind a validated dated plan, or null. Only a plan
@@ -8661,9 +8702,9 @@ function templateEntryForPlan(plan){
     if(!plan||!window.BP||!window.BP.templateEntryFor)return null;
     const from=plan.generatedFrom;
     if(!from||from.version!==window.BP.PROGRAMME_CONTENT_VERSION)return null;
-    const goal=templateGoalFor(from.programmeKey);
-    if(!goal)return null;
     const slot=plan.mode==='rest'?'rest':(plan.primarySession&&plan.primarySession.type);
+    const goal=templateGoalFor(from.programmeKey,slot);
+    if(!goal)return null;
     return window.BP.templateEntryFor(goal,plan.date,slot);
 }
 /* ── Optional extra work ─────────────────────────────────────────────────
@@ -8710,7 +8751,7 @@ function todaysExtra(r){
     let sore='';
     try{ sore=localStorage.getItem(getTodaySorenessKey())||''; }catch(e){}
     if(!sore||sore==='moderate'||sore==='high') return null;
-    const goal=templateGoalFor(plan.generatedFrom.programmeKey);
+    const goal=templateGoalFor(plan.generatedFrom.programmeKey,plan.primarySession.type);
     const type=goal?window.BP.extraTypeFor(goal,plan.date,plan.primarySession.type,EXTRA_SESSIONS_ENABLED):null;
     if(!type||eqRoutineFor(type)!==type) return null;
     const todays=(persisted.sessionLog||[]).filter(e=>e&&Number.isFinite(Date.parse(e.date))
@@ -8747,8 +8788,9 @@ function startExtra(){
 }
 function plannedPelvicItems(date,slot,key){
     /* A genuine rest day requires nothing. A 'rest' slot cannot say that on its
-       own, because a rest slot always carries a practice today, so the EQ week
-       names its two no-task days and they return an empty list here.
+       own, because a rest slot always carries a practice, so a goal that wants
+       a no-task day names it in fullRestDays and it returns an empty list here.
+       The EQ week names none: Thursday and Sunday keep their short practice.
 
        The weekday comes from the date key. A key is 'YYYY-MM-DD' in local
        terms, so this is deterministic.
@@ -8762,7 +8804,7 @@ function plannedPelvicItems(date,slot,key){
        was before templates existed. */
     if(isFullRestDate(date)) return [];
     const last=lastPelvicFeedback();
-    const goal=templateGoalFor(key);
+    const goal=templateGoalFor(key,slot);
     const items=goal?window.BP.templateItemsFor(goal,date,slot):null;
     return window.BP.dailyPracticeItems(window.BP.buildPelvicPracticePlan({date,dayKind:slot==='rest'?'rest':'primary',profile:persisted.pelvicProfile,
         feedback:last?.pelvicPractice.feedback||'',painCleared:!pelvicPracticeNeedsReview(),
@@ -8856,7 +8898,7 @@ function supportGoalForPlan(plan){
     if(!from||from.programmeKey!==(persisted.programme&&persisted.programme.key))return null;
     const entry=templateEntryForPlan(plan);
     if(!entry||entry.support!==true)return null;
-    const goal=templateGoalFor(from.programmeKey);
+    const goal=templateGoalFor(from.programmeKey,'rest');
     const days=goal&&Array.isArray(GOALS[goal].supportDays)?GOALS[goal].supportDays:[];
     const weekday=new Date(plan.date+'T12:00:00').getDay();
     return days.includes(weekday)&&SUPPORT_DAY_COPY.cue[goal]?goal:null;

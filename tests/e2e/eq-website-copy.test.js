@@ -77,13 +77,15 @@ describe('the activation copy describes what the EQ programme actually does', ()
         expect(LIVE).toMatch(/stay the same from week to week/i);
     });
 
-    test('supporting days ask for a practice and full-rest days ask for nothing, as the copy says', () => {
+    test('Support days and rest days both ask for a short practice, as the copy says, and no day asks for nothing', () => {
         for (const w of facts.week) {
-            if (w.fullRest) expect(w.practice, `day ${w.d} is full rest but asks for something`).toBe(0);
-            else if (!w.isSession) expect(w.practice, `day ${w.d} is a supporting day but asks for nothing`).toBeGreaterThan(0);
+            expect(w.fullRest, `day ${w.d} is full rest but the copy no longer says so`).toBe(false);
+            if (!w.isSession) expect(w.practice, `day ${w.d} is not a session day but asks for nothing`).toBeGreaterThan(0);
         }
-        expect(facts.week.filter(w => w.fullRest).map(w => w.d)).toEqual([2, 6]);
-        expect(LIVE).toMatch(/full rest with nothing asked of you/i);
+        expect(facts.week.filter(w => w.isSession).map(w => w.d), 'the copy says Monday, Wednesday and Friday').toEqual([1, 3, 5]);
+        expect(LIVE).toMatch(/Tuesday and Saturday are Support days with hip mobility, breathing and gentle pelvic floor work/i);
+        expect(LIVE).toMatch(/Sunday and Thursday are rest days with a short daily practice|Thursday and Sunday are rest days with a short daily practice/i);
+        expect(LIVE).not.toMatch(/full rest|nothing asked/i);
     });
 
 });
@@ -105,7 +107,7 @@ describe('the activation copy describes what the EQ programme actually does', ()
  * Nothing here relaxes the safety behaviour; it pins it. A change that let a
  * member train through an unresolved pain report fails these.
  */
-const SUN = new Date('2026-11-22T10:00:00Z');       // an EQ session day, nothing logged
+const MON = new Date('2026-11-23T10:00:00Z');       // an EQ session day, nothing logged
 const WED = new Date('2026-11-25T10:00:00Z');       // the next session day
 const PAUSED_SENTENCE = /If you tell the app something hurt, it pauses your training until you tell it your symptoms have settled\./;
 
@@ -159,10 +161,10 @@ const painExperience = (page) => page.evaluate(() => {
 describe('the pain sentence in the activation copy is what a member actually experiences', () => {
     let app, asked, sameDay, pain, settled, resumed;
     beforeAll(async () => {
-        app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         await newEqMember(app);
         asked = await sessionReportingPain(app.page);
-        sameDay = await painExperience(app.page);                // straight afterwards, still Sunday
+        sameDay = await painExperience(app.page);                // straight afterwards, still Monday
         await app.page.clock.setFixedTime(WED);                  // the next session day
         await app.page.evaluate(() => { goToStep(0); renderDashboard(); });
         pain = await painExperience(app.page);
@@ -259,8 +261,8 @@ describe('the pain sentence in the activation copy is what a member actually exp
 describe('an EQ member who reports pain is treated exactly as every other member is', () => {
     test('the same day after a Stamina session and after an EQ session reads the same: closed, paused, nothing startable', async () => {
         // Stamina is the control because its session carries the daily practice, and with it the comfort question.
-        // Wednesday, because it is a session day in both weeks: the EQ week (Sun, Wed, Fri) and, since the
-        // goal-based weekly schedules, the Last Longer week (Mon, Wed, Fri), which no longer trains on Sunday.
+        // Wednesday, because it is a session day in both: the EQ week and the Last Longer week are both
+        // Monday, Wednesday and Friday, so the two members are compared on the same day of the same week.
         const seen = {};
         for (const goal of ['stamina', 'eq']) {
             const app = await openApp({ row: null, clock: WED, timezoneId: 'UTC' });
@@ -281,7 +283,7 @@ describe('an EQ member who reports pain is treated exactly as every other member
 
 describe('the pause is not lost by changing device', () => {
     test('a returning member on a new device is still paused until they say symptoms have settled', async () => {
-        const first = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        const first = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         let row;
         try {
             await newEqMember(first);

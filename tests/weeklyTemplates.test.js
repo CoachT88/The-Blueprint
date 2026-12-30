@@ -219,8 +219,14 @@ describe('GOALS in app/index.html carries the derived weeks', () => {
         else expect(declared).toBeNull();
     });
 
-    test('the flag-gated EQ week is untouched', () => {
-        expect(arrayIn(block('eq'), 'eqSchedule')).toEqual(['stamina', 'rest', 'rest', 'stamina', 'rest', 'stamina', 'rest']);
-        expect(arrayIn(block('eq'), 'fullRestDays')).toEqual(['2', '6']);
+    test('the EQ week the flag-on code reads is the week a member is on with the flag off', () => {
+        /* Switching the flag changes what a session day serves, never which days a member trains. So there is no
+           schedule to rewrite when it is switched on, and switching it off moves nothing. */
+        const week = ['rest', 'stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest'];
+        expect(arrayIn(block('eq'), 'schedule')).toEqual(week);
+        expect(arrayIn(block('eq'), 'eqSchedule')).toEqual(week);
+        expect(arrayIn(block('eq'), 'supportDays')).toEqual(['2', '6']);
+        /* No day asks for nothing: Thursday and Sunday keep the short daily practice every goal's rest days carry. */
+        expect(arrayIn(block('eq'), 'fullRestDays')).toEqual([]);
     });
 });

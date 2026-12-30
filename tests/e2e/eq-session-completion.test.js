@@ -24,7 +24,7 @@ import { openApp, signIn } from './harness.js';
  */
 describe('an EQ session does not repeat the daily pelvic practice', () => {
     let app;
-    beforeAll(async () => { app = await openApp({ clock: '2026-11-08T10:00:00' }); }, 60_000);   // a Sunday
+    beforeAll(async () => { app = await openApp({ clock: '2026-11-09T10:00:00' }); }, 60_000);   // a Monday, an EQ session day
     afterAll(async () => { await app?.close(); });
     beforeEach(async () => { await signIn(app.page, { id: 'eqdone' + Math.random().toString(36).slice(2, 7) }); });
 
@@ -98,7 +98,7 @@ describe('an EQ session does not repeat the daily pelvic practice', () => {
         expect(f.entry.routineType).toBe('eq');
         expect(f.entry.pelvicCare, 'today\'s daily practice is recorded as done').toBe(true);
         expect(f.entry.pelvicPractice.mode).toBe('daily');
-        /* Sunday's mobility step is Cat-Cow (index 9). It is a practice exercise
+        /* Monday's mobility step is Cat-Cow (index 9). It is a practice exercise
            now, so the record says what was done: breathing, release, Cat-Cow. */
         expect(f.entry.pelvicPractice.completedIndices, 'the practice actually performed, not a repeat').toEqual([8, 2, 9]);
         expect(f.count).toBe(1);
@@ -135,7 +135,7 @@ describe('an EQ session does not repeat the daily pelvic practice', () => {
         // A plan with a mobility step as well, which the builder only produces on a rest day. It makes the
         // point directly: breathing and release are covered; the squat is not.
         await app.page.evaluate(() => {
-            session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-08', mode: 'daily', steps: [
+            session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-09', mode: 'daily', steps: [
                 { id: 'breathing', index: 8, sets: 1, duration: 120, restDur: 0 },
                 { id: 'reverseRelease', index: 1, sets: 1, duration: 45, restDur: 0 },
                 { id: 'squat', index: 4, sets: 2, duration: 45, restDur: 20 }] });
@@ -179,7 +179,7 @@ describe('an EQ session does not repeat the daily pelvic practice', () => {
        Stretch and a member who has done breathing plus Pelvic Floor Release, give a different answer per routine. */
     const remaining = (routine) => app.page.evaluate((routine) => {
         resetSession(); session.routineType = routine;
-        session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-08', mode: 'daily', steps: [
+        session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-09', mode: 'daily', steps: [
             { id: 'breathing', index: 8, sets: 1, duration: 120, restDur: 0 },
             { id: 'reverseRelease', index: 1, sets: 1, duration: 45, restDur: 0 }] });
         session.practiceCompletedIndices = [8, 2];
@@ -201,7 +201,7 @@ describe('an EQ session does not repeat the daily pelvic practice', () => {
         await setup();
         const r = await app.page.evaluate((routine) => {
             resetSession(); session.routineType = routine;
-            session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-08', mode: 'daily', steps: [
+            session.pelvicPracticePlan = window.BP.normalisePelvicPracticePlan({ v: 1, date: '2026-11-09', mode: 'daily', steps: [
                 { id: 'breathing', index: 8, sets: 1, duration: 120, restDur: 0 },
                 { id: 'reverseRelease', index: 1, sets: 1, duration: 45, restDur: 0 }] });
             return { started: startRemainingPelvicPractice(), idx: session.pelvicPracticeIndex };

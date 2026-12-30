@@ -13,21 +13,24 @@ import {legacyScheduleFor} from '../../src/weeklyTemplates.js';
  * The flag is restored to false in beforeEach so one half cannot leak into the
  * other, and the file leaves it false.
  */
-/* The disabled-state Erection quality week, GOALS.eq.schedule: what the goal
-   offers while the flag is off. Set by the goal-based weekly templates (it
-   was ['stamina','rest','length','rest','stamina','rest','rest'] before them),
-   so it is read from src/weeklyTemplates.js rather than restated here. The EQ
-   migration below treats it as the untouched preset it replaces. */
+/* The week a member is on with the flag off, GOALS.eq.schedule: Monday,
+   Wednesday and Friday sessions. Set by the goal-based weekly templates, so it
+   is read from src/weeklyTemplates.js rather than restated here. The flag-on
+   week is the same seven days (NEW_EQ, written out so a change to either one
+   fails a test by name): switching the flag changes what a session day
+   serves, never which days a member trains, so there is no schedule to
+   rewrite. */
 const OLD_EQ = legacyScheduleFor('eq');
-const NEW_EQ = ['stamina', 'rest', 'rest', 'stamina', 'rest', 'stamina', 'rest'];
+const NEW_EQ = ['rest', 'stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest'];
 
-/* The EQ mobility step rotates by the PRESCRIBED weekday: Sunday Cat-Cow,
+/* The EQ mobility step rotates by the PRESCRIBED weekday: Monday Cat-Cow,
    Wednesday Deep Squat, Friday Happy Baby, any other day Deep Squat.
    buildEqRoutine() called with no date reads the real clock, and two tests
-   below assert Wednesday's movement, so this file failed on every Friday and
-   every Sunday. The page's clock is pinned to a Wednesday, an EQ session day
+   below assert Wednesday's movement, so this file failed on every Monday and
+   every Friday. The page's clock is pinned to a Wednesday, an EQ session day
    that serves Deep Squat, so what the file asserts no longer depends on the
-   day it runs. UTC, so the weekday is the same wherever the suite runs. */
+   day it runs. UTC, so the weekday is the same wherever the suite runs.
+   2026-11-09 is the Monday the tests below use for Cat-Cow. */
 const WEDNESDAY = new Date('2026-11-11T12:00:00Z');
 
 describe('the EQ foundation', () => {
@@ -118,35 +121,99 @@ describe('the EQ foundation', () => {
         expect(r.size).toEqual(legacyScheduleFor('size'));
     });
 
-    test('Tuesday and Saturday are genuine rest, and the stored plan asks nothing', async () => {
-        const r = await on(() => ({
-            _onWeek: (persisted.schedule = goalSchedule('eq').slice(), onEqWeek()),
-            full: fullRestDays(),
-            tue: isFullRestDay(2), sat: isFullRestDay(6), wed: isFullRestDay(3),
-            // 2026-11-10 is a Tuesday, 2026-11-14 a Saturday, 2026-11-09 a Monday.
-            tueItems: plannedPelvicItems('2026-11-10', 'rest'),
-            satItems: plannedPelvicItems('2026-11-14', 'rest'),
-            monItems: plannedPelvicItems('2026-11-09', 'rest'),
-        }));
+    test('switching the flag moves no day: the week is the same on and off', async () => {
+        const r = await app.page.evaluate(() => {
+            EQ_SESSIONS_ENABLED = false;
+            const off = goalSchedule('eq').slice();
+            EQ_SESSIONS_ENABLED = true;
+            const on = goalSchedule('eq').slice();
+            EQ_SESSIONS_ENABLED = false;
+            return {off, on, preset: GOALS.eq.schedule.slice(), support: GOALS.eq.supportDays.slice()};
+        });
+        expect(r.on).toEqual(r.off);
+        expect(r.on).toEqual(r.preset);
+        expect(r.on).toEqual(NEW_EQ);
+        // Monday, Wednesday and Friday train; Tuesday and Saturday are Support days; Thursday and Sunday rest.
+        expect(r.on.flatMap((s, i) => s === 'stamina' ? [i] : [])).toEqual([1, 3, 5]);
+        expect(r.support).toEqual([2, 6]);
+    });
+
+    test('no EQ day asks for nothing: Thursday and Sunday keep their short practice', async () => {
+        const r = await on(() => {
+            persisted.schedule = goalSchedule('eq').slice();
+            // 2026-11-09 Mon, 10 Tue, 12 Thu, 14 Sat, 15 Sun.
+            const key = 'erectionQuality';
+            return {
+                _onWeek: onEqWeek(),
+                full: fullRestDays(),
+                days: [0, 1, 2, 3, 4, 5, 6].map(d => isFullRestDay(d)),
+                tue: plannedPelvicItems('2026-11-10', 'rest', key).length,
+                thu: plannedPelvicItems('2026-11-12', 'rest', key).length,
+                sat: plannedPelvicItems('2026-11-14', 'rest', key).length,
+                sun: plannedPelvicItems('2026-11-15', 'rest', key).length,
+            };
+        });
+        expect(r.full).toEqual([]);
+        expect(r.days).toEqual([false, false, false, false, false, false, false]);
+        for (const day of ['tue', 'thu', 'sat', 'sun']) expect(r[day], day).toBeGreaterThan(0);
+    });
+
+    test('a goal that does declare full-rest days still gets them, decided by date (the dormant mechanism)', async () => {
+        const r = await on(() => {
+            const saved = GOALS.eq.fullRestDays;
+            try {
+                GOALS.eq.fullRestDays = [2, 6];
+                persisted.schedule = goalSchedule('eq').slice();
+                return {full: fullRestDays(), tue: isFullRestDay(2), sat: isFullRestDay(6), wed: isFullRestDay(3),
+                        tueItems: plannedPelvicItems('2026-11-10', 'rest'),
+                        satItems: plannedPelvicItems('2026-11-14', 'rest'),
+                        thuItems: plannedPelvicItems('2026-11-12', 'rest')};
+            } finally { GOALS.eq.fullRestDays = saved; }
+        });
         expect(r.full).toEqual([2, 6]);
         expect({tue: r.tue, sat: r.sat, wed: r.wed}).toEqual({tue: true, sat: true, wed: false});
         expect(r.tueItems).toEqual([]);
         expect(r.satItems).toEqual([]);
-        // A supporting-practice day is unaffected: genuine rest is two days,
-        // not every non-session day.
-        expect(r.monItems.length).toBeGreaterThan(0);
+        expect(r.thuItems.length).toBeGreaterThan(0);
     });
 
-    test('the member is told the day requires nothing', async () => {
+    test('the member is told a full-rest day requires nothing (copy kept for the mechanism)', async () => {
         const copy = await on(() => EQ_COPY.fullRest);
         expect(copy).toMatch(/nothing is required today/i);
     });
 
-    test('the three session days are the EQ-satisfiable ones', async () => {
+    test('the three session days are the EQ-satisfiable ones: Monday, Wednesday, Friday', async () => {
         expect(await on(() => {
             persisted.schedule = goalSchedule('eq').slice();
             return eqSatisfiableDays();
-        })).toEqual([0, 3, 5]);
+        })).toEqual([1, 3, 5]);
+    });
+
+    test('an EQ session day carries no add-on template items, an EQ rest day keeps its template', async () => {
+        const r = await app.page.evaluate(() => {
+            const key = 'erectionQuality';
+            persisted.schedule = goalSchedule('eq').slice();
+            const probe = () => ({
+                sessionGoal: templateGoalFor(key, 'stamina'),
+                restGoal: templateGoalFor(key, 'rest'),
+                mon: _practiceSteps(plannedPelvicItems('2026-11-09', 'stamina', key)),
+                tue: _practiceSteps(plannedPelvicItems('2026-11-10', 'rest', key)),
+            });
+            EQ_SESSIONS_ENABLED = false;
+            const off = probe();
+            EQ_SESSIONS_ENABLED = true;
+            const on = probe();
+            EQ_SESSIONS_ENABLED = false;
+            return {off, on};
+        });
+        // Flag off: unchanged, the stamina week carries its template on every day.
+        expect(r.off.sessionGoal).toBe('eq');
+        expect(r.off.restGoal).toBe('eq');
+        // Flag on: a session day is the EQ session and carries no template; a rest day still does.
+        expect(r.on.sessionGoal).toBeNull();
+        expect(r.on.restGoal).toBe('eq');
+        expect(r.on.tue).toBe(r.off.tue);
+        expect(r.on.mon).not.toBe(r.off.mon);
     });
 
     test('a session day serves the three EQ steps, and logs as eq', async () => {
@@ -244,11 +311,13 @@ describe('the EQ foundation', () => {
         expect(r.sat).not.toContain(r.day);
     });
 
-    test('a future rest day is decided by its own date, not this week\'s', async () => {
+    test('a full-rest day (dormant mechanism) is decided by its own date, not this week\'s', async () => {
         // plannedPelvicItems() is called for future dates during generation.
         // Asking the weekday question against THIS week meant a preserved
         // non-rest plan on this Tuesday put activities on every Tuesday.
         const r = await on(() => {
+            const savedFull = GOALS.eq.fullRestDays;
+            GOALS.eq.fullRestDays = [2, 6];
             persisted.schedule = goalSchedule('eq').slice();
             persisted.programme = {key: 'eq', custom: false,
                 migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
@@ -262,11 +331,13 @@ describe('the EQ foundation', () => {
             persisted.dayPlans = [{date: thisTueKey, mode: 'prescribed',
                 primarySession: {type: 'length', dose: {v: 1, shape: 'sets',
                     exercises: [{title: 'Directional Pulls', sets: 3, duration: 30}]}}}];
-            return {thisTueKey, nextTueKey,
+            const out = {thisTueKey, nextTueKey,
                     thisTue: plannedPelvicItems(thisTueKey, 'rest').length,
                     nextTue: plannedPelvicItems(nextTueKey, 'rest').length,
                     thisIsRest: isFullRestDate(thisTueKey),
                     nextIsRest: isFullRestDate(nextTueKey)};
+            GOALS.eq.fullRestDays = savedFull;
+            return out;
         });
         // This Tuesday has a training plan, so it still asks for its practice.
         expect(r.thisIsRest).toBe(false);
@@ -277,21 +348,30 @@ describe('the EQ foundation', () => {
     });
 
     test('mobility rotates by the prescribed date, deterministically', async () => {
-        // 2026-11-08 is a Sunday, 11-11 a Wednesday, 11-13 a Friday.
+        // 2026-11-09 is a Monday, 11-11 a Wednesday, 11-13 a Friday.
         const r = await on(() => ({
-            sun: buildEqRoutine('2026-11-08').map(x => x.title),
+            mon: buildEqRoutine('2026-11-09').map(x => x.title),
             wed: buildEqRoutine('2026-11-11').map(x => x.title),
             fri: buildEqRoutine('2026-11-13').map(x => x.title),
             // Same date twice must give the same answer: no clock, no randomness.
-            again: buildEqRoutine('2026-11-08').map(x => x.title),
+            again: buildEqRoutine('2026-11-09').map(x => x.title),
             // A day outside the rotation falls back rather than breaking.
             tue: buildEqRoutine('2026-11-10').map(x => x.title),
+            sun: buildEqRoutine('2026-11-15').map(x => x.title),
+            // The rotation is keyed by the session days the EQ week actually has.
+            keys: Object.keys(EQ_MOBILITY_BY_WEEKDAY).map(Number),
+            sessionDays: (persisted.schedule = goalSchedule('eq').slice(), eqSatisfiableDays()),
         }));
-        expect(r.sun).toEqual(['Diaphragmatic breathing', 'Pelvic Floor Release', 'Cat-Cow']);
+        expect(r.mon).toEqual(['Diaphragmatic breathing', 'Pelvic Floor Release', 'Cat-Cow']);
         expect(r.wed).toEqual(['Diaphragmatic breathing', 'Pelvic Floor Release', 'Deep Squat — Malasana']);
         expect(r.fri).toEqual(['Diaphragmatic breathing', 'Pelvic Floor Release', 'Happy Baby']);
-        expect(r.again).toEqual(r.sun);
+        expect(r.again).toEqual(r.mon);
         expect(r.tue).toEqual(['Diaphragmatic breathing', 'Pelvic Floor Release', 'Deep Squat — Malasana']);
+        expect(r.sun).toEqual(r.tue);
+        // Every session day has its own entry, so none of them rides on the fallback.
+        expect(r.keys.sort()).toEqual(r.sessionDays.slice().sort());
+        // And Monday's is not the fallback: the whole week is three different movements.
+        expect(new Set([r.mon[2], r.wed[2], r.fri[2]]).size).toBe(3);
     });
 
     test('Cat-Cow is appended, so no stored index moves', async () => {
@@ -318,8 +398,8 @@ describe('the EQ foundation', () => {
         // Cat-Cow session came back as Deep Squat. Re-deriving on resume would
         // have the same effect across midnight.
         const r = await on(() => {
-            // Started on a Sunday: Cat-Cow.
-            const started = eqStepIndicesFor('2026-11-08');
+            // Started on a Monday: Cat-Cow.
+            const started = eqStepIndicesFor('2026-11-09');
             // Resume reads the saved list, whatever today is.
             const draft = {routineType: 'eq', eqStepIndices: started.slice()};
             const ok = Array.isArray(draft.eqStepIndices) && draft.eqStepIndices.length
@@ -343,7 +423,7 @@ describe('the EQ foundation', () => {
         // rather than repeated.
         const r = await on(() => {
             const shared = ROUTINES.recovery[8];
-            const inEq = buildEqRoutine('2026-11-08')[0];
+            const inEq = buildEqRoutine('2026-11-09')[0];
             return {sharedHowto: shared.howto.join(' '), eqHowto: inEq.howto.join(' '),
                     sharedDetail: shared.detail, eqDetail: inEq.detail,
                     sharedSteps: shared.howto.length, eqSteps: inEq.howto.length};
@@ -359,11 +439,11 @@ describe('the EQ foundation', () => {
     });
 
     test('a saved step list does not bypass a restriction that applies on return', async () => {
-        // The member started a Sunday session with all three steps, then
+        // The member started a Monday session with all three steps, then
         // reported pain before resuming. The saved list still contains the
         // pelvic step; the protections must re-apply on the way back in.
         const r = await on(() => {
-            const saved = eqStepIndicesFor('2026-11-08');     // [8, 2, 9]
+            const saved = eqStepIndicesFor('2026-11-09');     // [8, 2, 9]
             persisted.sessionLog = [{date: new Date().toISOString(), routineType: 'recovery',
                 pelvicPractice: {feedback: 'painful'}}];
             try { localStorage.removeItem(pelvicReviewKey()); } catch (e) {}
@@ -393,7 +473,7 @@ describe('the EQ foundation', () => {
             const accepted = bad.map(raw =>
                 !!(raw.length && raw.every(i => Number.isInteger(i) && i >= 0 && i < n)));
             // And the clamp: an exerciseIndex past the end comes back in range.
-            const steps = eqStepsFrom(eqStepIndicesFor('2026-11-08'));
+            const steps = eqStepsFrom(eqStepIndicesFor('2026-11-09'));
             const clamp = (i) => Math.max(0, Math.min(steps.length - 1,
                 Number.isInteger(i) ? i : 0));
             return {accepted, clamped: [clamp(99), clamp(-4), clamp(1.5), clamp(2)]};
@@ -485,7 +565,7 @@ describe('the EQ foundation', () => {
         const r = await on(() => {
             persisted.schedule = goalSchedule('eq').slice();
             session.routineType = 'eq';
-            session.eqStepIndices = eqStepIndicesFor('2026-11-08');
+            session.eqStepIndices = eqStepIndicesFor('2026-11-09');
             session.eqRoutine = eqStepsFrom(session.eqStepIndices);
             session.exerciseIndex = 0; session.setIndex = 1;
             startSet();
@@ -506,7 +586,7 @@ describe('the EQ foundation', () => {
         const r = await on(() => {
             persisted.schedule = goalSchedule('eq').slice();
             session.routineType = 'eq';
-            session.eqStepIndices = eqStepIndicesFor('2026-11-08');
+            session.eqStepIndices = eqStepIndicesFor('2026-11-09');
             session.eqRoutine = eqStepsFrom(session.eqStepIndices);
             session.exerciseIndex = 0; session.setIndex = 1;
             startSet();
@@ -528,7 +608,7 @@ describe('the EQ foundation', () => {
     test('leaving the exercise screen hides the guide, not just its interval', async () => {
         const r = await on(() => {
             session.routineType = 'eq';
-            session.eqStepIndices = eqStepIndicesFor('2026-11-08');
+            session.eqStepIndices = eqStepIndicesFor('2026-11-09');
             session.eqRoutine = eqStepsFrom(session.eqStepIndices);
             session.exerciseIndex = 0; session.setIndex = 1;
             startSet();
@@ -654,12 +734,12 @@ describe('the EQ foundation', () => {
     });
 
     test('a pain-restricted resume lands on the right exercise with its own instructions', async () => {
-        // The member was on the mobility step of a Sunday session, then
+        // The member was on the mobility step of a Monday session, then
         // reported pain. The pelvic step is withheld, the list shortens, and
         // the clamp must leave them on mobility -- not re-run a step and not
         // fall off the end.
         const r = await on(() => {
-            const saved = eqStepIndicesFor('2026-11-08');     // [8, 2, 9]
+            const saved = eqStepIndicesFor('2026-11-09');     // [8, 2, 9]
             persisted.sessionLog = [{date: new Date().toISOString(), routineType: 'recovery',
                 pelvicPractice: {feedback: 'painful'}}];
             try { localStorage.removeItem(pelvicReviewKey()); } catch (e) {}
@@ -699,50 +779,132 @@ describe('the EQ foundation', () => {
         expect(r.titles).toEqual(['Diaphragmatic breathing', 'Deep Squat — Malasana']);
     });
 
-    test('an eligible member is migrated, and today\'s plan survives', async () => {
-        const r = await on(() => {
-            const today = window.BP.planDateKey(new Date());
-            persisted.dayPlans = [{date: '2026-01-01'}, {date: today}, {date: '2099-01-01'}];
-            const migrated = migrateEqWeek();
-            return {migrated, schedule: persisted.schedule,
-                    dates: persisted.dayPlans.map(p => p.date), today};
+    /* ── Refreshing future plans written before the flag was on ─────────── */
+
+    /* Plans generated the way production wrote them: flag OFF, so an EQ session
+       day carries the stamina template's add-on items. Defined once in the page. */
+    beforeAll(async () => {
+        await app.page.evaluate(() => {
+            window.__staleEqPlans = () => {
+                const key = 'erectionQuality';
+                const was = EQ_SESSIONS_ENABLED;
+                EQ_SESSIONS_ENABLED = false;
+                const mk = (date, slot) => ({
+                    date, mode: slot === 'rest' ? 'rest' : 'prescribed',
+                    ...(slot === 'rest' ? {} : {primarySession: {type: slot}}),
+                    dailyPractice: plannedPelvicItems(date, slot, key),
+                    generatedFrom: {programmeKey: key, version: window.BP.PROGRAMME_CONTENT_VERSION}});
+                const plans = [mk('2026-11-13', 'stamina'), mk('2026-11-14', 'rest'), mk('2026-11-16', 'stamina')];
+                EQ_SESSIONS_ENABLED = was;
+                return plans;
+            };
         });
-        expect(r.migrated).toBe(true);
+    });
+
+    test('a member on the EQ week with stale future plans is refreshed once, and today\'s plan survives', async () => {
+        const r = await on(() => {
+            persisted.programme = {key: 'erectionQuality', custom: false,
+                migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            const today = window.BP.planDateKey(new Date());      // Wednesday 2026-11-11
+            persisted.dayPlans = [{date: '2026-01-01', mode: 'rest'}, {date: today, mode: 'rest'}, ...window.__staleEqPlans()];
+            persisted.sessionLog = [{date: new Date().toISOString(), routineType: 'stamina'}];
+            persisted.totalXp = 480;
+            const before = JSON.stringify({log: persisted.sessionLog, xp: persisted.totalXp,
+                ledger: persisted.progressionLedger, schedule: persisted.schedule});
+            const stale = eqFuturePlansStale();
+            const first = migrateEqWeek();
+            const datesAfter = persisted.dayPlans.map(p => p.date);
+            const second = migrateEqWeek();
+            const after = JSON.stringify({log: persisted.sessionLog, xp: persisted.totalXp,
+                ledger: persisted.progressionLedger, schedule: persisted.schedule});
+            return {stale, first, second, datesAfter, today, untouched: before === after,
+                    schedule: persisted.schedule};
+        });
+        expect(r.stale).toBe(true);
+        expect(r.first).toBe(true);
+        // Past and today kept; the future plans dropped so they regenerate under the flag.
+        expect(r.datesAfter).toEqual(['2026-01-01', r.today]);
+        // Once. A second pass has nothing left to do, so it never churns a member's saved state.
+        expect(r.second).toBe(false);
+        // The week, history, XP and progression are neither read nor written.
         expect(r.schedule).toEqual(NEW_EQ);
-        // Past and today kept; the future plan dropped so it regenerates.
-        expect(r.dates).toEqual(['2026-01-01', r.today]);
+        expect(r.untouched).toBe(true);
+    });
+
+    test('plans already generated under the flag are left alone', async () => {
+        const r = await on(() => {
+            persisted.programme = {key: 'erectionQuality', custom: false,
+                migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            const key = 'erectionQuality';
+            persisted.dayPlans = ['2026-11-13', '2026-11-16'].map(date => ({
+                date, mode: 'prescribed', primarySession: {type: 'stamina'},
+                dailyPractice: plannedPelvicItems(date, 'stamina', key),
+                generatedFrom: {programmeKey: key, version: window.BP.PROGRAMME_CONTENT_VERSION}}));
+            return {stale: eqFuturePlansStale(), eligible: eqMigrationEligible(), migrated: migrateEqWeek(),
+                    kept: persisted.dayPlans.length};
+        });
+        expect(r.stale).toBe(false);
+        expect(r.eligible).toBe(false);
+        expect(r.migrated).toBe(false);
+        expect(r.kept).toBe(2);
+    });
+
+    test('with the flag off the refresh never runs', async () => {
+        const r = await app.page.evaluate(() => {
+            persisted.programme = {key: 'erectionQuality', custom: false,
+                migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            persisted.dayPlans = window.__staleEqPlans();
+            return {eligible: eqMigrationEligible(), migrated: migrateEqWeek(), kept: persisted.dayPlans.length};
+        });
+        expect(r).toEqual({eligible: false, migrated: false, kept: 3});
     });
 
     test('a customised programme is never overwritten', async () => {
         const r = await on(() => {
-            persisted.programme = {key: 'eq', custom: true,
+            persisted.dayPlans = window.__staleEqPlans();
+            persisted.programme = {key: 'erectionQuality', custom: false,
                 migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
-            return {eligible: eqMigrationEligible(), migrated: migrateEqWeek(),
-                    schedule: persisted.schedule};
+            const control = eqMigrationEligible();              // same state, not customised: eligible
+            persisted.programme.custom = true;
+            return {control, eligible: eqMigrationEligible(), migrated: migrateEqWeek(),
+                    kept: persisted.dayPlans.length, schedule: persisted.schedule};
         });
         // mayGenerateOver() permits this programme -- it gates on provenance,
         // not on custom -- so the separate custom check is what protects it.
+        expect(r.control).toBe(true);
         expect(r.eligible).toBe(false);
         expect(r.migrated).toBe(false);
+        expect(r.kept).toBe(3);
         expect(r.schedule).toEqual(OLD_EQ);
     });
 
     test('a rearranged week is never overwritten', async () => {
         const r = await on(() => {
+            persisted.dayPlans = window.__staleEqPlans();
+            persisted.programme = {key: 'erectionQuality', custom: false,
+                migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            const control = eqMigrationEligible();              // the preset week: eligible
             persisted.schedule = ['rest', 'stamina', 'length', 'rest', 'stamina', 'rest', 'rest'];
-            return {eligible: eqMigrationEligible(),
-                    migrated: migrateEqWeek(), schedule: persisted.schedule};
+            return {control, eligible: eqMigrationEligible(),
+                    migrated: migrateEqWeek(), kept: persisted.dayPlans.length, schedule: persisted.schedule};
         });
+        expect(r.control).toBe(true);
         expect(r.eligible).toBe(false);
         expect(r.migrated).toBe(false);
+        expect(r.kept).toBe(3);
         expect(r.schedule).toEqual(['rest', 'stamina', 'length', 'rest', 'stamina', 'rest', 'rest']);
     });
 
     test('a member on another goal is not migrated', async () => {
         const r = await on(() => {
+            persisted.dayPlans = window.__staleEqPlans();
+            persisted.programme = {key: 'erectionQuality', custom: false,
+                migration: {source: 'preset'}, adoptedAt: '2026-01-01T00:00:00.000Z'};
+            const control = eqMigrationEligible();
             persisted.primaryGoal = 'size';
-            return {eligible: eqMigrationEligible(), migrated: migrateEqWeek()};
+            return {control, eligible: eqMigrationEligible(), migrated: migrateEqWeek()};
         });
+        expect(r.control).toBe(true);
         expect(r.eligible).toBe(false);
         expect(r.migrated).toBe(false);
     });
