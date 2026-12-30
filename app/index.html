@@ -348,6 +348,9 @@
         .log-entry{display:flex;align-items:center;gap:.75rem;padding:.6rem .75rem;border-radius:.75rem;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.04);font-size:.75rem;font-weight:600;flex-wrap:wrap}
         #rest-overlay{position:fixed;inset:0;background-color:rgba(2,6,23,.96);flex-direction:column;align-items:center;justify-content:center;z-index:var(--z-system);backdrop-filter:blur(20px)}
         #rest-overlay:not(.hidden){display:flex}
+        /* Short phones: the reset names the two cards it comes from, which adds two lines. Tighten the gaps so the ring never rides up under the top bar. */
+        @media (max-height:700px){#rest-overlay .rest-stack{margin-top:64px!important}#rest-overlay .rest-gap{margin-bottom:10px}}
+        @media (max-height:600px){#rest-overlay .rest-stack{margin-top:52px!important}#rest-overlay .rest-gap{margin-bottom:4px}#rest-overlay .rest-ring{zoom:.8}}
         .ai-response-box{background:rgba(168,85,247,.1);border-left:4px solid var(--accent-purple);padding:1rem;border-radius:.5rem;font-size:.85rem;line-height:1.6;color:#e2e8f0;display:none;white-space:pre-wrap}
         .ai-response-box.ai-error{background:rgba(239,68,68,.1);border-left-color:#ef4444;color:#fca5a5}
         /* pre-wrap, like .ai-response-box above. Without it every line break
@@ -956,16 +959,16 @@
             <i class="fas fa-arrow-left text-sm"></i>
         </button>
         <div class="text-center">
-            <p class="text-emerald-400 font-black uppercase tracking-[0.25em] text-[10px]">Active Rest</p>
+            <p class="text-emerald-400 font-black uppercase tracking-widest text-[10px] whitespace-nowrap">Between-drill reset</p>
             <p id="rest-next-label" class="u-text-2 text-[9px] mt-0.5">Next round coming up</p>
         </div>
         <button id="rest-skip-btn" class="u-text-2 font-black text-[10px] uppercase tracking-widest py-1.5 px-4 border border-slate-800 rounded-full active:scale-95">Skip</button>
     </div>
 
-    <div class="flex flex-col items-center" style="margin-top:76px;gap:0;">
+    <div class="flex flex-col items-center rest-stack" style="margin-top:76px;gap:0;">
 
         <!-- Breathing circle pacer — focal visual -->
-        <div class="relative flex items-center justify-center mb-5" style="width:200px;height:200px;">
+        <div class="relative flex items-center justify-center mb-5 rest-gap rest-ring" style="width:200px;height:200px;">
             <!-- Outer expanding circle (breath) -->
             <div id="breath-circle" data-breath="circle" style="position:absolute;width:120px;height:120px;border-radius:50%;
                 background:radial-gradient(circle,rgba(16,185,129,.18) 0%,rgba(16,185,129,.04) 70%);
@@ -988,17 +991,17 @@
         </div>
 
         <!-- Instruction text -->
-        <p class="text-slate-300 font-black text-sm uppercase tracking-widest mb-4">Breathe &amp; Reverse Kegel. Re-lube.</p>
+        <p id="rest-instruction" class="text-slate-300 font-black text-[13px] uppercase tracking-wider text-center px-3 mb-4 rest-gap">Mini breath + reverse kegel.<span id="rest-relube" class="hidden" style="white-space:nowrap"> Re-lube.</span></p>
 
         <!-- Box breathing phase -->
-        <div class="text-center mb-4">
+        <div class="text-center mb-4 rest-gap">
             <p id="box-phase-label" data-breath="label" class="text-3xl font-black uppercase italic text-emerald-400 leading-none mb-1">INHALE</p>
             <p id="box-phase-sub" data-breath="sub" class="text-emerald-600/70 text-[9px] font-black uppercase tracking-widest">let the floor open and drop</p>
             <div id="box-phase-count" data-breath="count" class="text-5xl font-black text-emerald-300 tabular-nums mt-2">4</div>
         </div>
 
         <!-- Box phase pips -->
-        <div data-breath="pips" class="flex gap-2.5 mb-5">
+        <div data-breath="pips" class="flex gap-2.5 mb-5 rest-gap">
             <div id="box-pip-0" data-breath="pip" class="w-2 h-2 rounded-full bg-emerald-900 transition-all duration-300"></div>
             <div id="box-pip-1" data-breath="pip" class="w-2 h-2 rounded-full bg-emerald-900 transition-all duration-300"></div>
             <div id="box-pip-2" data-breath="pip" class="w-2 h-2 rounded-full bg-emerald-900 transition-all duration-300"></div>
@@ -1007,7 +1010,8 @@
 
         <!-- Protocol reminder -->
         <div class="bg-emerald-950/50 border border-emerald-500/15 rounded-2xl px-5 py-3 mx-6 text-center">
-            <p class="u-text-2 text-[10px] leading-relaxed"><strong class="text-emerald-500">INHALE 4s</strong> — comfortable belly and lower-rib expansion; let the floor soften &nbsp;·&nbsp; <strong class="text-emerald-500">HOLD 4s</strong> &nbsp;·&nbsp; <strong class="text-emerald-500">EXHALE 4s</strong> — full release &nbsp;·&nbsp; <strong class="text-emerald-500">HOLD 4s</strong></p>
+            <p class="u-text-2 text-[10px] leading-relaxed"><strong class="text-emerald-500">INHALE 4s</strong> belly and lower ribs widen, let the floor drop, no pushing &nbsp;·&nbsp; <strong class="text-emerald-500">HOLD 4s</strong> &nbsp;·&nbsp; <strong class="text-emerald-500">EXHALE 4s</strong> slow breath out, the floor returns on its own &nbsp;·&nbsp; <strong class="text-emerald-500">HOLD 4s</strong></p>
+            <p id="rest-crosslink" class="u-text-2 text-[10px] leading-relaxed mt-2">Full versions: your Diaphragmatic breathing and Reverse Kegel Stretch cards.</p>
         </div>
     </div>
 </div>
@@ -2367,7 +2371,7 @@
                             </div>
                             <div>
                                 <p class="text-slate-200 font-bold text-[11px] mb-0.5">3. ACTIVE REST (Box Breathing + Reverse Kegels)</p>
-                                <p>Rest your grip and relax the tissue. For 30–60 seconds at the end of each round, perform Box Breathing (Inhale 4s, Hold 4s, Exhale 4s, Hold 4s) while allowing the pelvic floor to soften naturally. Do not force the breath or push downward. Re-lubricate before the next round.</p>
+                                <p>Rest your grip and relax the tissue. For 30–60 seconds at the end of each round, perform Box Breathing (Inhale 4s, Hold 4s, Exhale 4s, Hold 4s). On each inhale, let the pelvic floor drop gently. On each exhale, let it return on its own. Do not force the breath or push downward. Re-lubricate before the next round.</p>
                             </div>
                         </div>
                         <div class="mt-3 pt-2 border-t border-slate-700/50">
@@ -3352,13 +3356,13 @@ const MILESTONES=[
     {id:'measure_5',     icon:'fa-chart-line',        color:'text-emerald-400', title:'5 Checkpoints',     desc:'5 data points logged. Trends are forming.',                    trigger:p=>(p.measurements||[]).length===5},
 ];
 const WARMUP_TIPS=[
-    {icon:'fa-shower',            color:'text-blue-400',   label:"Coach T's Protocol",   title:'Warm Shower — The Gold Standard',      body:"10 minutes under warm water is the most effective warmup available. Steam carries heat deeper into the tunica and suspensory ligaments than any hot towel or wrap ever can."},
-    {icon:'fa-temperature-high',  color:'text-orange-400', label:'Why Steam Wins',        title:'Steam Penetrates. Dry Heat Doesn\'t.', body:'Moist heat carries thermal energy into tissue more evenly than dry heat, and warm connective tissue is more compliant than cold. That is the reason for the shower, rather than any particular number.'},
+    {icon:'fa-shower',            color:'text-blue-400',   label:"Coach T's Protocol",   title:'Warm Shower: Your Warm-Up',            body:"Ten minutes under warm water is the warm-up this protocol uses. Warm tissue is easier to work with than cold, so you ease into the first set."},
+    {icon:'fa-temperature-high',  color:'text-orange-400', label:'Why Moist Heat',         title:'Moist Heat Warms More Evenly',         body:'Moist heat carries thermal energy into tissue more evenly than dry heat, and warm connective tissue is more compliant than cold. That is the reason for the shower, rather than any particular number.'},
     {icon:'fa-droplet',          color:'text-cyan-400',   label:'Vascular Priming',      title:'Blood Flow is the Catalyst',           body:'Warm water dilates peripheral vessels and brings blood to the tissue before any mechanical stress is applied. It is the cheapest thing you can do to arrive at a session prepared.'},
-    {icon:'fa-shield-halved',     color:'text-emerald-400',label:'Injury Prevention',     title:'Cold Tissue Tears. Warm Tissue Expands.',body:'Connective tissue is more compliant warm than cold, which is why every other discipline warms up before it loads anything. Working cold is where avoidable strains come from.'},
-    {icon:'fa-clock',             color:'text-purple-400', label:'Timing Science',        title:'Why 10 Minutes — Not 5',               body:'Surface warmth arrives long before deep tissue does, so the first couple of minutes are not the warmup. Ten minutes is the standard this protocol uses. Do not cut it short.'},
-    {icon:'fa-fire-flame-curved', color:'text-amber-400',  label:'Temperature Sweet Spot',title:'Warm, Not Hot',                        body:'Comfortable enough to stand under for the full 10 minutes. If the water is too hot to stay in, you\'re irritating skin and superficial vessels — not warming deep tissue. Find the sweet spot.'},
-    {icon:'fa-chart-line',        color:'text-yellow-400', label:'Long-Term Returns',     title:'The Warmup IS the Protocol',           body:'Warming up before loading tissue is standard practice across every training discipline, and it costs ten minutes. Treat it as part of the session rather than a preamble to it.'},
+    {icon:'fa-shield-halved',     color:'text-emerald-400',label:'Easing In',             title:'Warm Up Before You Load',              body:'Connective tissue is more compliant warm than cold, which is why other disciplines warm up before they load anything. Starting warm keeps the first set comfortable.'},
+    {icon:'fa-clock',             color:'text-purple-400', label:'Your Timing',            title:'Why 10 Minutes, Not 5',                body:'Surface warmth arrives long before deep tissue does, so the first couple of minutes are not the warmup. Ten minutes is the standard this protocol uses. Do not cut it short.'},
+    {icon:'fa-fire-flame-curved', color:'text-amber-400',  label:'Temperature Sweet Spot',title:'Warm, Not Hot',                        body:'Comfortable enough to stand under for the full 10 minutes. If the water is too hot to stay in, it stops being comfortable and you will cut the ten minutes short. Find the sweet spot.'},
+    {icon:'fa-chart-line',        color:'text-yellow-400', label:'Make It Routine',        title:'The Warm-Up Is Part of the Session',   body:'Warming up before loading tissue is standard practice across every training discipline, and it costs ten minutes. Treat it as part of the session rather than a preamble to it.'},
 ];
 
 /* PAYOFF AND SIGNS OF PROGRESS FOR THE HABITS AND ROUTINES THAT ARE NOT EXERCISES.
@@ -3380,7 +3384,7 @@ const HABIT_PROTOCOLS=[
     {id:'sleep', name:'Sleep', surface:'sleep-coaching',
         slot:'Daily. The optional Sleep tap in the pre-session check-in.',
         payoff:"Sleep is when you recover between sessions, so you show up ready and sharp for the next one.",
-        signsOfProgress:"You wake up rested, morning wood shows up more often, and soreness and energy stay steady from session to session."},
+        signsOfProgress:"You wake up rested, soreness and energy stay steady from session to session, and morning wood shows up more often."},
     {id:'warmup', name:'Warm shower warm-up', surface:null,
         slot:'Before every session. Step 2, ten minutes of warm water (the warm-up tips above).',
         payoff:"Ten minutes of warm water before you start gets the area warm and loose, so you ease into the first set comfortably.",
@@ -3469,22 +3473,22 @@ const COACH_TIPS = [
 const DAILY_PELVIC_RESET={
     title:'Diaphragmatic breathing', sets:1, duration:120, isRecovery:true,
     eq:'No EQ needed',
-    detail:'Find an easy rhythm: in for four, out for six. Breathe into your lower ribs and belly, and let any tension underneath your pelvis ease without pushing or straining.',
-    feel:'A longer breath out than in, and a gradual settling. Nothing needs to be forced.',
+    detail:'Find an easy rhythm: in for four, out for six. Breathe into your lower ribs and belly. Let the floor underneath your pelvis settle and drop gently as you breathe in, without pushing or straining.',
+    feel:'Your belly rises and the floor underneath settles as you breathe in, then a slower breath out. You may feel a gentle easing underneath, like letting gas or built-up pressure pass, with no straining.',
     dontFeel:'Pain, pressure, pushing down or a forced contraction.',
-    payoff:"Your mini breath reset. A long, slow exhale cues your pelvic floor to soften, so you drop tension before you clench.",
-    signsOfProgress:"Your exhale gets longer and smoother, you catch belly and pelvic floor tension sooner, and you settle faster between rounds.",
+    payoff:"The full two-minute version of your between-drill reset. Breathe in and let your floor settle, so you learn to drop tension before you clench.",
+    signsOfProgress:"Your inhale gets slower and lower in the belly, your breathing stays easy and unforced, and you catch tension sooner and settle faster between rounds.",
     howto:[
         'Get comfortable. Sitting with your back supported is fine. If you want the easiest version, lie on your back and rest your lower legs on a chair or sofa so your hips and knees sit at about right angles — the 90/90 position. It is optional; it just takes the work out of holding yourself up.',
         'Put one hand on your lower belly and one on your chest. Let your jaw, shoulders and buttocks go soft.',
-        'Breathe in through your nose for about four seconds. The lower hand rises and your lower ribs widen; the chest hand barely moves. Do not reach for a big breath.',
-        'Breathe out for about six seconds, slower than you breathed in. Let the air leave rather than pushing it out, and let your shoulders drop as it goes.',
+        'Breathe in through your nose for about four seconds. The lower hand rises and your lower ribs widen; the chest hand barely moves. Let the floor underneath your pelvis settle and drop gently as you breathe in. Do not reach for a big breath.',
+        'Breathe out for about six seconds, slower than you breathed in. Let the air leave rather than pushing it out, and let your shoulders drop as it goes. The floor comes back up on its own, so do not squeeze to help it.',
         'If the exhale is hard to pace, breathe out through a straw, or through pursed lips if you do not have one. Both just slow the breath down so it is easier to feel.',
-        'As you breathe out, let any tension underneath your pelvis ease. Do not push down or strain; just stop holding.',
+        'As you breathe in, let any tension underneath your pelvis ease, like letting gas pass without effort. Do not push down or strain; just stop holding.',
         'Keep going at that pace. If four and six ever leave you short of air, breathe normally for a moment and start again shorter. Stop for pain, pelvic pressure or dizziness; persistent pelvic symptoms deserve a clinician assessment.',
     ],
     cues:[{time:120,text:'Settle in. Jaw loose, shoulders down. Lower hand on the belly.'},
-        {time:96,text:'In for four through the nose — lower ribs widen, chest stays quiet.'},
+        {time:96,text:'In for four through the nose. Lower ribs widen, chest stays quiet, and the floor underneath settles.'},
         {time:72,text:'Out for six, slower than you came in. Let it leave on its own.'},
         {time:48,text:'Straw or pursed lips if the exhale is hard to pace. Both work.'},
         {time:24,text:'Short of air? Breathe normally, then start again shorter. No forcing.'},
@@ -3519,6 +3523,7 @@ const ROUTINES={
     girth:[
         {
             title:'Wet Jelq',
+            usesLube:true,
             isGirthCircuit:true,
             howto:[
                 'Apply generous lubrication. Coat the shaft fully with coconut oil or a thick water-based cream.',
@@ -3543,6 +3548,7 @@ const ROUTINES={
         },
         {
             title:'Uli — Manual Clamp',
+            usesLube:true,
             isGirthCircuit:true,
             howto:[
                 'Get very firm (80% EQ). You want an almost full erection. It should be thick and stiff, but with just enough give to comfortably squeeze. Do not do this at 100% maximum rigidity.',
@@ -3597,22 +3603,22 @@ const ROUTINES={
                specifically to men whose screener flagged a floor that holds
                tension. The cue is now a sensation a man already knows,
                and every line of it is release rather than push. */
-            title:'Reverse Kegel Stretch', detail:'Learn the letting-go feeling you use to allow pee or gas to pass. Let your breath help the muscles soften; do not push anything out.', sets:3, duration:45, isRecovery:true,
+            title:'Reverse Kegel Stretch', detail:'Learn the letting-go feeling you use to allow pee or gas to pass. Let your inhale help the muscles soften and drop gently; do not push anything out.', sets:3, duration:45, isRecovery:true,
             howto:[
                 'Sit with your back supported, or lie on your back with knees bent and feet on the floor. Let your jaw, belly and buttocks relax.',
                 'Find the pelvic floor: the muscles underneath your pelvis, around the openings where pee and gas leave your body.',
                 'Breathe in gently through your nose. Let your lower ribs widen and your belly rise without bracing your stomach.',
-                'Think of the moment you let go to start peeing, or allow gas to pass easily. Use that letting-go feeling to soften the pelvic floor. Do not push, squeeze your abs or try to force pee or gas out.',
+                'On the same inhale, think of the moment you let go to start peeing, or allow gas to pass easily. Use that letting-go feeling to soften and drop the pelvic floor. Do not push, squeeze your abs or try to force pee or gas out.',
                 'Breathe out comfortably and let the muscles return naturally. Do not add a kegel squeeze. Repeat with easy breaths at your own pace.',
                 'The feeling may be very small. Do not chase a big drop or stretch. Use the comparison away from the toilet; stop if you feel pain, pressure or worsening symptoms.',
             ],
-            eq:'Soft, 0-2 EQ', feel:'A subtle softening or letting-go feeling underneath your pelvis. Your belly stays soft and you can breathe easily.',
+            eq:'Soft, 0-2 EQ', feel:'A subtle softening or letting-go feeling underneath your pelvis as you breathe in, a bit like letting gas pass easily. Your belly stays soft and you can breathe easily.',
             dontFeel:'Pushing or straining, a hard belly, breath-holding, pain or pressure. Stop rather than trying harder.',
-            payoff:"Pairs with your mini breath resets: the exhale lets your pelvic floor soften, so you release tension on command instead of clenching early.",
-            signsOfProgress:"Smoother release on the exhale, less involuntary clenching when arousal climbs, and faster resets between rounds.",
+            payoff:"Let your pelvic floor drop as you breathe in, so you release tension on command instead of clenching early. The same move runs your between-drill reset.",
+            signsOfProgress:"The drop on your inhale gets easier and smoother, you clench less when arousal climbs, and your between-drill resets settle you faster.",
             cues:[
                 {time:45, text:'Belly and jaw soft. Breathe in gently; let your lower ribs widen.'},
-                {time:30, text:'Think of letting pee start or allowing gas to pass easily. Let go; do not push anything out.'},
+                {time:30, text:'As you breathe in, think of letting pee start or allowing gas to pass easily. Let go; do not push anything out.'},
                 {time:15, text:'The feeling can be small. Keep your belly soft and your breath easy.'},
                 {time:5, text:'Breathe out comfortably. Let the muscles return naturally, without adding a squeeze.'}
             ]
@@ -3765,6 +3771,7 @@ const ROUTINES={
                the whole shape of the session are unchanged and belong to
                the Last Longer redesign, not to this correction. */
             title:'Edging — Controlled Hold',
+            usesLube:true,
             howto:[
                 'Get to 70-80% erection to start. You need solid volume but not full hardness.',
                 'Begin a slow, rhythmic stroke, about 2 to 3 seconds per pass.',
@@ -6383,7 +6390,7 @@ const EQ_COPY={
    teaching pelvic release and the release step was teaching breathing. */
 /* The one line the EQ session drops, and the detail it shows instead. Kept as
    constants so the filter cannot drift from the text it is filtering. */
-const STANDALONE_PELVIC_LINE='As you breathe out, let any tension underneath your pelvis ease. Do not push down or strain; just stop holding.';
+const STANDALONE_PELVIC_LINE='As you breathe in, let any tension underneath your pelvis ease, like letting gas pass without effort. Do not push down or strain; just stop holding.';
 const EQ_BREATH_DETAIL='Find an easy rhythm: in for four, out for six. Breathe into your lower ribs and belly and let yourself settle. Nothing is forced and nothing is held.';
 
 /* ── The EQ breathing pattern ──────────────────────────────────────────────
@@ -7386,7 +7393,7 @@ const BOX_PHASES=[
        rest rather than once a session. Release, not push. */
     {label:'INHALE', sub:'let the floor open and drop',secs:4, circleScale:1.55},
     {label:'HOLD',   sub:'stay full',                 secs:4, circleScale:1.55},
-    {label:'EXHALE', sub:'release breath — relax',    secs:4, circleScale:1.0},
+    {label:'EXHALE', sub:'slow breath out, floor returns',secs:4, circleScale:1.0},
     {label:'HOLD',   sub:'stay empty',                secs:4, circleScale:1.0},
 ];
 let _boxPhaseIdx=0, _boxPhaseElapsed=0, _boxInterval=null;
@@ -7494,10 +7501,28 @@ function stopEqBreathGuide(){
     if(guide) guide.classList.add('hidden');
 }
 
+/* RE-LUBE ON THE BETWEEN-DRILL RESET.
+   The reset (a mini breath and a reverse kegel) runs between sets of any drill, but only the
+   hands-on drills that use lube need the reminder. A record opts in with usesLube:true (Wet Jelq,
+   Uli and Edging). A step counts when it is a drill and its routine has a step that does: that
+   keeps the Lateral Compression rests inside the stamina session, and leaves Directional Pulls,
+   V-Stretch, every recovery drill and the Erection Quality routine without it. The routine is
+   looked up from ROUTINES rather than read off the step, so a frozen or resumed step that was
+   saved before the flag existed still answers correctly. */
+function restShowsRelube(ex){
+    if(!ex||ex.isRecovery) return false;
+    const steps=ROUTINES[session.routineType];
+    return Array.isArray(steps)&&steps.some(s=>s&&s.usesLube===true);
+}
+function paintRestRelube(ex){
+    const el=document.getElementById('rest-relube');
+    if(el) el.classList.toggle('hidden',!restShowsRelube(ex));
+}
 function startRest(){
     if(session.timer&&session.timer.isRunning())return;
     const ov=document.getElementById('rest-overlay');ov.classList.remove('hidden');ov.style.opacity='1';
     startBoxBreathing();
+    paintRestRelube(getCurEx());
     const ex=getCurEx();
     const restDur=ex.restDur||Math.min(90,Math.max(20,Math.round(ex.duration/3)));
     const arc=document.getElementById('rest-arc');
@@ -7611,6 +7636,7 @@ function startGirthRoundRest(){
         ? _f.roundRest : cfg.restDur;
     const ov=document.getElementById('rest-overlay');ov.classList.remove('hidden');ov.style.opacity='1';
     startBoxBreathing();
+    paintRestRelube(getCurEx());
     const arc=document.getElementById('rest-arc');
     const circumference=326.7;
     if(arc){arc.style.strokeDashoffset='0';}
