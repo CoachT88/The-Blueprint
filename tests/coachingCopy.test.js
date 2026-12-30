@@ -294,3 +294,38 @@ describe('where the copy renders', () => {
         expect(fn).toMatch(/payoff&&signs\?/);
     });
 });
+
+describe('the Manual and the tips agree with the cards', () => {
+    /* The Manual and the daily tips are older copy that sits beside the new
+       payoff lines. Two of them contradicted the cards: the Manual's Edging
+       card said "then hold" while the exercise says stop completely, and the
+       hydration copy called 3L a "target", "not a line you cross into danger"
+       and "upkeep and not a lever" while the hydration card says 3L is the
+       minimum baseline and supports stronger erections. These pins keep them
+       saying the same thing. */
+    test("the Manual's Edging card says stop completely and let the urge settle, not hold", () => {
+        const m = html.match(/Edging \u2014 Controlled Hold<\/strong> \u2014 ([^<]*)</);
+        expect(m, 'the Manual Edging card was not found').not.toBeNull();
+        expect(m[1]).toMatch(/stop completely/);
+        expect(m[1]).toMatch(/fully settle/);
+        expect(m[1]).not.toMatch(/then hold|plateau/i);
+    });
+
+    test('hydration is called a 3L minimum baseline in the Manual, in both tips and on the card', () => {
+        expect(html.split('3L a day is the minimum baseline').length - 1).toBe(4);
+        const card = habitRecords().find(h => h.id === 'hydration');
+        expect(card.payoff).toMatch(/3L of water is the minimum baseline/);
+    });
+
+    test.each([
+        'The minimum target is 3L daily',
+        'daily target this app tracks',
+        'is the target this app tracks',
+        'not a line you cross into danger',
+        'not because something goes wrong the moment you fall short',
+        'mechanistic rather than demonstrated, so treat it as upkeep',
+        'not as a lever',
+    ])('the old hydration wording "%s" is gone', (phrase) => {
+        expect(html).not.toContain(phrase);
+    });
+});
