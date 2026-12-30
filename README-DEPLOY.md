@@ -43,7 +43,7 @@ Same place, same Worker. These are what the launch added.
 
 | Name | Kind | Used by | Notes |
 |---|---|---|---|
-| `STRIPE_SECRET_KEY` | **Secret** | both Stripe endpoints | A restricted key is enough and is what to use. It needs **Checkout Sessions: write** to create a session, **Checkout Sessions: read** because the webhook fetches `line_items` to prove the buyer bought our Price, and looks up the session behind a refunded or disputed payment (`GET /v1/checkout/sessions?payment_intent=`) to prove it was ours before writing or restoring anything, and **Prices: read** for the pre-flight. Nothing else — not Customers, Charges or Refunds write |
+| `STRIPE_SECRET_KEY` | **Secret** | both Stripe endpoints | A restricted key is enough and is what to use. It needs **Checkout Sessions: write** to create a session, **Checkout Sessions: read** because the webhook fetches `line_items` to prove the buyer bought our Price, and looks up the session behind a refunded or disputed payment (`GET /v1/checkout/sessions?payment_intent=`) to prove it was ours before writing or restoring anything, **Prices: read** for the pre-flight, and **Webhook Endpoints: read** so checkout can confirm Stripe holds an enabled endpoint before it sells anything (without it checkout stays closed and the log names this permission). Nothing else — not Customers, Charges or Refunds write |
 | `STRIPE_WEBHOOK_SECRET` | **Secret** | `/api/stripe-webhook` | Stripe → Webhooks → the endpoint → signing secret, one `whsec_` value. Without it the webhook returns **503** and refuses every request rather than accepting forgeries. During a secret roll Stripe sends several `v1=` signatures in one header and the handler accepts any that verifies, so the window is survivable, but the variable itself still has to be updated |
 | `STRIPE_PRICE_ID` | Secret | both | The Price object for the $99 one-time product. The webhook grants access **only** for this Price, and treats a refund or dispute as The Blueprint's only if its Checkout Session bought this Price. **Changing it later:** a won dispute on a purchase made at the old Price is then treated as another product's and does not restore access automatically; restore that member by hand. Out-of-order refunds and disputes are unaffected, because they belong to new purchases at the current Price |
 | `STRIPE_PRICE_CENTS` | Secret | both | `9900`. Checked against the live Price before a session opens, so a dashboard price change closes checkout instead of charging an amount the webhook will refuse |
@@ -54,6 +54,40 @@ Same place, same Worker. These are what the launch added.
 | `SUPABASE_ANON_KEY` | **Required here** | `/api/create-checkout-session` | Public, and already in the page source. Used only to ask Supabase to verify a buyer's access token. **A missing anon key does not fail loudly:** checkout still works, but `identifyBuyer` returns nulls, no `client_reference_id` is set, and the purchase binds by email instead of to the account. Set it |
 | `STRIPE_API_VERSION` | Optional | both | Sent as `Stripe-Version` **only if set**. Set it only to match a webhook endpoint deliberately pinned in the dashboard; leave it unset to use the account default. Pinning a version the account cannot serve fails every call |
 | `STRIPE_RETURN_URL` | Optional | `/api/create-checkout-session` | Defaults to `https://theblueprint.site/welcome/?session_id={CHECKOUT_SESSION_ID}` |
+| `STRIPE_CHECKOUT_OPEN` | **Secret** | `/api/create-checkout-session` | Exactly `true` opens checkout to the public. **Unset, blank or anything else keeps it closed**, whatever else is configured. Set it last, after a live payment has been seen to grant access. A private first payment can go through a Stripe Payment Link for the same Price (the webhook identifies the product by its Price, not by how the session was created). A hosted link offers the account's default payment methods, so pay that test by card, keep the link unshared, and deactivate it afterwards |
+
+**After every deploy, and before enabling a webhook endpoint in Stripe:**
+`node tools/launch/check-stripe-config.mjs` (add `--base URL --mode test` for a test Worker). It is
+read-only, never opens a checkout, and fails by naming the missing variable. A missing variable
+answers 503 and looks like nothing is wrong; in December 2026 the live Worker had no `SUPABASE_URL`
+and no `STRIPE_LIVEMODE`, so its webhook answered 503 to Stripe until Stripe disabled the endpoint.
+
+**Can the guard read Stripe's webhook configuration with the live key?** Run
+`tools/launch/check-live-webhook.mjs` on your own machine with the Worker's key in your own shell
+(the usage note at the top of the file shows how; the key is read from the environment only and is
+never printed). It makes one read-only request and says which of three things is wrong: the key
+lacks **Webhook Endpoints: Read**, no endpoint exists for the host, or the endpoint is disabled.
+
+**Checkout will not open unless fulfilment is in place.** `/api/create-checkout-session`
+answers 503 ("unavailable") unless `STRIPE_CHECKOUT_OPEN` is exactly `true` (the owner's last, deliberate
+switch: leave it unset until a live payment has been seen to fulfil) and unless `STRIPE_WEBHOOK_SECRET`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY` and `STRIPE_LIVEMODE` are all set, `STRIPE_LIVEMODE` is exactly `true`
+or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe itself lists an
+**enabled** webhook endpoint for this host's `/api/stripe-webhook` that receives
+`checkout.session.completed`. A sale that cannot be fulfilled is not taken, and an endpoint Stripe
+disables takes the checkout down with it. The log line says which condition failed (variable names
+only). A positive endpoint answer is cached for 60 seconds; a negative one never is.
+
+**Checkout is immediate card payments only.** Each session this endpoint creates is limited to
+`card` (Apple Pay and Google Pay are card) with Link switched off for that session. The account's
+default payment methods include delayed ones, and the webhook grants access only to a session that is
+already paid; it does not handle `checkout.session.async_payment_succeeded`, so a delayed method
+would charge a buyer and grant nothing. The restriction is per session: no account-wide payment
+method setting is changed, and other products' checkouts are untouched. Current Stripe API versions
+reject `payment_method_types` and want `allowed_payment_method_types`; the endpoint tries that first,
+falls back to the old name only if Stripe does not know it, and refuses to hand out a session that
+Stripe reports would offer anything other than card. **Before offering any other method**, add
+`checkout.session.async_payment_succeeded` handling to the webhook.
 
 The browser never sees any of these. The publishable `pk_live_` key in
 `index.html` is public by design and can do nothing on its own.
