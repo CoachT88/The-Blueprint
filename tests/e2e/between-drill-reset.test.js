@@ -65,6 +65,41 @@ describe('the between-drill reset',()=>{
   expect(rows.filter(r=>r.usesLube).map(r=>r.title)).toEqual(['Wet Jelq','Uli \u2014 Manual Clamp','Edging \u2014 Controlled Hold']);
  });
 
+ test('RE-LUBE stays hidden on every step of an Erection Quality session on Monday, Wednesday and Friday, flag on',async()=>{
+  /* The launch week: the EQ session is built per date, so its three steps are read the way a member meets them,
+     for each of the three session days. The flag is flipped in the page only and put back. */
+  const rows=await app.page.evaluate(`(()=>{const rest=${REST};
+   EQ_SESSIONS_ENABLED=true;
+   try{
+    persisted.primaryGoal='eq';persisted.schedule=goalSchedule('eq').slice();
+    const out=[];
+    for(const date of ['2026-11-09','2026-11-11','2026-11-13']){
+     session.eqStepIndices=eqStepIndicesFor(date);session.eqRoutine=eqStepsFrom(session.eqStepIndices);
+     for(let i=0;i<session.eqRoutine.length;i++) out.push({date,...rest('eq',i,false)});
+    }
+    return out;
+   }finally{EQ_SESSIONS_ENABLED=false;session.eqRoutine=null;session.eqStepIndices=null;}})()`);
+  expect(rows).toHaveLength(9);
+  for(const r of rows){
+   expect(r.shown,`${r.date}: ${r.title}`).toBe(true);
+   expect(r.relubeHidden,`${r.date}: ${r.title}`).toBe(true);
+   expect(r.text).toBe('MINI BREATH + REVERSE KEGEL.');
+  }
+  /* Monday's mobility step is Cat-Cow, not the Deep Squat fallback. */
+  expect(rows.filter(r=>r.date==='2026-11-09').map(r=>r.title)).toEqual(['Diaphragmatic breathing','Pelvic Floor Release','Cat-Cow']);
+  expect(await app.page.evaluate(()=>({eq:EQ_SESSIONS_ENABLED,extra:EXTRA_SESSIONS_ENABLED}))).toEqual({eq:false,extra:false});
+ });
+
+ test('what keeps RE-LUBE off an EQ session: every step is a recovery step and none opts in to lube',async()=>{
+  const steps=await app.page.evaluate(()=>['2026-11-09','2026-11-11','2026-11-13'].flatMap(d=>
+   eqStepsFrom(eqStepIndicesFor(d)).map(s=>({date:d,title:s.title,isRecovery:s.isRecovery===true,usesLube:s.usesLube===true}))));
+  expect(steps).toHaveLength(9);
+  for(const s of steps){
+   expect(s.isRecovery,`${s.date}: ${s.title}`).toBe(true);
+   expect(s.usesLube,`${s.date}: ${s.title}`).toBe(false);
+  }
+ });
+
  test('the heading reads "Mini breath + reverse kegel." with RE-LUBE added only when it applies',async()=>{
   const r=await app.page.evaluate(`(()=>{const rest=${REST};
    return {edging:rest('stamina',0),pulls:rest('length',0),kegel:rest('recovery',1),jelq:rest('girth',0)};})()`);

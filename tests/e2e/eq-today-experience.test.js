@@ -17,18 +17,28 @@ import { openApp, authSignIn } from './harness.js';
  *      stamina protocol.", "START STAMINA SESSION", "On the plan today:
  *      Stamina." for a member who chose Erection quality and was about to do
  *      breathing, a pelvic floor release and a gentle movement.
- *   3. A FULL-REST DAY SAID THE PRACTICE FAILED TO LOAD. "Daily practice could
- *      not be read." on the two days the week asks nothing at all.
+ *   3. A REST DAY SAID THE PRACTICE FAILED TO LOAD. "Daily practice could
+ *      not be read." on a day the week asked nothing of the member. The week
+ *      pinned here has no such day any more: Thursday and Sunday keep a short
+ *      practice and Tuesday and Saturday are Support / Mobility days, so the
+ *      pin is that none of them ever reads as a failure.
+ *
+ * THE WEEK. Monday, Wednesday and Friday are Erection Quality sessions;
+ * Tuesday and Saturday are Support / Mobility days; Thursday and Sunday are
+ * rest days. It is the week a member is on with the flag off, so switching the
+ * flag changes what a session day serves and moves no day.
  *
  * The flag is flipped inside the page only. The shipped value stays false, and
  * the last describe pins what a member sees while it is.
  */
 const at = (iso) => new Date(iso);
-const SUN = at('2026-11-22T10:00:00Z');     // an EQ session day (weekday 0); nothing logged
-const MON = at('2026-11-23T10:00:00Z');     // supporting practice
-const TUE = at('2026-11-24T10:00:00Z');     // full rest
+const SUN = at('2026-11-22T10:00:00Z');     // a rest day with a short daily practice (weekday 0)
+const MON = at('2026-11-23T10:00:00Z');     // an EQ session day (weekday 1); nothing logged
+const TUE = at('2026-11-24T10:00:00Z');     // Support / Mobility day
 const WED = at('2026-11-25T10:00:00Z');     // an EQ session day
+const THU = at('2026-11-26T10:00:00Z');     // a rest day with a short daily practice
 const FRI = at('2026-11-27T10:00:00Z');     // an EQ session day
+const SAT = at('2026-11-28T10:00:00Z');     // Support / Mobility day
 
 const EQ = { headline: 'Erection Quality Day', sub: "Today's focus: your erection quality routine.",
              cta: 'START ERECTION QUALITY SESSION', ready: 'On the plan today: Erection Quality.' };
@@ -123,7 +133,7 @@ const overflow = (page) => page.evaluate(() => {
 describe('an EQ session day, from the Today card to done (new buyer, phone viewport)', () => {
     let app, before, ready, ran, after, done, snapBefore, member;
     beforeAll(async () => {
-        app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         await newMember(app, { goal: 'eq' });
         member = await app.page.evaluate(() => ({ goal: persisted.primaryGoal, schedule: persisted.schedule.slice() }));
         before = await today(app.page);
@@ -136,7 +146,7 @@ describe('an EQ session day, from the Today card to done (new buyer, phone viewp
     afterAll(async () => { await app?.close(); });
 
     test('the member is on the EQ week, on dated plans, with a session to do', () => {
-        expect(member).toEqual({ goal: 'eq', schedule: ['stamina', 'rest', 'rest', 'stamina', 'rest', 'stamina', 'rest'] });
+        expect(member).toEqual({ goal: 'eq', schedule: ['rest', 'stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest'] });
         expect(before.authoritative).toBe(true);
         expect(before.state).toBe('TRAIN');
     });
@@ -182,7 +192,7 @@ describe('an EQ session day, from the Today card to done (new buyer, phone viewp
     });
 
     test('the week strip names the day in Erection Quality terms and does not call it a substitution', () => {
-        const cell = (t) => t.strip.find(c => c.weekday === 0);
+        const cell = (t) => t.strip.find(c => c.weekday === 1);
         expect(cell(before).aria).toBe('Today, Erection Quality');
         expect(cell(after).aria).toBe('Today, Erection Quality, done');
         expect(cell(after).substituted, 'the amber "instead of" mark on the day the plan asked for it').toBe(false);
@@ -213,7 +223,7 @@ describe('an EQ session day, from the Today card to done (new buyer, phone viewp
     });
 
     test('the daily practice is credited by the session, not asked for again', () => {
-        /* Sunday's mobility step is Cat-Cow (index 9). It is a practice exercise
+        /* Monday's mobility step is Cat-Cow (index 9), not the Deep Squat fallback. It is a practice exercise
            now, so the credit says what was done: breathing, release, Cat-Cow. */
         expect(done.entry.completedPractice).toEqual([8, 2, 9]);
     });
@@ -225,7 +235,7 @@ describe('an EQ session day, from the Today card to done (new buyer, phone viewp
 describe('a returning EQ member: another device, then the next days', () => {
     let row;
     beforeAll(async () => {
-        const first = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        const first = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         await newMember(first, { goal: 'eq' });
         await openReady(first.page); await performSession(first.page); await finish(first.page);
         row = await rowFor(first.page, 'NEW1');
@@ -246,7 +256,7 @@ describe('a returning EQ member: another device, then the next days', () => {
     }
 
     test('the same day on a new device: still COMPLETE, read from the saved log', async () => {
-        const app = await returning(SUN);
+        const app = await returning(MON);
         try {
             const t = await today(app.page);
             expect(t.state).toBe('COMPLETE');
@@ -255,17 +265,18 @@ describe('a returning EQ member: another device, then the next days', () => {
         } finally { await app.close(); }
     }, 90_000);
 
-    test('Monday is a supporting day: not complete, no session offered, nothing called stamina', async () => {
-        const app = await returning(MON);
+    test('Tuesday is a Support day: not complete, no session offered, nothing called stamina', async () => {
+        const app = await returning(TUE);
         try {
             const t = await today(app.page);
             expect(['REST', 'SUPPORT_ONLY']).toContain(t.state);
+            expect(t.headline).toBe('Support / Mobility Day');
             expect(t.ctaShown).toBe(false);
             expect(t.cardText).not.toMatch(/stamina/i);
         } finally { await app.close(); }
     }, 90_000);
 
-    test('Wednesday offers the next EQ session in EQ words; Sunday\'s session does not carry over', async () => {
+    test('Wednesday offers the next EQ session in EQ words, with Monday\'s already counted in the week', async () => {
         const app = await returning(WED);
         try {
             const t = await today(app.page);
@@ -279,11 +290,11 @@ describe('a returning EQ member: another device, then the next days', () => {
             const after = await today(app.page);
             expect(after.state).toBe('COMPLETE');
             expect(after.headline).toBe('Today Is Done');
-            expect(after.week.completed).toBe(1);        // Wednesday opens a new ISO week: Sunday's session was last week's
+            expect(after.week.completed).toBe(2);        // Monday and Wednesday are the same ISO week: two of three
         } finally { await app.close(); }
     }, 90_000);
 
-    test('Friday, with Sunday done and Wednesday not: the Friday session is still offered', async () => {
+    test('Friday, with Monday done and Wednesday not: the Friday session is still offered', async () => {
         const app = await returning(FRI);
         try {
             const t = await today(app.page);
@@ -297,7 +308,7 @@ describe('a returning EQ member: another device, then the next days', () => {
 describe('the Erection Quality words fit a phone', () => {
     let app;
     beforeAll(async () => {
-        app = await openApp({ row: null, clock: SUN, timezoneId: 'UTC' });
+        app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
         await newMember(app, { goal: 'eq' });
     }, 90_000);
     afterAll(async () => { await app?.close(); });
@@ -376,15 +387,17 @@ describe('with EQ switched off (what ships today) an EQ-goal member sees exactly
     }, 120_000);
 });
 
-// ═══ 3. Full rest ═════════════════════════════════════════════════════════
-describe('a full-rest day says so, and does not suggest anything failed to load', () => {
-    const NOTE = 'Full rest today. Nothing is asked of you, and recovery is part of the plan.';
+// ═══ 3. Rest and Support days ═════════════════════════════════════════════
+describe('Support and rest days ask for a short practice, and none reads as a failure to load', () => {
+    const FULL_REST = 'Full rest today. Nothing is asked of you, and recovery is part of the plan.';
     const ERROR = 'Daily practice could not be read. No extra work is assigned.';
     const card = (page) => page.evaluate(() => {
         const shown = (id) => !document.getElementById(id).classList.contains('hidden');
         return { shown: shown('daily-pelvic-card'), note: document.getElementById('daily-pelvic-note').textContent.trim(),
                  start: shown('daily-pelvic-start'), busy: shown('daily-pelvic-busy'), details: shown('daily-pelvic-details'),
                  review: shown('daily-pelvic-review'), state: document.getElementById('hq-today-card').dataset.state,
+                 headline: (document.getElementById('today-headline').textContent || '').trim(),
+                 sub: (document.getElementById('today-sub').textContent || '').trim(),
                  overflow: document.documentElement.scrollWidth - window.innerWidth };
     });
     /** Make the practice plan unreadable, the way a real fault would: the builder is not there. */
@@ -394,16 +407,18 @@ describe('a full-rest day says so, and does not suggest anything failed to load'
         try { renderDashboard(); return await eval(`(${src})()`); } finally { window.BP = saved; renderDashboard(); }
     }, fn.toString());
 
-    test('Tuesday: a clear, positive message, no practice offered, and nothing about an error', async () => {
-        const app = await openApp({ row: null, clock: TUE, timezoneId: 'UTC' });
+    test('Thursday is a rest day with a short daily practice, and nothing about an error', async () => {
+        const app = await openApp({ row: null, clock: THU, timezoneId: 'UTC' });
         try {
             await newMember(app, { goal: 'eq' });
             const c = await card(app.page);
             expect(c.state).toBe('REST');
+            expect(c.headline).toBe('Rest Day');
             expect(c.shown).toBe(true);
-            expect(c.note).toBe(NOTE);
+            expect(c.start).toBe(true);
+            expect(c.note).toMatch(/Breathing, release/);
+            expect(c.note).not.toBe(FULL_REST);
             expect(c.note).not.toMatch(/could not be read/i);
-            expect([c.start, c.busy, c.details, c.review]).toEqual([false, false, false, false]);
             expect(c.overflow).toBeLessThanOrEqual(0);
             await app.page.setViewportSize({ width: 320, height: 568 });
             await app.page.evaluate(() => renderDashboard());
@@ -412,35 +427,42 @@ describe('a full-rest day says so, and does not suggest anything failed to load'
         } finally { await app.close(); }
     }, 90_000);
 
-    test('Saturday reads the same, as a returning member on a new device', async () => {
-        const first = await openApp({ row: null, clock: TUE, timezoneId: 'UTC' });
+    test('Sunday reads the same, as a returning member on a new device', async () => {
+        const first = await openApp({ row: null, clock: THU, timezoneId: 'UTC' });
         let row;
         try { await newMember(first, { goal: 'eq' }); row = await rowFor(first.page, 'NEW1'); } finally { await first.close(); }
-        const app = await openApp({ row: null, clock: at('2026-11-28T10:00:00Z'), timezoneId: 'UTC' });
+        const app = await openApp({ row: null, clock: at('2026-11-29T10:00:00Z'), timezoneId: 'UTC' });
         try {
             await app.page.evaluate(() => { EQ_SESSIONS_ENABLED = true; window.__members = ['new@example.com']; localStorage.setItem('bp_welcomed_NEW1', '1'); localStorage.setItem('bp_onboarded_NEW1', '1'); });
             await authSignIn(app.page, { id: 'NEW1', email: 'new@example.com', row });
             await app.page.waitForTimeout(600);
             const c = await card(app.page);
             expect(c.state).toBe('REST');
-            expect(c.note).toBe(NOTE);
+            expect(c.headline).toBe('Rest Day');
+            expect(c.start).toBe(true);
+            expect(c.note).not.toBe(FULL_REST);
+            expect(c.note).not.toMatch(/could not be read/i);
         } finally { await app.close(); }
     }, 120_000);
 
-    test('a supporting day is not a rest day: Monday still offers the practice', async () => {
-        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+    test.each([['Tuesday', TUE], ['Saturday', SAT]])('%s is a Support / Mobility day with a fuller practice', async (_name, clock) => {
+        const app = await openApp({ row: null, clock, timezoneId: 'UTC' });
         try {
             await newMember(app, { goal: 'eq' });
             const c = await card(app.page);
+            expect(c.state).toBe('REST');
+            expect(c.headline).toBe('Support / Mobility Day');
+            expect(c.sub).toBe('Hip mobility, breathing and gentle pelvic-floor work today. Keep it comfortable.');
             expect(c.shown).toBe(true);
             expect(c.start).toBe(true);
-            expect(c.note).toMatch(/Breathing, release/);
-            expect(c.note).not.toBe(NOTE);
+            expect(c.note).toBe('7 min · Breathing, release & mobility.');
+            expect(c.note).not.toMatch(/could not be read/i);
+            expect(c.overflow).toBeLessThanOrEqual(0);
         } finally { await app.close(); }
     }, 90_000);
 
     test('a plan that genuinely cannot be read still says so, on a day that asks for practice', async () => {
-        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+        const app = await openApp({ row: null, clock: TUE, timezoneId: 'UTC' });
         try {
             await newMember(app, { goal: 'eq' });
             const c = await withoutBuilder(app.page, () => ({
@@ -458,14 +480,14 @@ describe('a full-rest day says so, and does not suggest anything failed to load'
             await newMember(app, { goal: 'size' });              // Sunday is a rest day in the Size week (Tuesday was, until content version 2)
             const c = await card(app.page);
             expect(c.state).toBe('REST');
-            expect(c.note).not.toBe(NOTE);
+            expect(c.note).not.toBe(FULL_REST);
             expect(c.note).not.toMatch(/could not be read/i);
             expect(c.start).toBe(true);
         } finally { await app.close(); }
     }, 90_000);
 
-    test('pain still outranks everything: a reported pain pause is shown on a full-rest day too', async () => {
-        const app = await openApp({ row: null, clock: TUE, timezoneId: 'UTC' });
+    test('pain still outranks everything: a reported pain pause is shown on a rest day', async () => {
+        const app = await openApp({ row: null, clock: THU, timezoneId: 'UTC' });
         try {
             await newMember(app, { goal: 'eq' });
             const c = await app.page.evaluate(() => {
@@ -480,4 +502,124 @@ describe('a full-rest day says so, and does not suggest anything failed to load'
             expect(c.review).toBe(true);
         } finally { await app.close(); }
     }, 90_000);
+});
+
+// ═══ 4. Switching the flag moves no day ═══════════════════════════════════
+describe('switching the flag on for a member already on the EQ week moves no day', () => {
+    /** The seven days as the week strip names them, plus what Today says. */
+    const week = (page) => page.evaluate(() => ({
+        schedule: persisted.schedule.slice(),
+        strip: [...document.querySelectorAll('#hq-week-strip .week-cell')].map(c => ({ weekday: Number(c.dataset.weekday), aria: c.getAttribute('aria-label') })),
+        headline: (document.getElementById('today-headline').textContent || '').trim(),
+    }));
+
+    test('the schedule and the rest and Support days are identical; only the session days change their words', async () => {
+        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: false });
+            const off = await week(app.page);
+            await app.page.evaluate(async () => {
+                EQ_SESSIONS_ENABLED = true;                  // this page only, never persisted
+                migrateEqWeek();                             // what the load path runs
+                renderDashboard();
+            });
+            const on = await week(app.page);
+            // No day moved.
+            expect(on.schedule).toEqual(off.schedule);
+            expect(on.schedule).toEqual(['rest', 'stamina', 'rest', 'stamina', 'rest', 'stamina', 'rest']);
+            const byDay = (w) => Object.fromEntries(w.strip.map(c => [c.weekday, c.aria]));
+            const a = byDay(off), b = byDay(on);
+            // Tuesday, Thursday, Saturday and Sunday read exactly as they did.
+            for (const d of [0, 2, 4, 6]) expect(b[d], `weekday ${d}`).toBe(a[d]);
+            // The session days now say Erection Quality, and say Stamina no more.
+            expect(a[1]).toMatch(/Stamina/);
+            expect(b[1]).toBe('Today, Erection Quality');
+            expect(b[3]).toBe('WED, Erection Quality');
+            expect(b[5]).toBe('FRI, Erection Quality');
+            expect(off.headline).toBe('Stamina Day');
+            expect(on.headline).toBe(EQ.headline);
+            expect(app.errors).toEqual([]);
+        } finally { await app.close(); }
+    }, 120_000);
+
+    test('the next load rebuilds the coming session days once, without the stamina add-ons, and a second load changes nothing', async () => {
+        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: false });
+            const r = await app.page.evaluate(() => {
+                const stepsOf = (d) => { const p = persisted.dayPlans.find(x => x.date === d); return p ? _practiceSteps(p.dailyPractice) : null; };
+                const days = { tue: '2026-11-24', wed: '2026-11-25', thu: '2026-11-26', fri: '2026-11-27', sat: '2026-11-28' };
+                const read = () => Object.fromEntries(Object.entries(days).map(([k, d]) => [k, stepsOf(d)]));
+                const before = read();
+                /* Classified like a member who came from a legacy week (programme.migration), the way a real member is once
+                   the dashboard has loaded, so generation may rewrite their coming plans. */
+                persisted.programme = { ...persisted.programme, migration: { source: 'preset', presetKey: 'eq' } };
+                EQ_SESSIONS_ENABLED = true;                  // this page only, never persisted
+                const stale = eqFuturePlansStale();
+                const migrated = migrateEqWeek();
+                const futureAfterDrop = persisted.dayPlans.filter(p => p.date > '2026-11-23').length;
+                syncProgression('test');                     // what the dashboard load runs next
+                const after = read();
+                const second = { stale: eqFuturePlansStale(), migrated: migrateEqWeek(), changed: syncProgression('test') };
+                return { before, after, stale, migrated, futureAfterDrop, second, plans: persisted.dayPlans.length };
+            });
+            expect(r.stale).toBe(true);
+            expect(r.migrated).toBe(true);
+            expect(r.futureAfterDrop).toBe(0);
+            // The session days lose the stamina template's add-on items: breathing and the one default step.
+            expect(r.before.wed).not.toBe('8,1');
+            expect(r.after.wed).toBe('8,1');
+            expect(r.after.fri).toBe('8,1');
+            // Support and rest days keep exactly what they had.
+            for (const d of ['tue', 'thu', 'sat']) expect(r.after[d], d).toBe(r.before[d]);
+            // The week is whole again, and a second load has nothing to do.
+            expect(r.plans).toBeGreaterThanOrEqual(7);
+            expect(r.second).toEqual({ stale: false, migrated: false, changed: false });
+            expect(app.errors).toEqual([]);
+        } finally { await app.close(); }
+    }, 120_000);
+
+    test('a full EQ week is not called a missed week, and an EQ session counts as being here', async () => {
+        const app = await openApp({ row: null, clock: WED, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: true });
+            const r = await app.page.evaluate(() => {
+                const DAY = 864e5, now = Date.now();
+                // The clock is pinned to a Wednesday in November, so the week before is simply one lower.
+                const lastWeek = getCurrentWeekKey().replace(/w(\d+)$/, (_, n) => 'w' + (Number(n) - 1));
+                // What the ledger records for a week of three finished EQ sessions: a mechanical target, nothing qualifying.
+                persisted.progressionLedger = [{ weekKey: lastWeek, targetSessions: 3, qualifyingSessions: 0, verdict: 'missed' }];
+                const entry = (daysAgo, routineType) => ({ date: new Date(now - daysAgo * DAY).toISOString(), routineType, scheduledType: 'stamina' });
+                // A stamina session twelve days ago, then EQ sessions since.
+                persisted.sessionLog = [entry(12, 'stamina'), entry(5, 'eq'), entry(3, 'eq'), entry(1, 'eq')];
+                const eqMember = { onWeek: onEqWeek(), missed: currentMissedWeek(), back: currentReturnContext() };
+                EQ_SESSIONS_ENABLED = false;                 // the control: the same state, the stamina week
+                const control = { onWeek: onEqWeek(), missed: currentMissedWeek(), back: currentReturnContext() };
+                EQ_SESSIONS_ENABLED = true;
+                renderDashboard();
+                const line = (document.getElementById('today-liveness').textContent || '').trim();
+                return { eqMember, control, line };
+            });
+            expect(r.eqMember.onWeek).toBe(true);
+            expect(r.eqMember.missed).toBeNull();
+            expect(r.eqMember.back).toBeNull();
+            expect(r.line).not.toMatch(/did not go to plan|You're back/i);
+            // Without the EQ week the same ledger and log do say both, so the checks above can fail.
+            expect(r.control.onWeek).toBe(false);
+            expect(r.control.missed).not.toBeNull();
+            expect(r.control.back).not.toBeNull();
+        } finally { await app.close(); }
+    }, 120_000);
+
+    test('flipping it back off restores the stamina words and loses nothing', async () => {
+        const app = await openApp({ row: null, clock: MON, timezoneId: 'UTC' });
+        try {
+            await newMember(app, { goal: 'eq', flag: false });
+            const off = await week(app.page);
+            await app.page.evaluate(() => { EQ_SESSIONS_ENABLED = true; migrateEqWeek(); renderDashboard(); });
+            await app.page.evaluate(() => { EQ_SESSIONS_ENABLED = false; renderDashboard(); });
+            const back = await week(app.page);
+            expect(back).toEqual(off);
+        } finally { await app.close(); }
+    }, 120_000);
 });

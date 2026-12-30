@@ -77,9 +77,13 @@ export const WEEK_TEMPLATES = Object.freeze({
         day(null, ['enduranceHold', 'pigeon', 'floorRelease'], true),
         day(null, ['happyBaby', 'floorRelease']),
     ]),
-    /* Erection quality, the production preset while EQ_SESSIONS_ENABLED is
-       false. The flag-gated EQ week (eqSchedule, fullRestDays) is separate
-       and does not read this table. */
+    /* Erection quality. The week is the same with EQ_SESSIONS_ENABLED false or
+       true. With it false the three session days serve the stamina routine and
+       carry the add-on items below. With it true they serve the Erection
+       Quality session and carry none of them, because the page's
+       templateGoalFor() withholds a template from an EQ session day. The rest
+       days (Tuesday and Saturday Support, Thursday and Sunday) read this
+       table in both states. */
     eq: Object.freeze([
         day('stamina', ['kegel', 'reverseRelease']),
         day(null, ['enduranceHold', 'squat', 'butterfly'], true),
