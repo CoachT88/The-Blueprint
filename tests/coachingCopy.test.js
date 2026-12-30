@@ -187,7 +187,7 @@ describe('every exercise carries payoff and signsOfProgress', () => {
            the member clenches. Each half has to say so, and name the
            between-drill reset they both feed, or the pair reads as two unrelated
            drills. tests/breathResetCopy.test.js holds the inhale-only rule. */
-        expect(by['Reverse Kegel Stretch'].payoff).toMatch(/as you breathe in/i);
+        expect(by['Reverse Kegel Stretch'].payoff).toMatch(/on the inhale/i);
         expect(by['Reverse Kegel Stretch'].payoff).toMatch(/instead of clenching/i);
         expect(by['Reverse Kegel Stretch'].payoff).toMatch(/between-drill reset/i);
         expect(by['Diaphragmatic breathing'].payoff).toMatch(/breathe in/i);

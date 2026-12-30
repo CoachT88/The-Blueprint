@@ -337,9 +337,10 @@ describe('the EQ foundation', () => {
 
     test('the breathing step carries its own pelvic cue, but not inside the EQ session', async () => {
         // Standalone it may be the only activity of the day, so it keeps a
-        // short line about easing tension without pushing. In the EQ session
-        // Pelvic Floor Release teaches that properly in the next step, so the
-        // line is dropped rather than repeated.
+        // short line with the inhale cue (a very light outward push with the
+        // pelvic floor, no straining). In the EQ session Pelvic Floor Release
+        // teaches the floor properly in the next step, so the line is dropped
+        // rather than repeated.
         const r = await on(() => {
             const shared = ROUTINES.recovery[8];
             const inEq = buildEqRoutine('2026-11-08')[0];
@@ -347,9 +348,10 @@ describe('the EQ foundation', () => {
                     sharedDetail: shared.detail, eqDetail: inEq.detail,
                     sharedSteps: shared.howto.length, eqSteps: inEq.howto.length};
         });
-        expect(r.sharedHowto).toMatch(/let any tension underneath your pelvis ease/);
-        expect(r.sharedDetail).toMatch(/without pushing or straining/);
-        expect(r.eqHowto).not.toMatch(/let any tension underneath your pelvis ease/);
+        expect(r.sharedHowto).toMatch(/give your pelvic floor a very light outward push/);
+        expect(r.sharedDetail).toMatch(/very light outward push/);
+        expect(r.sharedDetail).toMatch(/no straining/);
+        expect(r.eqHowto).not.toMatch(/give your pelvic floor a very light outward push/);
         // One line out (the pelvic cue), one in (the breathing options): 7 and 7.
         expect(r.eqSteps).toBe(r.sharedSteps);
         // The rhythm instruction survives in both: only the pelvic line goes.

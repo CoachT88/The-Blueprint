@@ -62,14 +62,22 @@ describe('the guided session uses real execution and completion',()=>{
    expect(row.duplicateDetail,row.title).toBe(false);
   }
   const reverse=rows.find(x=>x.title==='Reverse Kegel Stretch');
-  expect(reverse.steps.join(' ')).toMatch(/let go to start peeing/);
-  expect(reverse.steps.join(' ')).toMatch(/Do not push/);
-  /* The release-sensation cue moved WITH THE JOB. It used to sit on the
-     breathing step, which was also teaching pelvic release; breathing now
-     owns the rhythm and Pelvic Floor Release owns letting go. What must not
-     change is that the cue stays a RELEASE and never a push: it replaced a
-     "gently bear down" instruction, which is Valsalva, and it was being
-     served to men whose screener flagged a floor that holds tension. */
+  /* Owner decision, 2026-12-30: the Reverse Kegel cue is explicit. On the
+     inhale, a very light outward push with the muscle used to pass pee or
+     gas, just enough to feel it open. This replaces the earlier release-only
+     wording ("let go to start peeing ... Do not push"), which was itself a
+     correction of a "gently bear down" instruction. What must not change:
+     it is the pelvic floor only (belly soft, breath easy), it is never a
+     bear-down (the phrase is banned in exerciseCopy.test.js), it always
+     carries no straining or forcing, and the stop line (dontFeel) is
+     untouched. The Pelvic Floor Release card below is a different drill and
+     still teaches letting go, not pushing. */
+  expect(reverse.steps.join(' ')).toMatch(/very light outward push/);
+  expect(reverse.steps.join(' ')).toMatch(/just enough to feel it open/);
+  expect(reverse.steps.join(' ')).toMatch(/No straining, forcing or pushing down/);
+  expect(reverse.steps.join(' ')).toMatch(/keep your belly soft/);
+  expect(reverse.steps.join(' ')).not.toMatch(/bear(ing)? down/i);
+  expect(reverse.stop).toBe('Pushing or straining, a hard belly, breath-holding, pain or pressure. Stop rather than trying harder.');
   const release=rows.find(x=>x.title==='Pelvic Floor Release');
   expect(release.steps.join(' ')).toMatch(/let gas pass easily/);
   expect(release.steps.join(' ')).toMatch(/not a push/);

@@ -130,7 +130,7 @@ describe('no copy puts a drop or release on the exhale', () => {
     test("the Manual's girth card, which describes the same reset", () => {
         const para = between('perform Box Breathing (Inhale 4s', 'Re-lubricate before the next round');
         expect(offenders(para)).toEqual([]);
-        expect(para).toMatch(/On each inhale, let the pelvic floor drop gently\./);
+        expect(para).toMatch(/On each inhale, give the pelvic floor a very light outward push, just enough to feel it open\./);
         expect(para).toMatch(/On each exhale, let it return on its own\./);
     });
 
@@ -144,33 +144,119 @@ describe('no copy puts a drop or release on the exhale', () => {
             'release breath \u2014 relax',
             'while allowing the pelvic floor to soften naturally',
             'Breathe &amp; Reverse Kegel. Re-lube.',
-        ]) expect(html, stale).not.toContain(stale);
+            /* the passive cue this follow-up replaced with an explicit one */
+            'drop gently',
+            'settle and drop',
+            'soften and drop',
+            'let the floor open and drop',
+            'Let your pelvic floor drop as you breathe in',
+            'let any tension underneath your pelvis ease, like letting gas pass without effort',
+            'Let go; do not push anything out',
+            'do not push anything out',
+            'Use that letting-go feeling to',
+        ]) expect(html.toLowerCase(), stale).not.toContain(stale.toLowerCase());
         expect(html).not.toMatch(/EXHALE 4s<\/strong> \u2014 full release/);
     });
 });
 
-describe('the inhale is where the drop is said to happen', () => {
+describe('the inhale carries an explicit motor cue, floor only, with its guardrails', () => {
     const breathing = breathingRecord();
     const kegel = reverseKegelRecord();
+    const guide = fs.readFileSync(path.join(here, '..', 'src', 'sessionGuide.js'), 'utf8');
+    const spoken = title => (guide.match(new RegExp("'" + title + "':'([^']*)'")) || [])[1];
 
-    test('Diaphragmatic breathing says the floor settles and drops as you breathe in', () => {
-        expect(breathing.detail).toMatch(/drop gently as you breathe in/i);
+    /* The cue: on the inhale, a very light outward push with the same muscle
+       you use to pass pee or gas, just enough to feel it open. It is the pelvic
+       floor only. "Bearing down" is on the banned list in exerciseCopy.test.js
+       (a Valsalva cue), so the guardrail is written as no straining, no
+       forcing, no pushing down. */
+    const CUE = /very light outward push/i;
+    const GUARD = /no straining/i;
+
+    test('Reverse Kegel Stretch gives the cue in its detail, its step and its timed cue, each with a guardrail', () => {
+        const step = kegel.howto.find(h => /^On the same inhale/.test(h));
+        const cue = kegel.cues.find(x => /very light outward push/.test(x.text));
+        expect(step, 'the inhale step was not found').toBeTruthy();
+        expect(cue, 'the timed cue was not found').toBeTruthy();
+        for (const line of [kegel.detail, step, cue.text]) {
+            expect(line).toMatch(CUE);
+            expect(line).toMatch(/same muscle you use to pass pee or gas|muscle you use to pass pee or gas/i);
+            expect(line).toMatch(/just enough to feel it open|Just enough to feel it open/);
+            expect(line).toMatch(GUARD);
+        }
+        expect(step).toMatch(/pelvic floor only/i);
+        expect(step).toMatch(/belly soft/i);
+        expect(step).toMatch(/no straining, forcing or pushing down/i);
+        expect(step).toMatch(/do not squeeze your abs/i);
+        expect(cue.text).toMatch(/^As you breathe in/);
+        expect(kegel.feel).toMatch(/as you breathe in/i);
+        expect(kegel.payoff).toMatch(/on the inhale/i);
+        expect(kegel.payoff).toMatch(CUE);
+        expect(kegel.signsOfProgress).toMatch(/inhale/i);
+        expect(kegel.howto.find(h => /^Breathe out/.test(h))).toMatch(/return naturally/i);
+    });
+
+    test('Diaphragmatic breathing gives the same cue in its detail, its pelvic line and one timed cue', () => {
+        const line = breathing.howto.find(h => /^As you breathe in, give your pelvic floor/.test(h));
+        const cue = breathing.cues.find(x => /very light outward push/.test(x.text));
+        expect(line, 'the pelvic line was not found').toBeTruthy();
+        expect(cue, 'the timed cue was not found').toBeTruthy();
+        for (const l of [breathing.detail, line, cue.text]) {
+            expect(l).toMatch(CUE);
+            expect(l).toMatch(GUARD);
+        }
+        expect(line).toMatch(/just enough to feel it open/);
+        expect(line).toMatch(/no straining, forcing or pushing down/i);
+        expect(line).toMatch(/belly soft/i);
         expect(breathing.feel).toMatch(/as you breathe in/i);
-        const inhaleStep = breathing.howto.find(h => /^Breathe in through your nose/.test(h));
-        expect(inhaleStep).toMatch(/settle and drop gently as you breathe in/i);
         const outStep = breathing.howto.find(h => /^Breathe out for about six seconds/.test(h));
         expect(outStep).toMatch(/comes back up on its own/i);
         expect(outStep).toMatch(/do not squeeze/i);
     });
 
-    test('Reverse Kegel Stretch ties the letting-go to the inhale and the exhale to the return', () => {
-        expect(kegel.detail).toMatch(/inhale/i);
-        expect(kegel.feel).toMatch(/as you breathe in/i);
-        expect(kegel.howto.find(h => /letting-go feeling/.test(h))).toMatch(/^On the same inhale/);
-        expect(kegel.howto.find(h => /^Breathe out/.test(h))).toMatch(/return naturally/i);
-        expect(kegel.cues.find(c => /pee start/.test(c.text)).text).toMatch(/^As you breathe in/);
-        expect(kegel.payoff).toMatch(/as you breathe in/i);
-        expect(kegel.signsOfProgress).toMatch(/inhale/i);
+    test('the between-drill reset says it on the screen: the phase label, the reminder and the Manual', () => {
+        const overlay = between('<div id="rest-overlay"', '<!-- Hidden elements needed by box breathing JS -->');
+        expect(overlay).toMatch(/INHALE 4s<\/strong> belly widens, very light outward push to open the floor, no straining/);
+        expect(overlay).toMatch(/>very light push, feel it open</);
+        expect(between('const BOX_PHASES=[', 'let _boxPhaseIdx')).toMatch(/\{label:'INHALE', sub:'very light push, feel it open'/);
+        expect(between('perform Box Breathing (Inhale 4s', 'Re-lubricate before the next round')).toMatch(CUE);
+        expect(overlay).toMatch(/EXHALE 4s<\/strong> slow breath out, the floor returns on its own/);
+    });
+
+    test('the spoken guide says the same cue aloud, and no longer says not to push', () => {
+        for (const title of ['Diaphragmatic breathing', 'Reverse Kegel Stretch']) {
+            const line = spoken(title);
+            expect(line, title).toBeTruthy();
+            expect(line, title).toMatch(CUE);
+            expect(line, title).toMatch(/as you breathe in/i);
+            expect(line, title).toMatch(GUARD);
+            expect(line, title).not.toMatch(/do not push anything out/i);
+            expect(line, title).not.toMatch(/[\u2013\u2014]/);
+        }
+        expect(spoken('Reverse Kegel Stretch')).toMatch(/belly soft/i);
+    });
+
+    test("the Manual's Reverse Kegel card gives the same cue and no longer says no pushing", () => {
+        const card = (html.match(/Reverse Kegel Stretch<\/strong> \u2014 The opposite of the kegel\.([^<]*)</) || [])[1];
+        expect(card, 'the Manual card was not found').toBeTruthy();
+        expect(card).toMatch(/As you breathe in, give a very light outward push/);
+        expect(card).toMatch(/just enough to feel them open/);
+        expect(card).toMatch(/No straining or forcing\./);
+        expect(card).not.toMatch(/No pushing/i);
+        expect(card).not.toMatch(/[\u2013\u2014]/);
+    });
+
+    test('no cue says to bear down or to push the abs or the breath, and the passive wording is gone', () => {
+        const cueText = [
+            ...text(kegel), ...text(breathing),
+            spoken('Diaphragmatic breathing'), spoken('Reverse Kegel Stretch'),
+        ].join('\n');
+        expect(cueText).not.toMatch(/bear(ing)? down/i);
+        expect(cueText).not.toMatch(/drop gently|settle and drop|soften and drop|letting-go feeling to/i);
+        /* every sentence that tells the member to push says outward and light */
+        for (const s of sentences(cueText).filter(x => /\bpush(es|ed)?\b/i.test(x) && !/\b(no|not|never)\b[^.]*\bpush/i.test(x))) {
+            expect(s, s).toMatch(/very light outward push/i);
+        }
     });
 
     test('neither payoff nor signs of progress says anything about the exhale', () => {
@@ -298,7 +384,10 @@ describe('the lines this change wrote or edited have no em or en dash', () => {
         'reverse kegel cue (in)': kegel.cues[1].text,
         'overlay heading': (html.match(/<p id="rest-instruction"[^>]*>([\s\S]*?)<\/p>/) || [])[1],
         'overlay reminder': between('<!-- Protocol reminder -->', '<!-- Hidden elements'),
+        'box inhale phase': (html.match(/\{label:'INHALE', sub:'([^']*)'/) || [])[1],
         'box exhale phase': (html.match(/\{label:'EXHALE', sub:'([^']*)'/) || [])[1],
+        'spoken breathing': (fs.readFileSync(path.join(here, '..', 'src', 'sessionGuide.js'), 'utf8').match(/'Diaphragmatic breathing':'([^']*)'/) || [])[1],
+        'spoken reverse kegel': (fs.readFileSync(path.join(here, '..', 'src', 'sessionGuide.js'), 'utf8').match(/'Reverse Kegel Stretch':'([^']*)'/) || [])[1],
         'manual box breathing': between('perform Box Breathing (Inhale 4s', 'Re-lubricate before the next round'),
         'warm-up slides': warm.replace(/^[^\n]*\n/, ''),
     };

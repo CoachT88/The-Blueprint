@@ -143,8 +143,8 @@ describe('the between-drill reset',()=>{
   expect(r.text).not.toMatch(/ACTIVE REST/i);
   expect(r.link).toMatch(/Diaphragmatic breathing/);
   expect(r.link).toMatch(/Reverse Kegel Stretch/);
-  /* the inhale is where the floor drops, and the screen says so */
-  expect(r.text).toMatch(/INHALE 4S\s+belly and lower ribs widen, let the floor drop, no pushing/i);
+  /* the inhale is where the floor opens, with a very light outward push, and the screen says so */
+  expect(r.text).toMatch(/INHALE 4S\s+belly widens, very light outward push to open the floor, no straining/i);
   expect(r.text).toMatch(/EXHALE 4S\s+slow breath out, the floor returns on its own/i);
  });
 
