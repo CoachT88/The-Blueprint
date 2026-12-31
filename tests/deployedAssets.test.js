@@ -187,7 +187,7 @@ describe('deployed assets cover what the browser imports', () => {
            deployments. Every API credential and price ID remains a secret. */
         const raw = readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
         for (const name of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
-            'STRIPE_PRICE_ID', 'STRIPE_LIVEMODE', 'sk_test_', 'sk_live_', 'whsec_']) {
+            'STRIPE_PRICE_ID', 'STRIPE_LIVEMODE', 'STRIPE_TEAM_PRICE', 'COMPLETE_TEAM_ENABLED', 'sk_test_', 'sk_live_', 'whsec_']) {
             expect(raw, `wrangler.jsonc mentions ${name}`).not.toContain(name);
         }
         const config = JSON.parse(raw);

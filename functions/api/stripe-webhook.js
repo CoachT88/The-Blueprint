@@ -15,6 +15,10 @@
 //   STRIPE_WEBHOOK_SECRET       - Stripe -> Developers -> Webhooks -> the
 //                                 signing secret for THIS endpoint, whsec_...
 //   STRIPE_PRICE_CENTS          - expected pre-tax amount, e.g. 9900
+//   STRIPE_TEAM_PRICE_ID,
+//   STRIPE_TEAM_PRICE_CENTS     - the same pair for the bundle (The Blueprint
+//                                 plus Bedroom Athlete). Unset = there is no
+//                                 bundle. See productRegistry
 //   STRIPE_CURRENCY             - expected currency, e.g. usd
 //   STRIPE_LIVEMODE             - 'true' in production, 'false' in test
 //
@@ -96,6 +100,55 @@ async function verifySignature(rawBody, header, secret, toleranceSeconds = 300) 
   }
   return { ok: false, reason: 'no signature matched' };
 }
+
+/* ── What is sold ─────────────────────────────────────────────────────────── */
+
+/**
+ * EVERY PRICE THAT BUYS THE BLUEPRINT, AND WHAT EACH ONE COSTS.
+ *
+ * Two Prices grant this app: The Blueprint on its own, and the bundle of The
+ * Blueprint with Bedroom Athlete. Granting, refund and dispute ownership and
+ * the return page all read this one list, so a Price cannot be sellable but
+ * not refundable. That split is the failure to avoid: a refund that arrives
+ * before its completion is dropped as "another product's" if its Price is
+ * missing here, and the late completion then grants access to somebody whose
+ * money has gone back.
+ *
+ * IDENTITY IS THE PRICE ID. The amount is a second check, made against the
+ * matched Price's own figure, so $109 paid on the $99 Price is refused and so
+ * is $99 paid on the bundle's.
+ *
+ * THE BUNDLE ENTRY DOES NOT DEPEND ON COMPLETE_TEAM_ENABLED. That flag closes
+ * the bundle's checkout. Purchases already made must still be fulfilled,
+ * refunded and disputed after it is switched off, so STRIPE_TEAM_PRICE_ID and
+ * STRIPE_TEAM_PRICE_CENTS stay set once a bundle has been sold.
+ *
+ * ledgerProduct is what goes in purchases.product. Null for The Blueprint on
+ * its own, whose rows are written exactly as they always were.
+ */
+export function productRegistry(env) {
+  const cents = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const items = [{
+    product: 'blueprint', ledgerProduct: null,
+    priceId: env.STRIPE_PRICE_ID || null, cents: cents(env.STRIPE_PRICE_CENTS),
+  }];
+  /* The same id in both variables is a misconfiguration, and the standalone
+     rules win: one Price can never have two amounts. */
+  if (env.STRIPE_TEAM_PRICE_ID && env.STRIPE_TEAM_PRICE_ID !== env.STRIPE_PRICE_ID) {
+    items.push({
+      product: 'complete-team', ledgerProduct: 'complete-team',
+      priceId: env.STRIPE_TEAM_PRICE_ID, cents: cents(env.STRIPE_TEAM_PRICE_CENTS),
+    });
+  }
+  return items;
+}
+
+/** The registry entry for one Price id, or null. */
+export const itemForPrice = (env, priceId) =>
+  (priceId && productRegistry(env).find(i => i.priceId === priceId)) || null;
 
 /* ── Supabase, service role ──────────────────────────────────────────────── */
 
@@ -232,6 +285,33 @@ async function findPurchase(env, ref, extra = '') {
 }
 
 /**
+ * Insert one ledger row, tagged with its product when it has a tag.
+ *
+ * purchases.product arrives in 20261231090000_purchase_product.sql, and code
+ * reaches production before a migration does. An insert that names a column
+ * the database does not have is refused whole, so a paying customer would get
+ * nothing over a label. If the column is missing the row is written without
+ * it, loudly: access depends on the address and the status, never on the tag.
+ */
+async function insertPurchase(env, row, product) {
+  const insert = (r) => fetch(`${env.SUPABASE_URL}/rest/v1/purchases`, {
+    method: 'POST',
+    headers: sbHeaders(env, { Prefer: 'return=minimal' }),
+    body: JSON.stringify([r]),
+  });
+  if (!product) return insert(row);
+
+  const res = await insert({ ...row, product });
+  if (res.status !== 400) return res;
+  const error = await res.json().catch(() => null);
+  /* PostgREST's "no such column in the schema cache", and Postgres's own. */
+  if (!error || (error.code !== 'PGRST204' && error.code !== '42703')) return res;
+  console.error('Stripe: purchases.product does not exist, so this purchase is'
+    + ` recorded WITHOUT its product (${product}). Apply 20261231090000_purchase_product.sql.`);
+  return insert(row);
+}
+
+/**
  * Record a paid purchase, and say what was already on file.
  *
  * OUT OF ORDER DELIVERY IS THE REASON THIS RETURNS A STATUS RATHER THAN A
@@ -246,15 +326,11 @@ async function findPurchase(env, ref, extra = '') {
  *   'paid'      already recorded as paid, which is an ordinary replay
  *   other       already recorded as refunded or disputed: DO NOT GRANT
  */
-async function recordPurchase(env, { ref, email, amountCents, currency }) {
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases`, {
-    method: 'POST',
-    headers: sbHeaders(env, { Prefer: 'return=minimal' }),
-    body: JSON.stringify([{
-      provider: 'stripe', provider_ref: ref, email,
-      amount_cents: amountCents, currency, status: 'paid',
-    }]),
-  });
+async function recordPurchase(env, { ref, email, amountCents, currency, product = null }) {
+  const res = await insertPurchase(env, {
+    provider: 'stripe', provider_ref: ref, email,
+    amount_cents: amountCents, currency, status: 'paid',
+  }, product);
   if (res.ok) return 'inserted';
   if (res.status !== 409) throw new Error(`purchases insert failed: ${res.status}`);
 
@@ -295,16 +371,12 @@ async function recordPurchase(env, { ref, email, amountCents, currency }) {
  * previous version did, and it ended with a refunded customer holding
  * access and nothing in the system disagreeing.
  */
-async function recordUnmatchedResolution(env, { ref, status, email, amountCents, currency }) {
-  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases`, {
-    method: 'POST',
-    headers: sbHeaders(env, { Prefer: 'return=minimal' }),
-    body: JSON.stringify([{
-      provider: 'stripe', provider_ref: ref, email: email || null,
-      amount_cents: amountCents ?? null, currency: currency || null,
-      status, resolved_at: new Date().toISOString(),
-    }]),
-  });
+async function recordUnmatchedResolution(env, { ref, status, email, amountCents, currency, product = null }) {
+  const res = await insertPurchase(env, {
+    provider: 'stripe', provider_ref: ref, email: email || null,
+    amount_cents: amountCents ?? null, currency: currency || null,
+    status, resolved_at: new Date().toISOString(),
+  }, product);
   if (res.ok) return true;
   if (res.status === 409) return false;   // raced with the completion
   throw new Error(`unmatched ${status} insert failed: ${res.status}`);
@@ -530,7 +602,7 @@ async function resolveRacedCompletion(env, ref, status, cause, withdrawal = fals
 }
 
 /**
- * CONFIRM THE SESSION ACTUALLY BOUGHT THE CONFIGURED PRICE.
+ * CONFIRM THE SESSION ACTUALLY BOUGHT ONE OF OUR PRICES, AND SAY WHICH.
  *
  * The amount check alone is a proxy for product identity, and a weak one:
  * any payment to this account at exactly the configured amount would satisfy
@@ -545,6 +617,9 @@ async function resolveRacedCompletion(env, ref, status, cause, withdrawal = fals
  * the configured STRIPE_PRICE_ID until the Worker secret is updated too; the
  * amount check then fails until STRIPE_PRICE_CENTS is updated as well. Both
  * failures refuse access rather than granting it.
+ *
+ * A yes carries `item`, the registry entry that matched. The caller holds the
+ * session to THAT entry's amount.
  */
 const stripeHeaders = (env) => ({
   Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
@@ -560,7 +635,8 @@ const stripeHeaders = (env) => ({
 
 async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
   if (!env.STRIPE_SECRET_KEY) return { ok: false, why: 'STRIPE_SECRET_KEY is not configured' };
-  if (!env.STRIPE_PRICE_ID) return { ok: false, why: 'STRIPE_PRICE_ID is not configured' };
+  const known = productRegistry(env).map(i => i.priceId).filter(Boolean);
+  if (!known.length) return { ok: false, why: 'STRIPE_PRICE_ID is not configured' };
 
   const res = await fetch(
     `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
@@ -592,13 +668,14 @@ async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
     return { ok: false, why: `session had ${items.length} line items, expected 1` };
   }
   const priceId = items[0].price && items[0].price.id;
-  if (priceId !== env.STRIPE_PRICE_ID) {
-    return { ok: false, why: `line item price was ${priceId}, expected ${env.STRIPE_PRICE_ID}` };
+  const item = itemForPrice(env, priceId);
+  if (!item) {
+    return { ok: false, why: `line item price was ${priceId}, expected ${known.join(' or ')}` };
   }
   if (items[0].quantity !== 1) {
     return { ok: false, why: `quantity was ${items[0].quantity}, expected 1` };
   }
-  return { ok: true };
+  return { ok: true, item };
 }
 
 /**
@@ -616,9 +693,11 @@ async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
  * So before a refund or dispute may write a row the ledger has never seen, or
  * a won dispute may restore anything, ownership is proven the same way a
  * completion proves it: find the Checkout Session that created this
- * PaymentIntent and require it to have bought STRIPE_PRICE_ID, quantity one.
+ * PaymentIntent and require it to have bought one of the Prices in
+ * productRegistry, quantity one. The bundle is one of them, because it grants
+ * The Blueprint and so its refund has to take The Blueprint back.
  *
- *   { ok: true }          a Blueprint purchase
+ *   { ok: true, item }    a purchase that includes The Blueprint
  *   { ok: false, why }    Stripe says it is not: no Checkout Session at all,
  *                         or a session that bought something else
  *   throws                ownership could not be established (Stripe error,
@@ -630,8 +709,9 @@ async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
  *                         ours" drops a genuine out-of-order refund.
  *
  * KNOWN LIMIT, DOCUMENTED RATHER THAN HANDLED: ownership is the CURRENT
- * STRIPE_PRICE_ID. If the Price is ever changed, a won dispute on a purchase
- * made at the old Price is answered "not ours" and must be restored by hand.
+ * STRIPE_PRICE_ID and STRIPE_TEAM_PRICE_ID. If a Price is ever changed, a won
+ * dispute on a purchase made at the old Price is answered "not ours" and must
+ * be restored by hand.
  * See README-DEPLOY.md, STRIPE_PRICE_ID.
  */
 async function paymentIntentBoughtOurPrice(env, paymentIntentId) {
@@ -680,27 +760,32 @@ async function paymentIntentBoughtOurPrice(env, paymentIntentId) {
  *                   treated as a purchase
  *   amount          must equal the configured price BEFORE tax
  *
+ * Called twice. First with no `item`, before Stripe is asked anything: is this
+ * the amount of ANY product sold here? That turns most of another product's
+ * sales away without a request. Then with the item the line items proved:
+ * is it THAT Price's amount? Only the second answer may grant.
+ *
  * amount_subtotal is used in preference to amount_total because Stripe Tax
  * adds to the total, so comparing the total would break the moment tax is
  * enabled. Subtotal is absent on some session shapes, in which case the
  * total is the only number available and is used instead.
  *
- * A stronger check is possible by expanding line_items, which costs an extra
- * API round trip. Recorded as a hardening option rather than done, because
- * the amount check already refuses a payment for a different product at a
- * different price, and the session is created by our own endpoint.
+ * The amount is never enough on its own. sessionBoughtOurPrice establishes
+ * which Price was bought.
  */
-function notAPurchase(session, env) {
+function notAPurchase(session, env, item = null) {
   if (!session || typeof session !== 'object') return 'session was not an object';
   if (session.mode !== 'payment') return `mode was ${session.mode}`;
   if (session.payment_status !== 'paid') return `payment_status was ${session.payment_status}`;
 
-  const expected = Number(env.STRIPE_PRICE_CENTS);
-  if (!Number.isFinite(expected) || expected <= 0) return 'STRIPE_PRICE_CENTS is not configured';
+  const expected = (item ? [item] : productRegistry(env)).map(i => i.cents).filter(c => c !== null);
+  if (!expected.length) {
+    return `${item && item.ledgerProduct ? 'STRIPE_TEAM_PRICE_CENTS' : 'STRIPE_PRICE_CENTS'} is not configured`;
+  }
 
   const amount = Number.isFinite(session.amount_subtotal)
     ? session.amount_subtotal : session.amount_total;
-  if (amount !== expected) return `amount was ${amount}, expected ${expected}`;
+  if (!expected.includes(amount)) return `amount was ${amount}, expected ${expected.join(' or ')}`;
 
   const currency = (env.STRIPE_CURRENCY || 'usd').toLowerCase();
   if (String(session.currency || '').toLowerCase() !== currency) {
@@ -739,6 +824,7 @@ async function disputeTookTheMoney(env, obj, ref, withdrawal = false) {
       ref, status: 'disputed', email: chargeEmail(obj),
       amountCents: obj.amount ?? null,
       currency: String(obj.currency || '').toLowerCase() || null,
+      product: ours.item.ledgerProduct,
     });
     const raced = noted ? null
       : await resolveRacedCompletion(env, ref, 'disputed', 'dispute', withdrawal);
@@ -857,6 +943,11 @@ export async function onRequestPost({ request, env }) {
           console.error('Stripe: verified session did not buy this product -', bought.why);
           return finish('wrong price or product');
         }
+        const mismatch = notAPurchase(obj, env, bought.item);
+        if (mismatch) {
+          console.error(`Stripe: verified session bought ${bought.item.product} at the wrong amount -`, mismatch);
+          return finish('wrong amount for this price');
+        }
 
         const email = sessionEmail(obj);
         if (!isPlausibleEmail(email)) {
@@ -872,6 +963,7 @@ export async function onRequestPost({ request, env }) {
           amountCents: Number.isFinite(obj.amount_subtotal)
             ? obj.amount_subtotal : obj.amount_total,
           currency: String(obj.currency || '').toLowerCase(),
+          product: bought.item.ledgerProduct,
         });
 
         /* OUT OF ORDER DELIVERY. The ledger already knows this transaction
@@ -947,6 +1039,7 @@ export async function onRequestPost({ request, env }) {
             ref, status: 'refunded', email: chargeEmail(obj),
             amountCents: obj.amount ?? null,
             currency: String(obj.currency || '').toLowerCase() || null,
+            product: ours.item.ledgerProduct,
           });
           const raced = noted ? null
             : await resolveRacedCompletion(env, ref, 'refunded', 'refund');
