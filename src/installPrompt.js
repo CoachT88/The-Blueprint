@@ -9,13 +9,14 @@
  * and shows or hides one row the page already contains (#account-install-row).
  * It reads no member data, writes one localStorage key per member
  * (bp_install_v1_<id>), makes no network request, registers no service worker
- * and caches nothing. It never builds or reads a URL, so a sign-in token cannot
- * end up in one. All text is set with textContent; the only innerHTML is the
- * fixed illustrations below.
+ * and caches nothing. It never builds or changes a URL; the only thing it reads
+ * of one is location.search and location.hash, to stay quiet while they carry a
+ * credential. All text is set with textContent; the only innerHTML is the fixed
+ * illustrations below.
  */
 import {
   INSTALL_STATE_PREFIX, INVITE, classifyDevice, isInstalledLaunch, readInstallState,
-  withShown, withDismissed, withInstalled, shouldInvite, entryAvailable, guideFor,
+  withShown, withDismissed, withInstalled, shouldInvite, entryAvailable, guideFor, urlCarriesCredential,
 } from './installGuidance.js';
 
 const CSS = `
@@ -97,7 +98,9 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   const load = (uid) => { try { return readInstallState(win.localStorage.getItem(keyFor(uid))); } catch (e) { return readInstallState(null); } };
   const save = (uid, s) => { try { win.localStorage.setItem(keyFor(uid), JSON.stringify(s)); } catch (e) { /* private mode: the card just comes back */ } };
 
-  let deferred = null;       // the browser's own install prompt, when it offered one
+  // The browser may offer its install prompt before this file has loaded, so the page
+  // catches it from the start (a three-line script in <head>) and hands it over here.
+  let deferred = win.__bpInstallPrompt || null;       // the browser's own install prompt, when it offered one
   let nativeDeclined = false;
   let card = null, sheet = null, lastFocus = null, timer = null;
 
@@ -134,7 +137,7 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   }
 
   async function runNative() {
-    const ev = deferred; deferred = null;
+    const ev = deferred; deferred = null; win.__bpInstallPrompt = null;
     if (!ev || typeof ev.prompt !== 'function') { nativeDeclined = true; return renderSheet(); }
     try {
       ev.prompt();
@@ -222,7 +225,10 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
     const uid = getUserId();
     if (!uid) return;
     if (installedLaunch()) { save(uid, withInstalled(load(uid), now())); refreshEntry(); return; }
-    const eligible = () => shouldInvite({ device: device(), installedLaunch: false, state: load(uid), memberReady: true, now: now() });
+    const eligible = () => shouldInvite({
+      device: device(), installedLaunch: false, state: load(uid), memberReady: true, now: now(),
+      urlClean: !urlCarriesCredential(win.location.search, win.location.hash),
+    });
     if (!eligible()) return;
     win.clearTimeout(timer);
     let tries = 0;
@@ -243,7 +249,7 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
     row.classList.toggle('hidden', !entryAvailable({ installedLaunch: installedLaunch() }) || installed);
   }
 
-  win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; nativeDeclined = false; });
+  win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; win.__bpInstallPrompt = e; nativeDeclined = false; });
   win.addEventListener('appinstalled', markInstalled);
   const open = doc.getElementById('account-install-open');
   if (open) open.addEventListener('click', openGuide);

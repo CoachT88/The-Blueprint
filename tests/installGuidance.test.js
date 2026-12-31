@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   classifyDevice, isInstalledLaunch, readInstallState, withShown, withDismissed, withInstalled,
-  shouldInvite, entryAvailable, guideFor, INVITE, REINVITE_AFTER_MS, MAX_INVITES, INSTALL_STATE_PREFIX,
+  shouldInvite, entryAvailable, guideFor, urlCarriesCredential, INVITE, REINVITE_AFTER_MS, MAX_INVITES, INSTALL_STATE_PREFIX,
 } from '../src/installGuidance.js';
 
 /**
@@ -127,6 +127,15 @@ describe('who is invited, and when', () => {
     for (let i = 0; i < MAX_INVITES; i++) s = withShown(s, NOW - 30 * DAY);
     expect(shouldInvite({ ...base, state: s })).toBe(false);
   });
+  test('NEVER while the address carries a login token or a one-time code', () => {
+    expect(shouldInvite({ ...base, urlClean: false })).toBe(false);
+    for (const [q, h] of [['', '#access_token=abc&refresh_token=def&type=recovery'], ['?token=abc', ''], ['?code=123', ''], ['', '#t=abc.def'], ['?x=1&key=k', ''], ['?token_hash=zz&type=email', '']]) {
+      expect(urlCarriesCredential(q, h), `${q}${h}`).toBe(true);
+    }
+    for (const [q, h] of [['', ''], ['?utm_source=push', ''], ['?goal=stamina', '#today'], ['?week=2027-W01', ''], ['?mode=guided', '']]) {
+      expect(urlCarriesCredential(q, h), `${q}${h}`).toBe(false);
+    }
+  });
   test('the Settings entry is there for everyone outside the installed app', () => {
     expect(entryAvailable({ installedLaunch: false })).toBe(true);
     expect(entryAvailable({ installedLaunch: true })).toBe(false);
@@ -205,10 +214,13 @@ describe('what installing must never change', () => {
       expect(src).not.toMatch(/serviceWorker|caches\.|indexedDB|fetch\(|XMLHttpRequest|sendBeacon/);
     }
   });
-  test('the install code never reads, builds or changes a URL, so no token can ride along in one', () => {
+  test('the install code never builds or changes a URL; it only reads the address to stay quiet when it holds a credential', () => {
     for (const src of [prompt, guidance]) {
-      expect(src).not.toMatch(/location|history\.|URLSearchParams|\.href\s*=|window\.open|searchParams|access_token|refresh_token|password/i);
+      expect(src).not.toMatch(/history\.|URLSearchParams|\.href\s*=|window\.open|searchParams|location\.(assign|replace|reload)|\bpassword\b/i);
     }
+    // The only reads of location in the drawing code are the two that feed urlCarriesCredential.
+    expect([...prompt.matchAll(/win\.location\.\w+/g)].map((m) => m[0])).toEqual(['win.location.search', 'win.location.hash']);
+    expect(guidance).not.toMatch(/\blocation\b/);
   });
   test('the launch URL is clean: no query, no fragment, and the scope is the app', () => {
     for (const k of ['start_url', 'id', 'scope']) {

@@ -186,6 +186,38 @@ describe('Android Chrome with the browser install prompt', () => {
   });
 });
 
+describe('Android Chrome when the browser offers its prompt before the app has finished loading', () => {
+  test('the early capture hands it over, so the button is still native', async () => {
+    const early = () => {
+      document.addEventListener('readystatechange', () => {
+        if (document.readyState !== 'interactive') return;
+        window.__prompted = 0;
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        e.prompt = () => { window.__prompted++; };
+        e.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+        window.dispatchEvent(e);
+      });
+    };
+    const app = await openApp({ userAgent: UA.chrome, initScripts: [early] });
+    try {
+      await signInExisting(app);
+      await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      expect(await app.page.locator('.bpi-primary').innerText()).toBe('Add to Home Screen');
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
+describe('an address that carries a token', () => {
+  test('is never invited from: the card stays away until the address is clean', async () => {
+    const app = await openApp({ userAgent: UA.iphone, entry: '/app/index.html?token=abc123' });
+    try {
+      await signInExisting(app);
+      await app.page.waitForTimeout(5_000);
+      expect(await cardShown(app.page)).toBe(false);
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
 describe('Android Chrome when the install prompt is declined', () => {
   let app;
   beforeAll(async () => { app = await openApp({ userAgent: UA.chrome }); }, 120_000);

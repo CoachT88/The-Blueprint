@@ -76,11 +76,25 @@ export const withDismissed = (s, now) => ({ ...readInstallState(s), dismissedAt:
 export const withInstalled = (s, now) => ({ ...readInstallState(s), installedAt: now });
 
 /**
+ * True when the address carries something that looks like a credential or a one-time
+ * code. Some phones remember the address a page was added from, so the invitation is
+ * never offered while the address holds one: a login token must not be able to end
+ * up behind a Home Screen icon. In normal use the address is clean long before this
+ * is asked, because the app and the sign-in library strip it on arrival.
+ */
+export function urlCarriesCredential(search = '', hash = '') {
+  const q = `${String(search).replace(/^\?/, '')}&${String(hash).replace(/^#/, '')}`;
+  return /(^|&)(access_token|refresh_token|provider_token|id_token|token|token_hash|code|key|jwt|otp|session|t)=/i.test(q);
+}
+
+/**
  * Should the page volunteer the invitation now?
  * Only on a phone or tablet browser tab, only for a member who is in, never once
- * installed or dismissed, and never in an app that cannot add to the Home Screen.
+ * installed or dismissed, never in an app that cannot add to the Home Screen, and
+ * never while the address carries a credential.
  */
-export function shouldInvite({ device, installedLaunch, state, memberReady, now }) {
+export function shouldInvite({ device, installedLaunch, state, memberReady, now, urlClean = true }) {
+  if (!urlClean) return false;
   if (!memberReady || installedLaunch || !device || !device.mobile || device.inApp) return false;
   const s = readInstallState(state);
   if (s.dismissedAt || s.installedAt) return false;

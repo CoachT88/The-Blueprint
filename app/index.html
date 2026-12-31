@@ -20,6 +20,9 @@
          about what the app is for. -->
     <meta name="apple-mobile-web-app-title" content="Blueprint">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <!-- Chrome offers its install prompt once and may do so before the rest of the page has loaded.
+         Keep it for the Home Screen guidance (src/installPrompt.js). Nothing else reads this. -->
+    <script>window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bpInstallPrompt=e;});</script>
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png">
     <script src="https://unpkg.com/@supabase/supabase-js@2.39.3/dist/umd/supabase.js"></script>
