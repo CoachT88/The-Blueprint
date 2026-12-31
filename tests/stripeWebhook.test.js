@@ -1324,6 +1324,7 @@ describe('price changes cannot bypass the paid-purchase check', () => {
                 if ((opts.method || 'GET') === 'POST') return ok(201, [{ id: 'e' }]);
                 return ok(204);
             }
+            if (u.includes('/rpc/revoke_if_unpaid')) return ok(200, 'kept_paid');
             if (u.includes('/rest/v1/')) return ok(201, []);
             return ok(200, {});
         };
@@ -1561,8 +1562,30 @@ describe('two products on one Stripe account', () => {
         purchases: ['id', 'provider', 'provider_ref', 'email', 'amount_cents', 'currency', 'status', 'created_at', 'resolved_at'],
         members: ['email', 'user_id', 'claimed_at', 'revoked_at', 'pre_ledger'],
     };
+    /* or=(a,b) and a nested and(a,b), whose members are column.operator.value. */
+    const splitTop = (text) => {
+        const parts = ['']; let depth = 0;
+        for (const ch of text) {
+            if (ch === ',' && depth === 0) { parts.push(''); continue; }
+            if (ch === '(') depth++;
+            if (ch === ')' && --depth < 0) break;
+            parts[parts.length - 1] += ch;
+        }
+        if (depth !== 0 || parts.some(x => !x)) throw new Error(`fake PostgREST: malformed logic tree ${text}`);
+        return parts;
+    };
     const matching = (table, rows, params) => {
-        const tests = [...params].filter(([k]) => k !== 'select').map(([col, expr]) => {
+        const logic = (kind, text) => {
+            const members = splitTop(text).map((part) => {
+                const nested = part.match(/^(or|and)\((.*)\)$/s);
+                if (nested) return logic(nested[1], nested[2]);
+                const [, col, expr] = part.match(/^(\w+)\.(.+)$/s) || [];
+                if (!col) throw new Error(`fake PostgREST: malformed condition ${part}`);
+                return test(col, expr);
+            });
+            return (r) => (kind === 'or' ? members.some(t => t(r)) : members.every(t => t(r)));
+        };
+        const test = (col, expr) => {
             if (!COLUMNS[table].includes(col)) throw new Error(`fake PostgREST: unknown column ${table}.${col}`);
             const present = (r) => r[col] !== null && r[col] !== undefined;
             if (expr === 'is.null') return (r) => !present(r);
@@ -1571,6 +1594,12 @@ describe('two products on one Stripe account', () => {
             const list = expr.match(/^in\.\(([\w-]+(?:,[\w-]+)*)\)$/);
             if (list) return (r) => present(r) && list[1].split(',').includes(String(r[col]));
             throw new Error(`fake PostgREST: unmodelled filter ${col}=${expr}`);
+        };
+        const tests = [...params].filter(([k]) => k !== 'select').map(([col, expr]) => {
+            if (col !== 'or') return test(col, expr);
+            const tree = expr.match(/^\((.*)\)$/s);
+            if (!tree) throw new Error(`fake PostgREST: malformed logic tree ${expr}`);
+            return logic('or', tree[1]);
         });
         if (!tests.length) throw new Error(`fake PostgREST: unfiltered request on ${table}`);
         return rows.filter(r => tests.every(t => t(r)));
@@ -2131,13 +2160,18 @@ describe('two products on one Stripe account', () => {
             expect(await refs('provider_ref=eq.pi_b&status=in.(paid,disputed)')).toEqual([]);
             expect(await refs('email=is.null')).toEqual(['pi_a']);
             expect(await refs('email=in.(null)')).toEqual([]);
+            expect(await refs('or=(status.eq.disputed,and(status.eq.paid,email.is.null))')).toEqual(['pi_a', 'pi_c']);
+            expect(await refs('or=(status.eq.disputed,and(status.eq.paid,email.eq.x))')).toEqual(['pi_c']);
+            expect(await refs('provider_ref=eq.pi_a&or=(status.eq.disputed,status.eq.refunded)')).toEqual([]);
             /* A PATCH is filtered on the values before it, and answers with
                the rows after it. */
             const patched = await (await fetch(at('provider=eq.stripe&status=eq.disputed'), { method: 'PATCH',
                 headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'paid' }) })).json();
             expect(patched.map(r => `${r.provider_ref}:${r.status}`)).toEqual(['pi_c:paid']);
             for (const bad of ['status=neq.refunded', 'status=not.eq.refunded', 'status=paid', 'status=in.paid',
-                'status=in.()', 'status=IN.(paid)', 'or=(status.eq.paid)', 'state=eq.paid', 'select=id']) {
+                'status=in.()', 'status=IN.(paid)', 'state=eq.paid', 'select=id', 'or=status.eq.paid', 'or=()',
+                'or=(status.neq.paid)', 'or=(state.eq.paid)', 'or=(status.eq.paid,)', 'or=(and(status.eq.paid)', 'or=(paid)',
+                'and=(status.eq.paid)']) {
                 await expect(fetch(at(bad)), `silently accepted ${bad}`).rejects.toThrow(/fake PostgREST/);
             }
         } finally { w.restore(); }
@@ -2302,17 +2336,361 @@ describe('two products on one Stripe account', () => {
             } finally { globalThis.fetch = modelled; w.restore(); }
         });
 
+    /* AN INQUIRY IS NOT A CHARGEBACK. Payloads as seen in Stripe test mode:
+       an inquiry is a charge.dispute.created with a warning_ status and no
+       balance transactions; a chargeback is needs_response with the money
+       already taken, repeated by charge.dispute.funds_withdrawn. */
+    const bpInquiry = () => ({ ...bpDispute('warning_needs_response'), balance_transactions: [] });
+    const bpChargeback = () => ({ ...bpDispute('needs_response'),
+        balance_transactions: [{ type: 'adjustment', amount: -9900 }] });
+    const WITHDRAWN = 'charge.dispute.funds_withdrawn';
+
+    test('AN INQUIRY MOVES NO MONEY, SO IT CHANGES NOTHING, AND NOR DOES CLOSING IT', async () => {
+        for (const status of ['warning_needs_response', 'warning_under_review', 'warning_closed']) {
+            const w = world();
+            try {
+                await deliver('checkout.session.completed', bpCompletion());
+                const before = [JSON.stringify(w.db.purchases), JSON.stringify(w.db.members), w.stripe.calls.length, w.rpcCalls.length];
+                const now = () => [JSON.stringify(w.db.purchases), JSON.stringify(w.db.members), w.stripe.calls.length, w.rpcCalls.length];
+                const said = await logged(async () => {
+                    expect((await deliver('charge.dispute.created', { ...bpInquiry(), status })).status).toBe(200);
+                });
+                expect(hasAccess(w.db), 'AN INQUIRY REVOKED A BUYER').toBe(true);
+                expect(now()).toEqual(before);
+                expect(said).toMatch(/inquiry on pi_bp.*no money has moved, access kept/);
+                const closed = await logged(async () => {
+                    expect((await deliver('charge.dispute.closed', bpDispute('warning_closed'))).status).toBe(200);
+                });
+                expect(now()).toEqual(before);
+                expect(closed, 'the log says access ended when it did not').not.toMatch(/revoked/);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('an inquiry before its completion does not refuse the completion', async () => {
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpInquiry());
+            expect(w.db.purchases, 'an inquiry was recorded as a dispute').toEqual([]);
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(hasAccess(w.db)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    /* Every event that says a dispute has taken the money does the same. */
+    const TAKEN = [
+        ['a chargeback opened', 'charge.dispute.created', bpChargeback],
+        ['funds withdrawn', WITHDRAWN, bpChargeback],
+        ['a dispute lost', 'charge.dispute.closed', () => bpDispute('lost')],
+    ];
+    test.each(TAKEN)('%s: ENDS ACCESS, IS REPLAYABLE, AND NEVER OVERWRITES A REFUND', async (_n, type, object) => {
+        let w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.dispute.created', bpInquiry());
+            for (let i = 0; i < 2; i++) {
+                expect((await deliver(type, object())).status).toBe(200);
+                expect(refsIn(w.db), 'THE MONEY WENT BACK AND THE LEDGER STILL SAYS PAID').toEqual(['pi_bp:disputed']);
+                expect(hasAccess(w.db)).toBe(false);
+            }
+        } finally { w.restore(); }
+        w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.refunded', bpRefund());
+            await deliver(type, object());
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+        w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('checkout.session.completed', bp2Completion());
+            await deliver(type, object());
+            expect(refsIn(w.db)).toEqual(['pi_bp2:paid', 'pi_bp:disputed']);
+            expect(hasAccess(w.db), 'a second paid purchase was ignored').toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test.each(TAKEN)('%s, before the completion: recorded only if it is ours, and the completion is refused', async (_n, type, object) => {
+        const w = world();
+        try {
+            expect((await deliver(type, { ...object(), payment_intent: 'pi_ba' })).status).toBe(200);
+            expect(w.db.purchases, 'another product was written into the ledger').toEqual([]);
+            w.stripe.down = true;
+            expect((await deliver(type, object(), { id: 'evt_taken' })).status).toBe(500);
+            expect(w.db.purchases).toEqual([]);
+            w.stripe.down = false;
+            expect((await deliver(type, object(), { id: 'evt_taken' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A PARTIAL REFUND, THEN A REAL DISPUTE, THEN LOST: DISPUTED, NO ACCESS', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.refunded', bpPartial());
+            expect(hasAccess(w.db)).toBe(true);
+            await deliver('charge.dispute.created', bpChargeback());
+            await deliver(WITHDRAWN, bpChargeback());
+            await deliver('charge.dispute.closed', bpDispute('lost'));
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test('FUNDS WITHDRAWN, DELIVERED AFTER THE DISPUTE WAS WON, DOES NOT LOCK OUT THE BUYER WHO WON', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.dispute.created', bpChargeback());
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            const before = JSON.stringify([w.db.purchases, w.db.members]);
+            for (let i = 0; i < 2; i++) {
+                const said = await logged(async () => {
+                    expect((await deliver(WITHDRAWN, bpChargeback())).status).toBe(200);
+                });
+                expect(refsIn(w.db), 'A LATE WITHDRAWAL UNDID A WIN').toEqual(['pi_bp:paid']);
+                expect(hasAccess(w.db), 'A BUYER WHO WON WAS LOCKED OUT').toBe(true);
+                expect(JSON.stringify([w.db.purchases, w.db.members])).toBe(before);
+                expect(said).toMatch(/pi_bp.*already won/);
+                expect(said).not.toMatch(/before its completion|revoked/);
+            }
+        } finally { w.restore(); }
+    });
+
+    test('a withdrawal that failed, and is retried after the win, does not undo it either', async () => {
+        const w = world(); const modelled = globalThis.fetch; let fail = true;
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            globalThis.fetch = async (url, opts) => {
+                if (fail && String(url).endsWith('/rpc/revoke_if_unpaid')) { fail = false; return new Response('{}', { status: 500 }); }
+                return modelled(url, opts);
+            };
+            expect((await deliver(WITHDRAWN, bpChargeback(), { id: 'evt_fw' })).status).toBe(500);
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            expect((await deliver(WITHDRAWN, bpChargeback(), { id: 'evt_fw' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(hasAccess(w.db)).toBe(true);
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test('a dispute won before the completion, then a late withdrawal: the completion still grants', async () => {
+        /* The row is paid with no address yet. It is a purchase on file, not
+           an event that came before its completion. */
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpChargeback());
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            const calls = w.stripe.calls.length;
+            const said = await logged(() => deliver(WITHDRAWN, bpChargeback()));
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(said).not.toMatch(/before its completion/);
+            expect(w.stripe.calls).toHaveLength(calls);
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(hasAccess(w.db)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test.each([['opened', 'charge.dispute.created', bpChargeback], ['lost', 'charge.dispute.closed', () => bpDispute('lost')]])(
+        'a second dispute %s after a win still ends access', async (_n, type, object) => {
+            const w = world();
+            try {
+                await deliver('checkout.session.completed', bpCompletion());
+                await deliver('charge.dispute.created', bpChargeback());
+                await deliver('charge.dispute.closed', bpDispute('won'));
+                await deliver(type, object());
+                expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+                expect(hasAccess(w.db)).toBe(false);
+                /* And its own withdrawal, now on a disputed row, agrees. */
+                await deliver(WITHDRAWN, bpChargeback());
+                expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+                expect(hasAccess(w.db)).toBe(false);
+            } finally { w.restore(); }
+        });
+
+    test('ONLY A WIN LEAVES A PAID ROW WITH resolved_at SET, WHICH IS WHAT THE WITHDRAWAL RULE READS', async () => {
+        const mark = async (...steps) => {
+            const w = world();
+            try {
+                for (const [t, o] of steps) await deliver(t, o);
+                return w.db.purchases.map(p => `${p.status}:${p.resolved_at ? 'set' : 'null'}`);
+            } finally { w.restore(); }
+        };
+        const sale = ['checkout.session.completed', bpCompletion()];
+        const opened = ['charge.dispute.created', bpChargeback()];
+        const won = ['charge.dispute.closed', bpDispute('won')];
+        expect(await mark(sale)).toEqual(['paid:null']);
+        expect(await mark(sale, sale)).toEqual(['paid:null']);
+        expect(await mark(sale, ['charge.refunded', bpPartial()])).toEqual(['paid:null']);
+        expect(await mark(sale, ['charge.dispute.created', bpInquiry()], ['charge.dispute.closed', bpDispute('warning_closed')])).toEqual(['paid:null']);
+        expect(await mark(sale, opened, won)).toEqual(['paid:set']);
+        expect(await mark(opened, won, sale)).toEqual(['paid:set']);
+        expect(await mark(['charge.refunded', bpRefund()], ['checkout.session.completed', bp2Completion()])).toEqual(['refunded:set', 'paid:null']);
+    });
+
+    test('a win on a purchase that was never revoked leaves the member as they were', async () => {
+        const w = world({ purchases: [{ provider_ref: 'pi_bp', email: SHARED, status: 'paid' }],
+            members: [{ email: SHARED, user_id: 'u1' }] });
+        try {
+            await deliver('charge.dispute.created', bpInquiry());
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(w.db.members).toEqual([{ email: SHARED, user_id: 'u1', revoked_at: null, pre_ledger: false }]);
+        } finally { w.restore(); }
+    });
+
+    /* A REFUND LANDING INSIDE A GRANT. The refund finds no member to revoke
+       and finishes; the grant then writes the member. `landing` delivers the
+       competing event, whole, just before the chosen request of the grant. */
+    const landing = (chosen, work) => {
+        const modelled = globalThis.fetch; const seen = []; let inside = false; let ran = false;
+        globalThis.fetch = async (url, opts = {}) => {
+            if (inside) return modelled(url, opts);
+            const at = `${opts.method || 'GET'} ${new URL(String(url)).pathname}`;
+            if (!ran && chosen(at, seen.length)) {
+                ran = inside = true;
+                try { await work(); } finally { inside = false; }
+            }
+            seen.push(at);
+            return modelled(url, opts);
+        };
+        return { seen, ran: () => ran, restore: () => { globalThis.fetch = modelled; } };
+    };
+    const signedIn = () => ({ ...bpCompletion(), client_reference_id: 'u'.repeat(36) });
+    const GRANTS = {
+        completion: { before: [], type: 'checkout.session.completed', object: signedIn },
+        'dispute win': { before: [['charge.dispute.created', bpChargeback], ['checkout.session.completed', signedIn]],
+            type: 'charge.dispute.closed', object: () => bpDispute('won') },
+    };
+    const WINDOWS = [
+        ['completion', 'refund', 'charge.refunded', bpRefund, 'refunded'],
+        ['completion', 'chargeback', 'charge.dispute.created', bpChargeback, 'disputed'],
+        ['dispute win', 'refund', 'charge.refunded', bpRefund, 'refunded'],
+    ];
+    const untilDone = async (type, object, id) => {
+        for (let i = 0; i < 4; i++) if ((await deliver(type, object, { id })).status === 200) return;
+        throw new Error(`${type} never finished`);
+    };
+
+    test.each(WINDOWS)('A GRANT (%s) WITH A %s LANDING JUST BEFORE ITS MEMBER WRITE ENDS WITHOUT ACCESS', async (grant, _n, type, object, status) => {
+        const g = GRANTS[grant]; const w = world();
+        for (const [t, o] of g.before) await deliver(t, o());
+        const l = landing(at => at === 'POST /rest/v1/members', async () => {
+            expect((await deliver(type, object())).status).toBe(200);
+            expect(w.db.members, 'the window was not set up').toEqual([]);
+        });
+        try {
+            const said = await logged(async () => {
+                expect((await deliver(g.type, g.object(), { id: 'evt_grant' })).status).toBe(200);
+            });
+            expect(l.ran()).toBe(true);
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(hasAccess(w.db), 'A BUYER WITH THEIR MONEY BACK WAS GIVEN ACCESS').toBe(false);
+            expect(said, 'the log claims a grant that was taken back').not.toMatch(/access granted|access restored/);
+        } finally { l.restore(); w.restore(); }
+    });
+
+    test.each(WINDOWS)('a grant (%s) whose last check fails after a %s landed is retried until access is gone', async (grant, _n, type, object, status) => {
+        /* The retry finds the row already refunded or disputed and is refused,
+           so the refusal has to finish the revocation. */
+        const g = GRANTS[grant]; const w = world();
+        for (const [t, o] of g.before) await deliver(t, o());
+        let landed = false; let fail = false;
+        const modelled = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => {
+            if (fail && String(url).endsWith('/rpc/revoke_if_unpaid')) { fail = false; return new Response('{}', { status: 500 }); }
+            return modelled(url, opts);
+        };
+        const l = landing(at => at === 'POST /rest/v1/members', async () => {
+            await deliver(type, object()); landed = fail = true;
+        });
+        try {
+            expect((await deliver(g.type, g.object(), { id: 'evt_grant' })).status, 'the failed check was not retried').toBe(500);
+            expect(landed).toBe(true);
+            expect(w.db.events.get('evt_grant').status).toBe('processing');
+            await untilDone(g.type, g.object(), 'evt_grant');
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { l.restore(); globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test.each(WINDOWS)('and at every other point of the grant (%s), a %s still ends without access', async (grant, _n, type, object, status) => {
+        const g = GRANTS[grant]; let points = 0;
+        for (let k = 0; ; k++) {
+            const w = world();
+            for (const [t, o] of g.before) await deliver(t, o());
+            const l = landing((_at, i) => i === k, () => untilDone(type, object(), 'evt_other'));
+            try {
+                await untilDone(g.type, g.object(), 'evt_grant');
+                if (!l.ran()) break;
+                points++;
+                const where = `landing before request ${k}, ${l.seen[k]}`;
+                expect(refsIn(w.db), where).toEqual([`pi_bp:${status}`]);
+                expect(hasAccess(w.db), where).toBe(false);
+            } finally { l.restore(); w.restore(); }
+        }
+        expect(points).toBeGreaterThan(6);
+    });
+
+    test('an ordinary grant is checked once, says nothing about it, and stands', async () => {
+        const w = world();
+        try {
+            const said = await logged(() => deliver('checkout.session.completed', signedIn()));
+            expect(w.rpcCalls).toEqual(['restore_if_paid', 'revoke_if_unpaid']);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0]).toMatchObject({ email: SHARED, user_id: 'u'.repeat(36), revoked_at: null });
+            expect(said).toMatch(/access granted/);
+            expect(said).not.toMatch(/revoked|another paid purchase/);
+        } finally { w.restore(); }
+    });
+
+    test('A PAID ROW WHOSE ADDRESS COULD NOT BE FILLED IN IS RETRIED, NOT READ AS UNPAID', async () => {
+        /* A dispute opened and won before the completion leaves a paid row
+           with no address. The completion fills it in; were that lost, the
+           last check would count nothing paid and end a paying buyer's
+           access. */
+        const w = world(); const modelled = globalThis.fetch;
+        for (const broken of [() => new Response('{}', { status: 500 }), () => { throw new Error('network down'); }]) {
+            w.db.purchases.length = 0; w.db.members.length = 0;
+            await deliver('charge.dispute.created', bpChargeback());
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            let fail = true;
+            globalThis.fetch = async (url, opts = {}) => {
+                if (fail && opts.method === 'PATCH' && String(url).includes('/purchases?id=eq.')) { fail = false; return broken(); }
+                return modelled(url, opts);
+            };
+            try {
+                const id = `evt_fill_${++seq}`;
+                expect((await deliver('checkout.session.completed', bpCompletion(), { id })).status).toBe(500);
+                expect((await deliver('checkout.session.completed', bpCompletion(), { id })).status).toBe(200);
+                expect(w.db.purchases[0]).toMatchObject({ status: 'paid', email: SHARED });
+                expect(hasAccess(w.db)).toBe(true);
+            } finally { globalThis.fetch = modelled; }
+        }
+        w.restore();
+    });
+
     /* THE ORACLE. What Stripe finally holds for each payment is worked out
        from what happened in the real world, with no reference to the handler:
        a full refund is a refund whatever a dispute later does; otherwise an
-       open or lost dispute has taken the money; otherwise it is paid. The
-       real handler is then given the matching signed events in different
-       delivery orders and must finish on the same answer. */
+       open or lost dispute has taken the money; otherwise it is paid. An
+       inquiry moves no money, so it is not such a dispute, and a withdrawal
+       reported after the win is that dispute's own, late. The real handler
+       is then given the matching signed events in different delivery orders
+       and must finish on the same answer. */
     const HAPPENED = {
         completed: { type: 'checkout.session.completed', object: bpCompletion },
         partial: { type: 'charge.refunded', object: bpPartial },
         refund: { type: 'charge.refunded', object: bpRefund },
-        dispute: { type: 'charge.dispute.created', object: bpDispute },
+        dispute: { type: 'charge.dispute.created', object: bpChargeback },
+        withdrawn: { type: WITHDRAWN, object: bpChargeback },
+        inquiry: { type: 'charge.dispute.created', object: bpInquiry },
+        inquiryClosed: { type: 'charge.dispute.closed', object: () => bpDispute('warning_closed') },
         won: { type: 'charge.dispute.closed', object: () => bpDispute('won') },
         lost: { type: 'charge.dispute.closed', object: () => bpDispute('lost') },
         completed2: { type: 'checkout.session.completed', object: bp2Completion, ref: 'pi_bp2' },
@@ -2322,7 +2700,7 @@ describe('two products on one Stripe account', () => {
         for (const what of history) {
             const p = (payments[HAPPENED[what].ref || 'pi_bp'] ||= { refunded: false, dispute: null });
             if (what === 'refund') p.refunded = true;
-            if (what === 'dispute') p.dispute = 'open';
+            if (what === 'dispute' || (what === 'withdrawn' && p.dispute !== 'won')) p.dispute = 'open';
             if (what === 'won' || what === 'lost') p.dispute = what;
         }
         const ledger = Object.entries(payments).map(([ref, p]) => [ref,
@@ -2346,6 +2724,31 @@ describe('two products on one Stripe account', () => {
         ['completed', 'partial', 'dispute', 'won'],
         ['completed', 'partial', 'dispute', 'lost'],
         ['completed', 'refund', 'completed2'],
+        ['completed', 'inquiry'],
+        ['completed', 'inquiry', 'inquiryClosed'],
+        ['completed', 'inquiry', 'withdrawn'],
+        ['completed', 'inquiry', 'withdrawn', 'lost'],
+        ['completed', 'inquiry', 'withdrawn', 'won'],
+        ['completed', 'inquiry', 'lost'],
+        ['completed', 'dispute', 'withdrawn'],
+        ['completed', 'dispute', 'withdrawn', 'won'],
+        ['completed', 'dispute', 'withdrawn', 'lost'],
+        ['completed', 'withdrawn', 'dispute', 'won'],
+        ['completed', 'partial', 'inquiry'],
+        ['completed', 'partial', 'inquiry', 'inquiryClosed'],
+        ['completed', 'partial', 'inquiry', 'withdrawn', 'lost'],
+        ['completed', 'partial', 'dispute', 'withdrawn', 'lost'],
+        ['completed', 'refund', 'inquiry'],
+        ['completed', 'refund', 'inquiry', 'inquiryClosed'],
+        ['completed', 'inquiry', 'refund'],
+        ['completed', 'dispute', 'withdrawn', 'refund', 'won'],
+        ['completed', 'refund', 'completed2', 'inquiry'],
+        ['completed', 'dispute', 'won', 'withdrawn'],
+        ['completed', 'partial', 'inquiry', 'withdrawn'],
+        ['completed', 'partial', 'dispute', 'won', 'withdrawn'],
+        ['completed', 'inquiry', 'withdrawn', 'won', 'withdrawn'],
+        ['completed', 'dispute', 'won', 'dispute', 'withdrawn'],
+        ['completed', 'dispute', 'won', 'dispute', 'withdrawn', 'lost'],
     ];
     /* The completion at its own position, then at every later one. */
     const orders = (history) => history.map((_, i) => {
@@ -2366,8 +2769,8 @@ describe('two products on one Stripe account', () => {
         .filter((c, i, all) => all.findIndex(d => d.name === c.name) === i);
 
     test('the oracle suite covers what it says it covers', () => {
-        expect(HISTORIES).toHaveLength(15);
-        expect(CASES).toHaveLength(390);
+        expect(HISTORIES).toHaveLength(40);
+        expect(CASES).toHaveLength(1257);
     });
 
     test.each(CASES.map(c => [c.name, c]))('ENDS WHERE STRIPE DOES: %s', async (_name, { order, replay, causal }) => {
