@@ -436,12 +436,12 @@ describe('the Complete Coaching Team: the switch, and the way back', () => {
         expect(sitemap(OFF)).toBe(sitemap(without));
         expect(sitemap(OFF)).not.toContain('/team/');
     });
-    test('THE WAY BACK RESTORES THE PRE-OFFER PAGES BYTE FOR BYTE: those of main at 16ccd66', () => {
+    test('THE WAY BACK RESTORES THE PRE-OFFER PAGES BYTE FOR BYTE: those of main at 16ccd66, with the Stripe retry fix', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
            files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
             'index.html': '03fba32e45764ab71c5fe16bf0f24d06ce2a642e906326bc13be12176818537b',
-            'blueprint/index.html': '5d2e7fd8525280e586afbd17d0936e74f1c440e3b92cb837733437cf303d8720',
+            'blueprint/index.html': 'c1ce82bdab3a1c6b7b936b0c6e3789292c781d3cdf877256d04b56e0f984595d',   // moved on purpose once: the checkout script forgets a failed Stripe load (retry fix)
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
         const built = new Map([...buildAll(OFF).files, ['sitemap.xml', sitemap(OFF)]]);
@@ -509,6 +509,16 @@ describe('the Complete Coaching Team, as it will read once it is on', () => {
         /* If that script changes shape, the build stops rather than selling the wrong product. */
         const page = read('blueprint/index.html');
         expect(() => teamCheckoutScript(page.replace("fetch('/api/create-checkout-session'", "fetch('/api/other'"), bundleOf(on))).toThrow(/exactly one/);
+    });
+    test('a Stripe script that failed to load is forgotten, on /team/ as on /blueprint/, so the next press loads it again', () => {
+        for (const [name, src] of [['/team/', teamPage], ['/blueprint/', read('blueprint/index.html')]]) {
+            const script = src.match(/<script>([\s\S]*?)<\/script>/g).map((m) => m.slice(8, -9)).find((x) => x.includes('initEmbeddedCheckout'));
+            const loader = script.slice(script.indexOf('function loadStripe()'), script.indexOf('function bearer()'));
+            expect(loader, name).toContain('loading = null');
+            expect(loader, name).toContain('removeChild(el)');
+            expect(loader, `${name}: both ways a load can fail`).toMatch(/onload = function \(\) \{ window\.Stripe \? resolve\(window\.Stripe\) : giveUp\('no Stripe'\); \};[\s\S]*onerror = function \(\) \{ giveUp\('stripe\.js blocked'\); \};/);
+            expect(loader.match(/loading = null/g), `${name}: a load that worked must stay remembered`).toHaveLength(1);
+        }
     });
     test('THE PRESS IS ANSWERED IN THE CLICK ITSELF: the busy line is shown before the request or Stripe\'s script is started, and cleared however the attempt ends', () => {
         const script = teamPage.match(/<script>([\s\S]*?)<\/script>/)[1];
