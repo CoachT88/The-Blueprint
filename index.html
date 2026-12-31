@@ -216,6 +216,29 @@ p{text-wrap:pretty}
   .card-buy{padding:22px 28px 26px}
   .prod-close .pbtn{max-width:none}
 }
+.bundle{overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.bundle::before{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--mindset) 50%,var(--training) 50%)}
+.bundle .card-label{color:var(--fg-2)}
+.bundle h2{font-size:clamp(32px,4.4vw,48px)}
+.bundle .card-blurb{margin:12px 0 0}
+.bundle-head,.bundle-buy{padding:22px 20px}
+.bundle-in{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.bundle-in li{--accent:var(--training);display:grid;gap:4px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-btn)}
+.bundle-in li.mindset{--accent:var(--mindset)}
+.bundle-in b{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.1;text-transform:uppercase}
+.bundle-in span{font-size:16px;line-height:1.45;color:var(--fg-2)}
+.bundle-buy{display:grid;gap:14px;align-content:start;border-top:1px solid var(--line)}
+.bundle-price{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.bundle-price s{font-family:var(--display);font-weight:700;font-size:22px;line-height:1;color:var(--fg-2)}
+.bundle-price b{font-family:var(--display);font-weight:800;font-size:52px;line-height:1;color:var(--fg)}
+.bundle-price span{font-size:16px;font-weight:700;color:var(--fg)}
+.bundle-note{margin:0;font-size:15px;line-height:1.45;color:var(--fg-2)}
+.bundle .pbtn{background:linear-gradient(90deg,var(--mindset),var(--training))}
+.bundle .pbtn:hover{background:linear-gradient(90deg,var(--mindset-hover),var(--training-hover))}
+.bundle-steps{margin:4px 0 0;padding-left:22px;display:grid;gap:8px;font-size:16px;line-height:1.4;color:var(--fg-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (min-width:560px){.bundle-head,.bundle-buy{padding:26px}}
+@media (min-width:860px){.bundle-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.bundle-buy{margin:26px 0;padding:0 26px;border-top:0;border-left:1px solid var(--line)}}
 /* STORE-SHARED-CSS:START */
 .st{position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .st-in{max-width:var(--wide);margin:0 auto;padding:10px var(--pad);min-height:64px;display:flex;align-items:center;gap:12px 22px}
@@ -308,7 +331,7 @@ p{text-wrap:pretty}
     <h1 id="hero-h">Harder erections. Lasting longer. Better sex.</h1>
     <p class="lede">Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.</p>
     <a class="jump" href="#team">Meet your coaching team <span aria-hidden="true">↓</span></a>
-    <p class="price-note">Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription</p>
+    <p class="price-note">Bedroom Athlete $29 · The Blueprint $99 · Both together $109 · One-time payments, no subscription</p>
   </section>
   <section class="sec" id="story" aria-labelledby="story-h">
     <div class="wrap">
@@ -458,6 +481,35 @@ p{text-wrap:pretty}
       </div>
     </div>
   </section>
+  <section class="sec" id="complete-team" aria-labelledby="team-offer-h">
+    <div class="wrap">
+      <div class="bundle">
+        <div class="bundle-cols">
+          <div class="bundle-head">
+            <p class="card-label">03 · Both coaches, one checkout</p>
+            <h2 id="team-offer-h">The Complete Coaching Team</h2>
+            <p class="card-tag">Think like an athlete. Prepare like an athlete.</p>
+            <p class="card-blurb">Bedroom Athlete for how you think. The Blueprint for how you train. One payment gets you both, tied to the email you check out with.</p>
+            <ul class="bundle-in">
+              <li class="mindset"><b>Bedroom Athlete</b><span>The full interactive book: 15 principles, 4 stages and a built-in tool in every chapter.</span></li>
+              <li class="training"><b>The Blueprint</b><span>The training app: guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI.</span></li>
+            </ul>
+          </div>
+          <div class="bundle-buy">
+            <p class="bundle-price"><s><span class="sr">Bought separately: </span>$128</s> <b>$109</b> <span>You save $19 over buying them separately</span></p>
+            <p class="bundle-note">One-time payment · No subscription · Future updates included for both</p>
+            <a class="pbtn" href="/team/">Get the Complete Coaching Team, $109</a>
+            <ol class="bundle-steps" aria-label="How it unlocks">
+              <li>Check out once.</li>
+              <li>Open The Blueprint and sign in with the same email.</li>
+              <li>Open Bedroom Athlete from the access link we email you.</li>
+            </ol>
+            <p class="bundle-note">Already have one of them? You can add the other on its own: Bedroom Athlete $29, The Blueprint $99.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="sec" id="which" aria-labelledby="which-h">
     <div class="wrap">
       <h2 id="which-h">Which coach do you need first?</h2>
@@ -485,6 +537,7 @@ p{text-wrap:pretty}
           <ul>
             <li>you want the full approach: Bedroom Athlete for how you think, The Blueprint for how you train. Each works on its own, so start with either and add the other whenever you're ready.</li>
           </ul>
+          <a href="#complete-team"><span aria-hidden="true">→</span> See the Complete Coaching Team</a>
         </li>
       </ul>
     </div>

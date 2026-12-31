@@ -95,7 +95,7 @@
     "contactEmail": "Therealcoachtee@gmail.com"
   },
   "completeTeam": {
-    "enabled": false,
+    "enabled": true,
     "title": "The Complete Coaching Team",
     "price": "$109",
     "label": "03 · Both coaches, one checkout",
