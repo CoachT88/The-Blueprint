@@ -1,5 +1,5 @@
 {
-  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the opening, the story and its questions, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The opening, the story, its questions, the letter and the narratives are approved word for word: change them only with the owner's approval. The athletes are never named. The two coaches appear by surname only, and only in ordinary paragraphs of the story and the narratives: never in a heading, title, tagline, blurb, pull quote, closing line, button, image description, metadata or link preview, and never in bold. Nothing else identifies anyone in the story, and no photograph of them is used. referencesNote, in the footer, says the people referred to are historical examples and do not endorse anything (tests/storefront.test.js holds all of that). Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
+  "_note": "The storefront's words and catalogue, in reading order. brand: the hero, the opening, the story and its questions, the pull quote, the lead-in to the cards, the decision help, the closing and the page's search and link-preview text. products: every product, in the order shown. kind \"offsite\": the product has its own site (Bedroom Athlete); its card, its section and the navigation link to `url` and nothing is generated for it here. kind \"hand\": a page written by hand at /<slug>/ (The Blueprint); its card and section link there and the generator keeps that page's header, footer links and reviews in step. A line may mark **bold** text; nothing else is interpreted. The opening, the story, its questions, the letter and the narratives are approved word for word: change them only with the owner's approval. The athletes are never named. The two coaches appear by surname only, and only in ordinary paragraphs of the story and the narratives: never in a heading, title, tagline, blurb, pull quote, closing line, button, image description, metadata or link preview, and never in bold. Nothing else identifies anyone in the story, and no photograph of them is used. referencesNote, in the footer, says the people referred to are historical examples and do not endorse anything (tests/storefront.test.js holds all of that). completeTeam: the two products bought together. While its `enabled` is false the build ignores the whole block: no card, no /team/ page, no sitemap entry. The Worker has its own switch, COMPLETE_TEAM_ENABLED, for the checkout itself; README-DEPLOY.md says which to turn first. The separate price and the saving are worked out from the products' prices, never written here. Run `node tools/build-storefront.mjs` after editing; `npm test` fails if the committed pages drift from this file.",
   "brand": {
     "name": "Coach Tee",
     "meta": {
@@ -93,6 +93,31 @@
     ],
     "referencesNote": "The athletes and coaches referred to on this page are mentioned only as historical examples, drawn from public reporting. None of them is affiliated with, sponsors or endorses Coach Tee, Bedroom Athlete or The Blueprint, and neither product is based on their methods.",
     "contactEmail": "Therealcoachtee@gmail.com"
+  },
+  "completeTeam": {
+    "enabled": false,
+    "title": "The Complete Coaching Team",
+    "price": "$109",
+    "label": "03 · Both coaches, one checkout",
+    "tagline": "Think like an athlete. Prepare like an athlete.",
+    "blurb": "Bedroom Athlete for how you think. The Blueprint for how you train. One payment gets you both, tied to the email you check out with.",
+    "includes": [
+      { "product": "bedroom-athlete", "text": "The full interactive book: 15 principles, 4 stages and a built-in tool in every chapter." },
+      { "product": "blueprint", "text": "The training app: guided routines, pelvic floor work, blood-flow habits, recovery guidance, progress tracking and Coach Tee AI." }
+    ],
+    "terms": "One-time payment · No subscription · Future updates included for both",
+    "cta": "Get the Complete Coaching Team",
+    "steps": [
+      "Check out once.",
+      "Open The Blueprint and sign in with the same email.",
+      "Open Bedroom Athlete from the access link we email you."
+    ],
+    "decideLink": "See the Complete Coaching Team",
+    "meta": {
+      "title": "The Complete Coaching Team | Coach Tee",
+      "description": "Get both coaches in one payment: Bedroom Athlete, the interactive mindset book, and The Blueprint, the training app. $109 once, no subscription.",
+      "imageAlt": "Coach Tee: Harder erections. Lasting longer. Better sex. Meet your coaching team, Bedroom Athlete and The Blueprint."
+    }
   },
   "products": [
     {

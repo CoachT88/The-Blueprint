@@ -2,14 +2,16 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { sitemap, storePages } from '../tools/sync-site-nav.mjs';
 import {
-    buildAll, renderStorefront, headerHtml, reviewsHtml, reviewMailto, validateReviews, forwarderBlock, AGGREGATE_MIN, TOKENS,
+    buildAll, bundleOf, renderStorefront, teamCheckoutScript, headerHtml, reviewsHtml, reviewMailto, validateReviews, forwarderBlock, AGGREGATE_MIN, TOKENS,
 } from '../tools/build-storefront.mjs';
 
 /**
  * THE STOREFRONT.
  *
- * / is Coach Tee's storefront and sells exactly two products: Bedroom Athlete, the mindset (an interactive book on its own
+ * / is Coach Tee's storefront and, while the Complete Coaching Team is off, sells exactly two products: Bedroom Athlete, the mindset (an interactive book on its own
  * site, free to start reading, $29 for full access) and The Blueprint, the training (an app sold on /blueprint/, $99 once).
  * Both pages share one design system: one dark palette, a red accent for Bedroom Athlete, a blue one for The Blueprint,
  * Barlow and Barlow Condensed served from this site.
@@ -380,10 +382,11 @@ describe('the storefront page', () => {
 });
 
 describe('what is not on sale yet', () => {
-    /* The Complete Coaching Team bundle is a later phase: neither product's fulfilment can deliver both from one payment
-       yet, so a bundle checkout today would take $109 and grant nothing. Its name and price stay off every public file
-       until that phase is approved. No "lifetime" promise: access is one payment, no subscription, updates included. */
-    const PUBLIC = ['index.html', 'blueprint/index.html', 'tools/storefront/products.json', 'tools/og-card.mjs', 'tools/build-storefront.mjs'];
+    /* The Complete Coaching Team is built and off. Bedroom Athlete cannot deliver its half yet, so a bundle checkout today
+       would take $109 and deliver one product. Its name and price stay off every served file until completeTeam.enabled is
+       turned on; only its source, the catalogue and the generator, may name it.
+       No "lifetime" promise: access is one payment, no subscription, updates included. */
+    const PUBLIC = ['index.html', 'blueprint/index.html', 'welcome/index.html', 'sitemap.xml', 'tools/og-card.mjs'];
     const leaks = (t) => [
         [/complete coaching team|complete bedroom athlete system|\bbundle\b/i, 'the bundle'],
         [/\$109\b|\$128\b|save \$19/i, 'the bundle price'],
@@ -392,9 +395,105 @@ describe('what is not on sale yet', () => {
     test('no public file names the bundle, its price, or a lifetime promise', () => {
         for (const f of PUBLIC) expect(leaks(read(f)), f).toEqual([]);
     });
+    test('and the source promises no lifetime access either', () => {
+        for (const f of ['tools/storefront/products.json', 'tools/build-storefront.mjs']) expect(leaks(read(f)), f).not.toContain('a lifetime promise');
+    });
     test('and the check would catch each of them', () => {
         for (const t of ['The Complete Coaching Team', 'only $109', 'Lifetime access']) expect(leaks(t), t).not.toEqual([]);
         expect(leaks('Meet your coaching team. Bedroom Athlete $29, The Blueprint $99.')).toEqual([]);
+    });
+});
+
+describe('the Complete Coaching Team, off', () => {
+    test('THE OFFER IS OFF, and only exactly true would turn it on', () => {
+        expect(data.completeTeam.enabled).toBe(false);
+        for (const enabled of [undefined, null, 'true', 1, 'yes']) {
+            expect(bundleOf({ ...data, completeTeam: { ...data.completeTeam, enabled } }), String(enabled)).toBeNull();
+        }
+    });
+    test('off, the build is what it is with no such offer: same files, same bytes, no /team/ page or sitemap entry', () => {
+        const { completeTeam, ...without } = data;
+        const off = buildAll(data).files, none = buildAll(without).files;
+        expect([...off.keys()]).toEqual(['index.html', 'blueprint/index.html']);
+        for (const [rel, text] of none) expect(off.get(rel), rel).toBe(text);
+        expect(existsSync(path.join(ROOT, 'team'))).toBe(false);
+        expect(storePages()).toEqual(['index.html', 'blueprint/index.html']);
+        expect(sitemap()).toBe(sitemap(without));
+        expect(read('sitemap.xml')).not.toContain('/team/');
+    });
+    test('THE DARK LAUNCH CHANGED NOTHING: the pages are byte for byte those of main at 16ccd66', () => {
+        /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
+           files updates its hash here; turning the offer on deletes this test. */
+        const main = {
+            'index.html': '03fba32e45764ab71c5fe16bf0f24d06ce2a642e906326bc13be12176818537b',
+            'blueprint/index.html': '5d2e7fd8525280e586afbd17d0936e74f1c440e3b92cb837733437cf303d8720',
+            'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
+        };
+        const built = new Map([...buildAll().files, ['sitemap.xml', sitemap()]]);
+        for (const [rel, sha] of Object.entries(main)) {
+            expect(createHash('sha256').update(built.get(rel)).digest('hex'), rel).toBe(sha);
+        }
+    });
+});
+
+describe('the Complete Coaching Team, as it will read once it is on', () => {
+    const on = { ...data, completeTeam: { ...data.completeTeam, enabled: true } };
+    const { files } = buildAll(on);
+    const home = files.get('index.html'), teamPage = files.get('team/index.html');
+    const offer = (src) => src.match(/<div class="bundle">[\s\S]*?<\/ol>[\s\S]*?<\/p>/)[0];
+    test('the home page gains the price, the offer and one link to it, and /blueprint/ gains nothing', () => {
+        expect([...files.keys()]).toEqual(['index.html', 'blueprint/index.html', 'team/index.html']);
+        expect(files.get('blueprint/index.html')).toBe(read('blueprint/index.html'));
+        expect(home).toContain('Bedroom Athlete $29 · The Blueprint $99 · Both together $109 · One-time payments, no subscription');
+        expect(home).toContain('<a class="pbtn" href="/team/">Get the Complete Coaching Team, $109</a>');
+        const which = home.slice(home.indexOf('id="which"'), home.indexOf('class="closing"'));
+        expect([...which.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/', '#complete-team']);
+        /* Both products keep their own cards and their own buttons. */
+        expect(columns(home)).toEqual(columns(read('index.html')));
+        expect(purchaseHrefs(home)).toEqual([BA_URL, BA_URL, '/blueprint/', '/blueprint/', '/team/']);
+        expect(sitemap(on)).toContain('<loc>https://theblueprint.site/team/</loc>');
+    });
+    test('every figure is a price or the arithmetic of the prices: $29 + $99 = $128, less $109, saves $19', () => {
+        expect(bundleOf(on)).toMatchObject({ price: '$109', separately: '$128', saving: '$19' });
+        for (const src of [home, teamPage]) {
+            const t = visible(`<body>${offer(src)}</body>`);
+            expect([...new Set(t.match(/\$\d+/g))].sort()).toEqual(['$109', '$128', '$19', '$29', '$99']);
+        }
+        expect(teamPage.match(/<meta name="description" content="([^"]+)"/)[1]).toContain('$109 once');
+        /* It cannot be priced at or above the two products, or at something that is not a price. */
+        for (const price of ['$128', '$130', '109', '$109.50']) {
+            expect(() => buildAll({ ...on, completeTeam: { ...on.completeTeam, price } }), price).toThrow();
+        }
+    });
+    test('the copy leads with what he gets, promises no outcome and has no em dash', () => {
+        for (const src of [home, teamPage]) {
+            const t = visible(`<body>${offer(src)}</body>`);
+            expect(t.indexOf('Bedroom Athlete for how you think')).toBeLessThan(t.indexOf('$109'));
+            expect(t).not.toMatch(/\u2014|guarantee|proven|permanent|lifetime|most popular|%/i);
+        }
+    });
+    test('/team/ is a public page of its own: canonical, one h1, one stylesheet, nothing loaded from elsewhere', () => {
+        expect(teamPage).toContain('<link rel="canonical" href="https://theblueprint.site/team/">');
+        expect(teamPage.match(/<h1[\s>]/g)).toHaveLength(1);
+        expect(style(teamPage)).toHaveLength(1);
+        expect(teamPage).not.toMatch(/<script[^>]+src=|<link[^>]+rel=["']?stylesheet|url\(\s*["']?https?:/i);
+        for (const src of [home, teamPage]) {
+            const css = style(src).join('\n');
+            const declared = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));
+            expect([...css.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)].map((m) => m[1]).filter((v) => !declared.has(v))).toEqual([]);
+        }
+    });
+    test('its checkout is the Blueprint page\'s own script, calling the bundle endpoint at the bundle price', () => {
+        const script = teamPage.match(/<script>([\s\S]*?)<\/script>/)[1];
+        expect(() => new Function(script)).not.toThrow();
+        expect(script).toContain("fetch('/api/create-team-checkout-session', { method: 'POST', headers: headers })");
+        expect(script).not.toMatch(/'\/api\/create-checkout-session'|\$99|Start The Blueprint/);
+        expect(script).toContain("var PRICE_LABEL = '$109';");
+        expect(script.slice(0, script.indexOf("onsite.addEventListener('click'")), 'Stripe is contacted before a click').not.toMatch(/loadStripe\(\);/);
+        for (const [, id] of script.matchAll(/getElementById\('([^']+)'\)/g)) expect(teamPage, id).toContain(`id="${id}"`);
+        /* If that script changes shape, the build stops rather than selling the wrong product. */
+        const page = read('blueprint/index.html');
+        expect(() => teamCheckoutScript(page.replace("fetch('/api/create-checkout-session'", "fetch('/api/other'"), bundleOf(on))).toThrow(/exactly one/);
     });
 });
 

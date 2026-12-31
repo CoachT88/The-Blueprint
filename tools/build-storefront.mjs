@@ -9,6 +9,7 @@
  *                    tools/storefront/reviews.json    reviews approved for publication
  * Written:           index.html                       the storefront
  *                    blueprint/index.html             only the marked blocks: shared styles, header, reviews, footer links
+ *                    team/index.html                  both products together, and ONLY while completeTeam.enabled is true
  *
  * WHY GENERATED. Every page here is self-contained (one inline <style>, no external stylesheet, no font CDN, no script
  * to render it), because a man reading about sexual health should not have his visit announced to anybody's CDN, and
@@ -23,7 +24,7 @@
  * a server. Coach Tee reads each one and, only with the sender's permission, adds it to reviews.json. A review is never
  * labelled a verified purchase here because nothing here verifies one.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -394,6 +395,144 @@ p{text-wrap:pretty}
   .prod-close .pbtn{max-width:none}
 }`;
 
+/* ── both products together ──────────────────────────────────────────────────────────────────────────────────────
+   Off by default. With completeTeam.enabled anything but true, bundleOf returns null, every use below adds nothing, and
+   the storefront is byte for byte what it is without the block (tests/storefront.test.js holds that). */
+const dollars = (s) => {
+  const m = /^\$(\d+)$/.exec(s);
+  if (!m) throw new Error(`"${s}" is not a whole-dollar price`);
+  return Number(m[1]);
+};
+const REQUIRED_TEAM = ['title', 'price', 'label', 'tagline', 'blurb', 'includes', 'terms', 'cta', 'steps', 'decideLink', 'meta'];
+
+/** The offer with its two products and its arithmetic, or null while it is off. */
+export function bundleOf(data) {
+  const team = data.completeTeam;
+  if (!team || team.enabled !== true) return null;
+  for (const k of REQUIRED_TEAM) if (!team[k]) throw new Error(`completeTeam.${k} is missing`);
+  const includes = team.includes.map((i) => {
+    const product = data.products.find((p) => p.slug === i.product);
+    if (!product) throw new Error(`completeTeam: unknown product "${i.product}"`);
+    return { ...i, product };
+  });
+  const separately = includes.reduce((sum, i) => sum + dollars(i.product.price), 0);
+  const saving = separately - dollars(team.price);
+  if (saving <= 0) throw new Error('completeTeam: the price saves nothing over buying the products separately');
+  return { ...team, includes, separately: `$${separately}`, saving: `$${saving}` };
+}
+
+const TEAM_CSS = `
+.bundle{overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
+.bundle::before{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--mindset) 50%,var(--training) 50%)}
+.bundle .card-label{color:var(--fg-2)}
+.bundle h2{font-size:clamp(32px,4.4vw,48px)}
+.bundle .card-blurb{margin:12px 0 0}
+.bundle-head,.bundle-buy{padding:22px 20px}
+.bundle-in{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.bundle-in li{--accent:var(--training);display:grid;gap:4px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--r-btn)}
+.bundle-in li.mindset{--accent:var(--mindset)}
+.bundle-in b{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.1;text-transform:uppercase}
+.bundle-in span{font-size:16px;line-height:1.45;color:var(--fg-2)}
+.bundle-buy{display:grid;gap:14px;align-content:start;border-top:1px solid var(--line)}
+.bundle-price{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.bundle-price s{font-family:var(--display);font-weight:700;font-size:22px;line-height:1;color:var(--fg-2)}
+.bundle-price b{font-family:var(--display);font-weight:800;font-size:52px;line-height:1;color:var(--fg)}
+.bundle-price span{font-size:16px;font-weight:700;color:var(--fg)}
+.bundle-note{margin:0;font-size:15px;line-height:1.45;color:var(--fg-2)}
+.bundle .pbtn{background:linear-gradient(90deg,var(--mindset),var(--training))}
+.bundle .pbtn:hover{background:linear-gradient(90deg,var(--mindset-hover),var(--training-hover))}
+.bundle-steps{margin:4px 0 0;padding-left:22px;display:grid;gap:8px;font-size:16px;line-height:1.4;color:var(--fg-2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (min-width:560px){.bundle-head,.bundle-buy{padding:26px}}
+@media (min-width:860px){.bundle-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.bundle-buy{margin:26px 0;padding:0 26px;border-top:0;border-left:1px solid var(--line)}}`;
+
+/** The offer itself, the same card on the storefront and on /team/. `buy` is the button, and whatever it needs. */
+function bundleHtml(team, { heading, buy }) {
+  const singles = team.includes.map((i) => `${i.product.title} ${i.product.price}`).join(', ');
+  return `      <div class="bundle">
+        <div class="bundle-cols">
+          <div class="bundle-head">
+            <p class="card-label">${esc(team.label)}</p>
+            <${heading} id="team-offer-h">${esc(team.title)}</${heading}>
+            <p class="card-tag">${esc(team.tagline)}</p>
+            <p class="card-blurb">${esc(team.blurb)}</p>
+            <ul class="bundle-in">
+${team.includes.map((i) => `              <li class="${escAttr(i.product.accent)}"><b>${esc(i.product.title)}</b><span>${esc(i.text)}</span></li>`).join('\n')}
+            </ul>
+          </div>
+          <div class="bundle-buy">
+            <p class="bundle-price"><s><span class="sr">Bought separately: </span>${esc(team.separately)}</s> <b>${esc(team.price)}</b> <span>You save ${esc(team.saving)} over buying them separately</span></p>
+            <p class="bundle-note">${esc(team.terms)}</p>
+${buy}
+            <ol class="bundle-steps" aria-label="How it unlocks">
+${team.steps.map((s) => `              <li>${esc(s)}</li>`).join('\n')}
+            </ol>
+            <p class="bundle-note">Already have one of them? You can add the other on its own: ${esc(singles)}.</p>
+          </div>
+        </div>
+      </div>`;
+}
+
+const teamOfferHtml = (team) => `
+  <section class="sec" id="complete-team" aria-labelledby="team-offer-h">
+    <div class="wrap">
+${bundleHtml(team, { heading: 'h2', buy: `            <a class="pbtn" href="/team/">${esc(team.cta)}, ${esc(team.price)}</a>` })}
+    </div>
+  </section>`;
+
+/* THE CHECKOUT SCRIPT IS /blueprint/'s OWN, with its endpoint and its button text changed. It carries the publishable key,
+   the rule that Stripe is contacted on a click and never on page load, and what happens when checkout fails; a second copy
+   would drift from it. Each replacement must match exactly once or the build stops. */
+export function teamCheckoutScript(blueprintPage, team) {
+  const block = [...blueprintPage.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).filter((s) => s.includes('initEmbeddedCheckout'));
+  if (block.length !== 1) throw new Error('blueprint/index.html: expected exactly one checkout script');
+  let out = block[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n+/g, '\n').trim();
+  for (const [from, to] of [
+    ["fetch('/api/create-checkout-session'", "fetch('/api/create-team-checkout-session'"],
+    ["var PRICE_LABEL = '$99';", `var PRICE_LABEL = '${team.price}';`],
+    ["var BUY_TEXT = 'Start The Blueprint, ' + PRICE_LABEL;", `var BUY_TEXT = '${team.cta}, ' + PRICE_LABEL;`],
+  ]) {
+    if (out.split(from).length !== 2) throw new Error(`blueprint/index.html: the checkout script no longer has exactly one ${from}`);
+    out = out.replace(from, () => to);
+  }
+  return `<script>\n${out}\n</script>`;
+}
+
+/** /team/: the offer with its checkout. Built only while the offer is on. */
+export function renderTeamPage(data, blueprintPage) {
+  const team = bundleOf(data);
+  const contact = (subject) => `<a href="mailto:${escAttr(data.brand.contactEmail)}?subject=${encodeURIComponent(subject)}">${esc(data.brand.contactEmail)}</a>`;
+  /* The ids are the ones the checkout script looks for. */
+  const buy = `            <button class="pbtn" id="buy-onsite" type="button" hidden></button>
+            <p class="bundle-note" id="buy-note-onsite" hidden>Pay here with Apple&nbsp;Pay, Google&nbsp;Pay or a card. Card charges generally appear as COACH TEE on statements; banks may format the name differently.</p>
+            <noscript><p class="bundle-note">Checkout needs JavaScript. If you would rather not enable it, email ${contact(team.title)} and a real person will set you up.</p></noscript>
+            <p class="bundle-note" id="checkout-error" role="alert" hidden>Checkout could not start, and you have not been charged. <strong id="checkout-diagnostic"></strong> Try again, or email ${contact(`${team.title} checkout`)} and a real person will take your order by hand. Include the message above if there is one.</p>`;
+  const body = `${headerHtml(data)}
+<main>
+  <section class="sec" id="get" aria-labelledby="team-offer-h">
+    <div class="wrap">
+${bundleHtml(team, { heading: 'h1', buy })}
+      <div id="checkout-mount" hidden></div>
+    </div>
+  </section>
+</main>
+${footerHtml(data)}
+${teamCheckoutScript(blueprintPage, team)}`;
+  return pageShell({
+    meta: head({ ...team.meta, canonical: `${ORIGIN}/team/`, image: '/img/og-store.jpg' }),
+    extraHead: FONT_PRELOADS,
+    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}${TEAM_CSS}
+.bundle h1{font-size:clamp(32px,4.4vw,48px)}
+button.pbtn{width:100%;border:0;font-family:inherit;cursor:pointer}
+button.pbtn:disabled{cursor:default;opacity:.7}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+[hidden]{display:none!important}
+#checkout-mount{min-height:320px;margin-top:24px}
+${sharedCssBlock()}`,
+    body,
+  });
+}
+
 function pageShell({ meta, css, body, extraHead = '' }) {
   return `<!doctype html>
 <html lang="en">
@@ -459,12 +598,13 @@ ${paras(p.closingLines, '              ')}
         </article>`;
 }
 
-function decideHtml(brand, products) {
+function decideHtml(brand, products, team) {
   const bySlug = Object.fromEntries(products.map((p) => [p.slug, p]));
   const groups = brand.decide.map((g) => {
     const p = g.product ? bySlug[g.product] : null;
     if (g.product && !p) throw new Error(`decide: unknown product "${g.product}"`);
-    const link = p ? `\n          <a href="${escAttr(productHref(p))}"><span aria-hidden="true">→</span> ${esc(p.cta)}</a>` : '';
+    const link = p ? `\n          <a href="${escAttr(productHref(p))}"><span aria-hidden="true">→</span> ${esc(p.cta)}</a>`
+      : team ? `\n          <a href="#complete-team"><span aria-hidden="true">→</span> ${esc(team.decideLink)}</a>` : '';
     return `        <li class="${p ? escAttr(p.accent) : 'both'}">
           <h3>${esc(g.title)}</h3>
           <ul>
@@ -495,6 +635,8 @@ export function renderStorefront(data) {
     if (!Array.isArray(p.priceLines) || !p.priceLines.length) throw new Error(`${p.slug}: priceLines must list the lines beside the price, each shown on its own line`);
     for (const k of REQUIRED_PRODUCT) if (p[k] === undefined || p[k] === '') throw new Error(`${p.slug}: ${k} is missing`);
   }
+  const team = bundleOf(data);
+  const priceNote = team ? brand.priceNote.replace(' · One-time', ` · Both together ${team.price} · One-time`) : brand.priceNote;
   const canonical = `${ORIGIN}/`;
   const meta = head({ ...brand.meta, canonical, image: '/img/og-store.jpg' });
   const body = `${HEADER_MARK[0]}\n${headerHtml(data)}\n${HEADER_MARK[1]}
@@ -505,7 +647,7 @@ export function renderStorefront(data) {
     <h1 id="hero-h">${esc(brand.heading)}</h1>
     <p class="lede">${esc(brand.intro)}</p>
     <a class="jump" href="#team">${esc(brand.jump)} <span aria-hidden="true">↓</span></a>
-    <p class="price-note">${esc(brand.priceNote)}</p>
+    <p class="price-note">${esc(priceNote)}</p>
   </section>
   <section class="sec" id="story" aria-labelledby="story-h">
     <div class="wrap">
@@ -546,8 +688,8 @@ ${productNavHtml(products)}
 ${products.map(productHtml).join('\n')}
       </div>
     </div>
-  </section>
-${decideHtml(brand, products)}
+  </section>${team ? teamOfferHtml(team) : ''}
+${decideHtml(brand, products, team)}
   <section class="closing" aria-labelledby="closing-h">
     <div class="wrap">
       <h2 id="closing-h">${esc(brand.closingHeading)}</h2>
@@ -560,7 +702,7 @@ ${footerHtml(data)}`;
   return pageShell({
     meta,
     extraHead: `${forwarderBlock()}\n${GET_REDIRECT}\n${FONT_PRELOADS}`,
-    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}\n${sharedCssBlock()}`,
+    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}${team ? TEAM_CSS : ''}\n${sharedCssBlock()}`,
     body,
   });
 }
@@ -583,13 +725,15 @@ export function applyToBlueprintPage(src, data, reviews) {
   return out;
 }
 
-export function buildAll() {
-  const data = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
+const TEAM_PAGE = 'team/index.html';
+
+export function buildAll(data = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'))) {
   const reviews = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/reviews.json'), 'utf8'));
   validateReviews(reviews, data.products);
   const files = new Map();
   files.set('index.html', renderStorefront(data));
   files.set('blueprint/index.html', applyToBlueprintPage(readFileSync(path.join(ROOT, 'blueprint/index.html'), 'utf8'), data, reviews));
+  if (bundleOf(data)) files.set(TEAM_PAGE, renderTeamPage(data, files.get('blueprint/index.html')));
   return { files, data, reviews };
 }
 
@@ -604,6 +748,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     drift++;
     if (check) console.log(`DRIFT ${rel}`);
     else { mkdirSync(path.dirname(abs), { recursive: true }); writeFileSync(abs, text); console.log(`wrote ${rel}`); }
+  }
+  /* Switching the offer off takes its page with it: a leftover /team/ would still be served. */
+  if (!files.has(TEAM_PAGE) && existsSync(path.join(ROOT, TEAM_PAGE))) {
+    drift++;
+    if (check) console.log(`DRIFT ${TEAM_PAGE} (the offer is off)`);
+    else { rmSync(path.join(ROOT, 'team'), { recursive: true }); console.log(`removed ${TEAM_PAGE}`); }
   }
   if (check && drift) process.exit(1);
   if (!drift) console.log('storefront is up to date');

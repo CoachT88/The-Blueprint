@@ -86,6 +86,17 @@ describe('the advertised price and the purchase path agree', () => {
         expect(widget, `pages with a Ko-fi widget: ${widget.join(', ')}`).toEqual([]);
     });
 
+    test('WHILE THE COMPLETE COACHING TEAM IS OFF, NO PAGE LEADS TO ITS CHECKOUT', () => {
+        /* Its price is on no page and its endpoint is closed, so a way in
+           would be a purchase path with nothing behind it. */
+        const { completeTeam } = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
+        expect(completeTeam.enabled).toBe(false);
+        expect(pages).not.toContain('team/index.html');
+        const leading = pages.filter((p) => /create-team-checkout-session|(?:href|location)\s*=\s*["'][^"']*\/team\//
+            .test(readFileSync(path.join(ROOT, p), 'utf8')));
+        expect(leading).toEqual([]);
+    });
+
     test('the in-app buy link points at this site, not a processor', () => {
         /* app/index.html used to hold the Ko-fi URL directly, so an existing
            member upgrading from inside the app took a different path from a
