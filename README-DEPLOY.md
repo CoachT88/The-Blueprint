@@ -78,10 +78,16 @@ or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe 
 disables takes the checkout down with it. The log line says which condition failed (variable names
 only). A positive endpoint answer is cached for 60 seconds; a negative one never is.
 
-**Recommended: subscribe the endpoint to `charge.dispute.funds_withdrawn` as well.** An inquiry
-(`charge.dispute.created` with a `warning_` status) moves no money and does not end access. If one
-becomes a chargeback, `funds_withdrawn` is the event that says the money has gone and ends access then;
-without it, access ends only when the dispute closes as lost. Checkout does not require this event.
+**Dispute handling needs the Blueprint endpoint subscribed to three events.** Checkout and the launch
+tools do not check for them, so confirm them in Stripe → Webhooks → the endpoint:
+
+- `charge.dispute.created` ends access when a chargeback opens. An inquiry (a `warning_` status) moves
+  no money and leaves access alone. Without this event a chargeback is noticed later, by the two below.
+- `charge.dispute.funds_withdrawn` ends access when an inquiry becomes a chargeback and the money is
+  taken. Without it, that access ends only when the dispute closes as lost.
+- `charge.dispute.closed` restores access when a dispute is won and ends it when one is lost. Without
+  it, a buyer who wins is not let back in, and an inquiry that becomes a chargeback, with
+  `funds_withdrawn` missing too, never ends access.
 
 **Checkout is immediate card payments only.** Each session this endpoint creates is limited to
 `card` (Apple Pay and Google Pay are card) with Link switched off for that session. The account's

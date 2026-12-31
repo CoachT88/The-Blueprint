@@ -132,8 +132,8 @@ const sbHeaders = (env, extra = {}) => ({
  *                       writes the same row
  *   attachUid PATCH     filtered user_id=is.null and revoked_at=is.null, so
  *                       a repeat matches nothing
- *   purchases PATCH     sets the same status; only resolved_at drifts, which
- *                       is a timestamp nothing branches on
+ *   purchases PATCH     sets the same status; only resolved_at drifts, and
+ *                       only whether it is set is ever read, never its value
  *   revoke_if_unpaid    recomputes the whole decision from the ledger, so
  *                       calling it twice reaches the same verdict
  *   restore_if_paid     filtered revoked_at is not null, so a repeat matches
@@ -221,9 +221,9 @@ async function failEvent(env, id, message) {
 }
 
 /** The ledger row for one transaction reference, or null. */
-async function findPurchase(env, ref) {
+async function findPurchase(env, ref, extra = '') {
   const q = `provider=eq.stripe&provider_ref=eq.${encodeURIComponent(ref)}`
-    + '&select=id,status,email';
+    + `&select=id,status,email${extra}`;
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases?${q}`,
     { headers: sbHeaders(env) });
   if (!res.ok) throw new Error(`purchases read failed: ${res.status}`);
@@ -389,15 +389,27 @@ async function findSoleAuthUser(env, email) {
  *   email     the address on the row that was moved, or on the refunded row
  *             that was left alone; null when unknown or when nothing matched
  *   refunded  true when the row was left alone because it is refunded
+ *   won       true when a late withdrawal left it alone, as below
+ *
+ * A WITHDRAWAL REPORTED AFTER THE WIN IS OLD NEWS. Stripe can deliver or
+ * retry charge.dispute.funds_withdrawn after the dispute it belongs to was
+ * won, and marking the row disputed then would lock out a buyer who won, with
+ * no later event to let them back in. So with `withdrawal` a paid row moves
+ * only if resolved_at is null. A completion leaves it null and only a win
+ * writes paid with it set. An opened or lost dispute is not held to this, so
+ * a second dispute on the same payment still ends access.
  *
  * A filtered update that matched nothing cannot say why, so the row is read
  * on that path only. Any other row that read finds was written a moment ago
  * and is reported as no match: a dispute's own insert then conflicts and
  * settles it, and a win logs it for review.
  */
-async function resolvePurchase(env, ref, status) {
+async function resolvePurchase(env, ref, status, withdrawal = false) {
+  const from = withdrawal
+    ? '&or=(status.eq.disputed,and(status.eq.paid,resolved_at.is.null))'
+    : '&status=in.(paid,disputed)';
   const q = `provider=eq.stripe&provider_ref=eq.${encodeURIComponent(ref)}`
-    + (status === 'refunded' ? '' : '&status=in.(paid,disputed)');
+    + (status === 'refunded' ? '' : from);
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases?${q}`, {
     method: 'PATCH',
     headers: sbHeaders(env, { Prefer: 'return=representation' }),
@@ -408,12 +420,17 @@ async function resolvePurchase(env, ref, status) {
   if (Array.isArray(rows) && rows.length) return { email: rows[0].email, refunded: false };
   if (status === 'refunded') return { email: null, refunded: false };
 
-  const existing = await findPurchase(env, ref);
+  const existing = await findPurchase(env, ref, withdrawal ? ',resolved_at' : '');
   const refunded = Boolean(existing) && existing.status === 'refunded';
   if (refunded) {
     console.log(`Stripe: ${ref} is already fully refunded, so it was not marked ${status}`);
   }
-  return { email: refunded ? existing.email : null, refunded };
+  const won = withdrawal && Boolean(existing) && existing.status === 'paid'
+    && Boolean(existing.resolved_at);
+  if (won) {
+    console.log(`Stripe: the dispute on ${ref} was already won, so a late withdrawal changed nothing`);
+  }
+  return { email: refunded ? existing.email : null, refunded, won };
 }
 
 const rpc = async (env, fn, args) => {
@@ -500,9 +517,10 @@ async function revokeIfNoLongerPaid(env, email) {
  * has not written the member yet. Finishing would let it grant access after
  * this event is done, so it throws and Stripe's retry revokes.
  */
-async function resolveRacedCompletion(env, ref, status, cause) {
-  const { email, refunded } = await resolvePurchase(env, ref, status);
+async function resolveRacedCompletion(env, ref, status, cause, withdrawal = false) {
+  const { email, refunded, won } = await resolvePurchase(env, ref, status, withdrawal);
   if (refunded) return `${cause} on a refunded purchase, nothing changed`;
+  if (won) return 'withdrawal for a dispute already won, nothing changed';
   if (!email) return null;
   const outcome = await describeRevocation(env, email, cause);
   if (outcome === `${cause}, no entitlement found`) {
@@ -707,9 +725,10 @@ const sessionEmail = (s) =>
  * withdrawn, and a dispute lost. They describe one fact and may all arrive,
  * so each is a repeat of the others.
  */
-async function disputeTookTheMoney(env, obj, ref) {
-  const { email, refunded } = await resolvePurchase(env, ref, 'disputed');
+async function disputeTookTheMoney(env, obj, ref, withdrawal = false) {
+  const { email, refunded, won } = await resolvePurchase(env, ref, 'disputed', withdrawal);
   if (refunded) return 'dispute on a refunded purchase, nothing changed';
+  if (won) return 'withdrawal for a dispute already won, nothing changed';
   if (!email) {
     const ours = await paymentIntentBoughtOurPrice(env, ref);
     if (!ours.ok) {
@@ -722,7 +741,7 @@ async function disputeTookTheMoney(env, obj, ref) {
       currency: String(obj.currency || '').toLowerCase() || null,
     });
     const raced = noted ? null
-      : await resolveRacedCompletion(env, ref, 'disputed', 'dispute');
+      : await resolveRacedCompletion(env, ref, 'disputed', 'dispute', withdrawal);
     if (raced) return raced;
     console.error('Stripe: dispute arrived before its completion;'
       + ` recorded against ${ref} so the completion cannot grant access`
@@ -953,7 +972,8 @@ export async function onRequestPost({ request, env }) {
           return finish('inquiry, access kept');
         }
         if (!ref) return finish('dispute without a reference');
-        return finish(await disputeTookTheMoney(env, obj, ref));
+        return finish(await disputeTookTheMoney(env, obj, ref,
+          event.type === 'charge.dispute.funds_withdrawn'));
       }
 
       case 'charge.dispute.closed': {
