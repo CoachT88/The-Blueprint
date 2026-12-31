@@ -14,6 +14,9 @@
 //                              products and receives one
 //   STRIPE_TEAM_PRICE_ID     - the bundle's Price object
 //   STRIPE_TEAM_PRICE_CENTS  - what that Price charges, e.g. 10900
+//   COMPLETE_TEAM_PARTNER_WEBHOOK_URL
+//                            - the exact https URL of Bedroom Athlete's own
+//                              Stripe webhook endpoint. See partnerCanFulfil
 
 import {
   json, identifyBuyer, fulfilmentConfig, webhookEndpointEnabled,
@@ -24,6 +27,68 @@ const unavailable = (why) => {
   console.error(`Stripe: REFUSING TO OPEN THE TEAM CHECKOUT, ${why}.`);
   return json({ error: 'Checkout is unavailable right now.' }, 503);
 };
+
+/* What Bedroom Athlete has to hear about to deliver its half and to take it
+   back again. */
+const PARTNER_EVENTS = ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created'];
+
+/** The configured partner endpoint, or null unless it is an https URL. */
+function partnerWebhookUrl(env) {
+  const url = String(env.COMPLETE_TEAM_PARTNER_WEBHOOK_URL ?? '').trim();
+  try {
+    return new URL(url).protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/* A cache of its own. The $99 checkout's remembers that The Blueprint's
+   endpoint passed, which says nothing about this one. As there, a pass is kept
+   for a minute and a refusal never is. It belongs to the URL that passed. */
+const PARTNER_OK_MS = 60 * 1000;
+let partnerOk = { url: null, until: 0 };
+
+/**
+ * CAN BEDROOM ATHLETE DELIVER ITS HALF?
+ *
+ * webhookEndpointEnabled vouches for The Blueprint only. The other product is
+ * unlocked by another Worker, on its own endpoint on the same Stripe account,
+ * and if that endpoint is missing or disabled a buyer pays for two products
+ * and receives one. So Stripe must hold an ENABLED endpoint at exactly the
+ * configured URL that receives every event in PARTNER_EVENTS.
+ */
+async function partnerCanFulfil(env, url) {
+  if (partnerOk.url === url && Date.now() < partnerOk.until) return { ok: true };
+  let endpoints;
+  try {
+    const res = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
+      headers: {
+        Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+        ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
+      },
+    });
+    if (!res.ok) return { ok: false, why: `Stripe answered ${res.status} when listing webhook endpoints for the partner check` };
+    endpoints = (await res.json()).data;
+  } catch (e) {
+    return { ok: false, why: `could not read Stripe's webhook endpoints for the partner check (${e.message})` };
+  }
+  if (!Array.isArray(endpoints)) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list for the partner check' };
+
+  const here = endpoints.filter(ep => ep && ep.url === url);
+  if (!here.length) return { ok: false, why: 'Stripe has no webhook endpoint at COMPLETE_TEAM_PARTNER_WEBHOOK_URL' };
+  const enabled = here.filter(ep => ep.status === 'enabled');
+  if (!enabled.length) return { ok: false, why: 'the webhook endpoint at COMPLETE_TEAM_PARTNER_WEBHOOK_URL is not enabled' };
+  /* One endpoint has to receive them all. */
+  const unheard = enabled.map((ep) => {
+    const events = Array.isArray(ep.enabled_events) ? ep.enabled_events : [];
+    return events.includes('*') ? [] : PARTNER_EVENTS.filter(e => !events.includes(e));
+  });
+  if (unheard.every(missing => missing.length)) {
+    return { ok: false, why: `the webhook endpoint at COMPLETE_TEAM_PARTNER_WEBHOOK_URL does not receive ${unheard[0].join(', ')}` };
+  }
+  partnerOk = { url, until: Date.now() + PARTNER_OK_MS };
+  return { ok: true };
+}
 
 export async function onRequestPost({ request, env }) {
   if (env.COMPLETE_TEAM_ENABLED !== 'true') return unavailable('COMPLETE_TEAM_ENABLED is not "true"');
@@ -36,15 +101,25 @@ export async function onRequestPost({ request, env }) {
     return unavailable('STRIPE_TEAM_PRICE_ID is the standalone Price');
   }
 
+  const partnerUrl = partnerWebhookUrl(env);
+  if (!partnerUrl) return unavailable('COMPLETE_TEAM_PARTNER_WEBHOOK_URL is not set to an https URL');
+
   const config = fulfilmentConfig(env);
   if (!config.ok) return unavailable(config.why);
   const endpoint = await webhookEndpointEnabled(env, request);
   if (!endpoint.ok) return unavailable(endpoint.why);
+  const partner = await partnerCanFulfil(env, partnerUrl);
+  if (!partner.ok) return unavailable(partner.why);
 
   /* The standalone's own pre-flight, pointed at this Price. */
-  const price = await priceMatchesConfig({
-    ...env, STRIPE_PRICE_ID: env.STRIPE_TEAM_PRICE_ID, STRIPE_PRICE_CENTS: env.STRIPE_TEAM_PRICE_CENTS,
-  });
+  let price;
+  try {
+    price = await priceMatchesConfig({
+      ...env, STRIPE_PRICE_ID: env.STRIPE_TEAM_PRICE_ID, STRIPE_PRICE_CENTS: env.STRIPE_TEAM_PRICE_CENTS,
+    });
+  } catch (e) {
+    return unavailable(`could not reach Stripe to check the Price (${e.message})`);
+  }
   if (!price.ok) return unavailable(price.why.replace('STRIPE_PRICE_CENTS', 'STRIPE_TEAM_PRICE_CENTS'));
 
   const { uid, email } = await identifyBuyer(request, env);
@@ -70,3 +145,6 @@ export async function onRequestPost({ request, env }) {
 
   return openCardOnlySession(env, form, { uid, email });
 }
+
+/* Exported for tests. The handler above is what runs in production. */
+export const __test = { forgetPartnerCheck: () => { partnerOk = { url: null, until: 0 }; } };

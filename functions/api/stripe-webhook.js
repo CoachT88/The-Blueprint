@@ -150,6 +150,14 @@ export function productRegistry(env) {
 export const itemForPrice = (env, priceId) =>
   (priceId && productRegistry(env).find(i => i.priceId === priceId)) || null;
 
+/**
+ * The bundle's Price is configured and its amount is not, or is not a number.
+ * Nothing about a bundle can be checked in that state, and "not this product"
+ * would be a final answer to somebody who has paid. sessionBoughtOurPrice
+ * throws for a bundle instead, so Stripe keeps resending until it is fixed.
+ */
+const isUnpricedBundle = (item) => item.ledgerProduct !== null && item.cents === null;
+
 /* ── Supabase, service role ──────────────────────────────────────────────── */
 
 const sbHeaders = (env, extra = {}) => ({
@@ -655,7 +663,8 @@ async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
      the whole list (has_more false), at least one item, and every item with a
      price id and an integer quantity. Anything less is a failure to check,
      thrown so the event is retried. The purchase path keeps its existing
-     behaviour; strict is not passed there. */
+     behaviour; strict is passed there only to look for an unpriced bundle,
+     where a "no" is just as final. */
   if (strict) {
     if (body.has_more !== false) throw new Error('line_items answer was incomplete: has_more was not false');
     if (items.length === 0) throw new Error('line_items answer listed no items');
@@ -674,6 +683,10 @@ async function sessionBoughtOurPrice(env, sessionId, { strict = false } = {}) {
   }
   if (items[0].quantity !== 1) {
     return { ok: false, why: `quantity was ${items[0].quantity}, expected 1` };
+  }
+  if (isUnpricedBundle(item)) {
+    throw new Error('STRIPE_TEAM_PRICE_CENTS is not configured, so this bundle payment cannot be checked;'
+      + ' set it and Stripe\'s next retry will be processed');
   }
   return { ok: true, item };
 }
@@ -929,6 +942,12 @@ export async function onRequestPost({ request, env }) {
       case 'checkout.session.completed': {
         const reason = notAPurchase(obj, env);
         if (reason) {
+          /* Without the bundle's amount, a paid bundle looks like any other
+             product's sale. Ask what was bought: this throws if it was one. */
+          if (productRegistry(env).some(isUnpricedBundle)
+              && obj.mode === 'payment' && obj.payment_status === 'paid') {
+            await sessionBoughtOurPrice(env, obj.id, { strict: true });
+          }
           /* Verified as genuinely from Stripe, and not a purchase of this
              product. Logged at error level because if a real purchase ever
              lands here that line is the only thing that will say so. */

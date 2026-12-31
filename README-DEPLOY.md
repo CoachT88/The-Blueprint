@@ -56,8 +56,9 @@ Same place, same Worker. These are what the launch added.
 | `STRIPE_RETURN_URL` | Optional | `/api/create-checkout-session` | Defaults to `https://theblueprint.site/welcome/?session_id={CHECKOUT_SESSION_ID}` |
 | `STRIPE_CHECKOUT_OPEN` | **Secret** | `/api/create-checkout-session` | Exactly `true` opens checkout to the public. **Unset, blank or anything else keeps it closed**, whatever else is configured. Set it last, after a live payment has been seen to grant access. A private first payment can go through a Stripe Payment Link for the same Price (the webhook identifies the product by its Price, not by how the session was created). A hosted link offers the account's default payment methods, so pay that test by card, keep the link unshared, and deactivate it afterwards |
 | `STRIPE_TEAM_PRICE_ID` | Secret | team checkout, checkout status, webhook | The bundle's Price object (The Blueprint plus Bedroom Athlete). Unset means there is no bundle. The webhook grants, refunds and disputes the bundle by this id. **Once one bundle has been sold, never unset it, even after closing the bundle's checkout:** a refund that arrives before its completion, or a dispute later won, would be treated as another product's |
-| `STRIPE_TEAM_PRICE_CENTS` | Secret | same | What that Price charges, `10900` for $109. Three things must agree: this, the Stripe Price, and `completeTeam.price` in `tools/storefront/products.json`. Same rule: never unset it after a sale |
+| `STRIPE_TEAM_PRICE_CENTS` | Secret | same | What that Price charges, `10900` for $109. Three things must agree: this, the Stripe Price, and `completeTeam.price` in `tools/storefront/products.json`. Same rule: never unset it after a sale. While it is missing or not a number, the webhook answers 500 to a bundle payment, and to a bundle refund or dispute it still has to identify, so Stripe keeps resending them; fix the value and the next retry is processed |
 | `COMPLETE_TEAM_ENABLED` | Secret | `/api/create-team-checkout-session` | Exactly `true`, lower case, opens the bundle's checkout. Unset or anything else answers 503. **Do not set it until Bedroom Athlete recognises the bundle Price**, or a buyer pays for two products and receives one |
+| `COMPLETE_TEAM_PARTNER_WEBHOOK_URL` | Secret | `/api/create-team-checkout-session` | The exact `https` URL of Bedroom Athlete's own Stripe webhook endpoint, copied from the Stripe dashboard (never this site's endpoint). **This is what keeps the bundle from selling when the partner endpoint is missing or disabled:** the checkout answers 503 unless Stripe holds an enabled endpoint at exactly this URL that receives `checkout.session.completed`, `charge.refunded` and `charge.dispute.created`, or `*`. A pass is remembered for 60 seconds. It cannot tell whether Bedroom Athlete's code recognises the bundle Price, so the rule above still applies |
 
 **After every deploy, and before enabling a webhook endpoint in Stripe:**
 `node tools/launch/check-stripe-config.mjs` (add `--base URL --mode test` for a test Worker). It is
@@ -113,12 +114,15 @@ Worker's variables cannot change.
 
 **To open it, in this order:** Bedroom Athlete recognises the bundle Price and is deployed; apply
 `supabase/migrations/20261231090000_purchase_product.sql`; set `STRIPE_TEAM_PRICE_ID` and
-`STRIPE_TEAM_PRICE_CENTS`; set `COMPLETE_TEAM_ENABLED`; then a PR that sets `completeTeam.enabled` to
+`STRIPE_TEAM_PRICE_CENTS`; set `COMPLETE_TEAM_PARTNER_WEBHOOK_URL`, with that endpoint enabled in
+Stripe; set `COMPLETE_TEAM_ENABLED`; then a PR that sets `completeTeam.enabled` to
 `true` and runs `node tools/build-storefront.mjs` and `node tools/sync-site-nav.mjs`.
 
 **To close it:** unset `COMPLETE_TEAM_ENABLED` (the checkout answers 503 at once), then a PR that sets
 `completeTeam.enabled` back to `false` and runs the same two commands, which removes the card, `/team/`
-and its sitemap entry. Leave the two Price variables set. Existing buyers keep access.
+and its sitemap entry. Only then may `COMPLETE_TEAM_PARTNER_WEBHOOK_URL` be unset; leaving it is
+harmless. Leave the two Price variables set, and leave Bedroom Athlete's endpoint enabled in Stripe:
+refunds and disputes of bundles already sold still go to it. Existing buyers keep access.
 
 The browser never sees any of these. The publishable `pk_live_` key in
 `index.html` is public by design and can do nothing on its own.
