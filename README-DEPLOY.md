@@ -104,6 +104,64 @@ session history, no photographs.
 Rollback for the Stripe launch is `docs/stripe-launch-rollback.md`. It is a
 revert of the launch merge, not a flag flip.
 
+## Reconciling Stripe with the ledger
+
+`tools/launch/reconcile-stripe-ledger.mjs` compares what Stripe says was paid,
+refunded or disputed with what `public.purchases` says, and lists every
+disagreement. It exists because the ledger is written from webhook events and
+access follows the ledger: a lost event (Stripe stops retrying after about 3
+days, or an endpoint sits disabled) leaves the two apart until someone looks.
+
+It is read-only: GET requests to Stripe only, no database access, no file
+written, and no part of the key is ever printed. It sits under `tools/`, which
+`.assetsignore` excludes, so it is not part of the deployed site.
+
+**When:** daily for the first week after launch, then after any Stripe
+incident (an endpoint disabled or failing, an outage, a deploy that touched the
+webhook).
+
+**1. Export the ledger.** In the Supabase SQL editor run
+
+```sql
+select provider, provider_ref, email, amount_cents, currency, status, created_at, resolved_at
+from public.purchases where provider = 'stripe';
+```
+
+then use the editor's CSV export and save it somewhere outside the repository,
+for example `C:\Users\you\Downloads\ledger.csv` (it holds member emails).
+
+**2. Create a separate read-only Stripe key.** In Stripe: Developers, API keys,
+Create restricted key. Name it for this tool and give it **Read** on exactly:
+Checkout Sessions, PaymentIntents, Charges and Refunds, Disputes. Leave
+everything else at None. The dashboard labels may differ slightly from these.
+Never reuse the Worker's key here: this key stays on your computer, and can be
+deleted in Stripe the moment you no longer need it.
+
+**3. Run it (Windows PowerShell).** The key is held for this window only:
+
+```powershell
+$k = Read-Host "Stripe read-only key" -AsSecureString          # typing is not echoed
+$env:STRIPE_SECRET_KEY = [System.Net.NetworkCredential]::new("", $k).Password
+node tools\launch\reconcile-stripe-ledger.mjs C:\Users\you\Downloads\ledger.csv --price-id price_XXXX
+echo "exit code: $LASTEXITCODE"
+Remove-Item Env:\STRIPE_SECRET_KEY; Remove-Variable k          # clear it afterwards
+```
+
+`price_XXXX` is the Blueprint Price id, and it is required: this Stripe account
+also sells another product, so the tool refuses to run without it. Find it in
+Stripe: Product catalog, open the Blueprint product, copy the Price's API ID
+(you can set `STRIPE_PRICE_ID` instead of passing `--price-id`). Optional:
+`--since-days 30` (default 90). The tool checks one Price per run; if a second
+Price is ever sold (the future bundle), run it once per Price and expect the
+other Price's ledger rows to show up as the informational kind 7.
+
+**Exit code:** `0` ledger and Stripe agree, `1` mismatches found, `2` it could
+not run (key, file or Stripe problem, explained in the output). Each mismatch
+prints the payment id, Stripe's state, the ledger's state and a masked email,
+with the action. For a lost event the action is always to resend it from the
+endpoint's delivery log in Stripe; do not edit ledger rows by hand. Ledger rows
+Stripe cannot see in the window are informational and do not change the exit code.
+
 ## What each Coach Tee failure means
 
 The status code says whose fault it is, and that distinction is deliberate.
