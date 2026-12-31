@@ -651,6 +651,11 @@ body[data-sn-open="true"]{overflow:hidden}
   var next=document.getElementById('payment-next');
   var id=new URLSearchParams(location.search).get('session_id')||'';
 
+  /* Both products in one payment. The server says so, from the Price Stripe
+     recorded. It can verify The Blueprint only: Bedroom Athlete sends its own
+     access link, so this page says the link is coming, never that it is open. */
+  var both=false;
+
   function show(title,body,text,href){
     heading.textContent=title;
     message.textContent=body;
@@ -670,18 +675,23 @@ body[data-sn-open="true"]{overflow:hidden}
     credentials:'same-origin'
   }).then(function(r){
     return r.json().then(function(body){
+      both=!!body && body.product==='complete-team';
       if(!r.ok && r.status!==400 && r.status!==404) return 'unavailable';
       return body && body.state || 'unavailable';
     });
   }).then(function(state){
-    if(state==='verified'){
+    if(state==='verified' && both){
+      show('Payment verified.',
+        'The Blueprint is ready now: sign in with the email you paid with. Your Bedroom Athlete access link is being emailed to that same address. If it has not arrived in a few minutes, check your spam folder, then choose Restore my access on the Bedroom Athlete site.',
+        'Open The Blueprint','/app/');
+    }else if(state==='verified'){
       show('Payment verified.',
         'Stripe confirms your payment and our purchase record is present. Sign in to The Blueprint with the email you paid with. The app will verify your membership.',
         'Open The Blueprint','/app/');
     }else if(state==='not_paid'){
       show('Payment not confirmed.',
         'Stripe has not confirmed payment for this checkout. A declined or incomplete attempt does not create new access. You can retry the purchase.',
-        'Return to checkout','/#get');
+        'Return to checkout',both?'/#complete-team':'/#get');
     }else if(state==='processing'){
       show('Payment verification pending.',
         'Your payment or membership record is still processing. If you were charged, do not pay again. Refresh this page to check the status.',

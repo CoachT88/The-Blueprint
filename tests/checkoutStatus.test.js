@@ -142,3 +142,75 @@ describe('checkout return status never grants unpaid access', () => {
     expect(page).not.toContain('<h1>Payment received.</h1>');
   });
 });
+
+/**
+ * THE BUNDLE BRANCH.
+ *
+ * With a bundle Price configured, the amount no longer says what was bought,
+ * so the session's own line item decides. The state describes The Blueprint's
+ * ledger row; `product` only tells the page which words to use.
+ */
+describe('a Complete Coaching Team session', () => {
+  const TEAM_ENV = { ...ENV, STRIPE_TEAM_PRICE_ID: 'price_team', STRIPE_TEAM_PRICE_CENTS: '10900' };
+  const lines = (price, quantity = 1) => ({ object: 'list', has_more: false, data: [{ price: { id: price }, quantity }] });
+  const teamSession = { ...baseSession, amount_subtotal: 10900, line_items: lines('price_team') };
+  const teamRow = { status: 'paid', amount_cents: 10900, currency: 'usd' };
+  const ask = async (options, env = TEAM_ENV) => {
+    const urls = stub(options);
+    const response = await onRequestGet({ request: request(), env });
+    return { body: await response.json(), status: response.status, urls };
+  };
+
+  test('is verified only when Stripe and the ledger both hold the bundle, and says which product it is', async () => {
+    const { body, urls } = await ask({ session: teamSession, ledger: [teamRow] });
+    expect(body).toEqual({ state: 'verified', product: 'complete-team' });
+    expect(urls[0]).toContain('expand[]=line_items');
+    /* The label column may not exist yet, so nothing here may ask for it. */
+    expect(urls[1]).not.toContain('product');
+  });
+
+  test('every state short of verified is reported as itself', async () => {
+    const product = 'complete-team';
+    expect((await ask({ session: teamSession, ledger: [] })).body).toEqual({ state: 'processing', product });
+    expect((await ask({ session: { ...teamSession, payment_status: 'unpaid' } })).body).toEqual({ state: 'processing', product });
+    expect((await ask({ session: { ...teamSession, payment_status: 'unpaid', status: 'open' } })).body).toEqual({ state: 'not_paid', product });
+    for (const row of [{ ...teamRow, status: 'refunded' }, { ...teamRow, status: 'disputed' }, { ...teamRow, amount_cents: 9900 }]) {
+      expect((await ask({ session: teamSession, ledger: [row] })).body, JSON.stringify(row)).toEqual({ state: 'review', product });
+    }
+  });
+
+  test('neither Price is verified at the other\'s amount, and an unknown, doubled or missing line item is never verified', async () => {
+    const both = [teamRow, { ...teamRow, amount_cents: 9900 }];
+    for (const session of [
+      { ...teamSession, amount_subtotal: 9900 },
+      { ...teamSession, line_items: lines('price_example') },
+      { ...teamSession, line_items: lines('price_other') },
+      { ...baseSession, line_items: lines('price_other') },
+      { ...teamSession, line_items: lines('price_team', 2) },
+      { ...teamSession, line_items: { ...lines('price_team'), has_more: true } },
+      { ...teamSession, line_items: undefined },
+    ]) {
+      for (const row of both) {
+        const { body, urls } = await ask({ session, ledger: [row] });
+        expect(body.state, JSON.stringify(session)).toBe('review');
+        expect(urls.some(u => u.includes('/purchases'))).toBe(false);
+      }
+    }
+  });
+
+  test('THE $99 ANSWER IS THE SAME WITH A BUNDLE CONFIGURED: state, and nothing else', async () => {
+    const { body } = await ask({ session: { ...baseSession, line_items: lines('price_example') } });
+    expect(body).toEqual({ state: 'verified' });
+  });
+
+  test('and with no bundle configured, Stripe is asked exactly what it always was', async () => {
+    const { body, urls } = await ask({}, ENV);
+    expect(body).toEqual({ state: 'verified' });
+    expect(urls[0]).toBe(`https://api.stripe.com/v1/checkout/sessions/${ID}`);
+  });
+
+  test('closing the bundle checkout does not hide a purchase already made', async () => {
+    const { body } = await ask({ session: teamSession, ledger: [teamRow] }, { ...TEAM_ENV, COMPLETE_TEAM_ENABLED: 'false' });
+    expect(body.state).toBe('verified');
+  });
+});

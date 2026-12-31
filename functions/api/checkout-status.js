@@ -1,8 +1,15 @@
 // Public, read-only status for the Stripe return page.
 // A return URL does not prove payment. Never expose customer emails,
 // entitlement IDs, raw Stripe responses or a client secret here.
+//
+// A bundle session's answer also carries product: 'complete-team', so the page
+// can say what happens with each half. The state is about The Blueprint only:
+// Bedroom Athlete keeps its own purchase record, which nothing here can read.
 
-const reply = (state, status = 200) => new Response(JSON.stringify({ state }), {
+import { itemForPrice, productRegistry } from './stripe-webhook.js';
+
+const reply = (state, status = 200, product = null) => new Response(
+  JSON.stringify(product ? { state, product } : { state }), {
   status,
   headers: {
     'Content-Type': 'application/json',
@@ -11,6 +18,14 @@ const reply = (state, status = 200) => new Response(JSON.stringify({ state }), {
     'X-Content-Type-Options': 'nosniff',
   },
 });
+
+/* Exactly one line item, quantity one, at a Price this site sells. */
+function itemBought(env, session) {
+  const lines = session.line_items;
+  if (!lines || !Array.isArray(lines.data) || lines.has_more || lines.data.length !== 1) return null;
+  const [line] = lines.data;
+  return line && line.quantity === 1 ? itemForPrice(env, line.price && line.price.id) : null;
+}
 
 export async function onRequestGet({ request, env }) {
   const id = new URL(request.url).searchParams.get('session_id') || '';
@@ -28,9 +43,14 @@ export async function onRequestGet({ request, env }) {
     return reply('unavailable', 503);
   }
 
+  /* With one product, the session's amount says what it bought. With a bundle
+     configured, only the line item's Price does, so it is asked for. */
+  const [standalone, bundle] = productRegistry(env);
+
   try {
     const res = await fetch(
-      'https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(id), {
+      'https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(id)
+        + (bundle ? '?expand[]=line_items' : ''), {
         headers: {
           Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY,
           ...(env.STRIPE_API_VERSION
@@ -49,20 +69,25 @@ export async function onRequestGet({ request, env }) {
         Boolean(session.livemode) !== live ||
         session.mode !== 'payment') return reply('invalid', 400);
 
+    const item = bundle ? itemBought(env, session) : standalone;
+    /* Null for The Blueprint on its own: its answer is unchanged. */
+    const product = item ? item.ledgerProduct : null;
+
     if (session.payment_status !== 'paid') {
       // Complete + unpaid may be an asynchronous payment method.
-      return reply(session.status === 'complete' ? 'processing' : 'not_paid');
+      return reply(session.status === 'complete' ? 'processing' : 'not_paid', 200, product);
     }
+    if (!item) return reply('review');
 
-    const expected = Number(env.STRIPE_PRICE_CENTS);
+    const expected = item.cents;
     const amount = Number.isFinite(session.amount_subtotal)
       ? session.amount_subtotal : session.amount_total;
-    if (!Number.isFinite(expected) || expected <= 0 ||
+    if (expected === null ||
         amount !== expected ||
         String(session.currency || '').toLowerCase() !==
           String(env.STRIPE_CURRENCY || 'usd').toLowerCase() ||
         typeof session.payment_intent !== 'string') {
-      return reply('review');
+      return reply('review', 200, product);
     }
 
     // A successful Stripe charge alone is not an activated membership.
@@ -84,17 +109,17 @@ export async function onRequestGet({ request, env }) {
 
     const rows = await ledger.json();
     if (!Array.isArray(rows)) return reply('unavailable', 503);
-    if (rows.length === 0) return reply('processing');
+    if (rows.length === 0) return reply('processing', 200, product);
 
     const row = rows[0];
     if (row.status !== 'paid' ||
         row.amount_cents !== expected ||
         String(row.currency || '').toLowerCase() !==
           String(env.STRIPE_CURRENCY || 'usd').toLowerCase()) {
-      return reply('review');
+      return reply('review', 200, product);
     }
 
-    return reply('verified');
+    return reply('verified', 200, product);
   } catch (e) {
     // Never fail open on a Stripe or database outage.
     console.error('Stripe return: verification request failed');

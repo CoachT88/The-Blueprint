@@ -1551,6 +1551,10 @@ describe('two products on one Stripe account', () => {
         cs_ba: { payment_intent: 'pi_ba', price: 'price_ba_inline' },
         /* A second, independent Blueprint purchase. */
         cs_bp2: { payment_intent: 'pi_bp2', price: 'price_blueprint' },
+        /* The Blueprint and Bedroom Athlete in one payment. */
+        cs_team: { payment_intent: 'pi_team', price: 'price_team' },
+        /* A second, independent bundle purchase. */
+        cs_team2: { payment_intent: 'pi_team2', price: 'price_team' },
     };
 
     /* PostgREST's row filters, for the operators the handler uses. Every
@@ -1605,7 +1609,8 @@ describe('two products on one Stripe account', () => {
         return rows.filter(r => tests.every(t => t(r)));
     };
 
-    function world({ purchases = [], members = [] } = {}) {
+    /* productColumn false: the database before 20261231090000_purchase_product.sql. */
+    function world({ purchases = [], members = [], productColumn = true } = {}) {
         const db = {
             purchases: purchases.map((r, i) => ({ id: i + 1, provider: 'stripe', ...r })),
             members: members.map(m => ({ user_id: null, revoked_at: null, pre_ledger: false, ...m })),
@@ -1674,6 +1679,7 @@ describe('two products on one Stripe account', () => {
             if (p === '/rest/v1/purchases') {
                 if (method === 'POST') {
                     const r = body[0];
+                    if ('product' in r && !productColumn) return json(400, { code: 'PGRST204' });
                     if (db.purchases.some(x => x.provider === r.provider && x.provider_ref === r.provider_ref)) {
                         return json(409, { code: '23505' });
                     }
@@ -2010,7 +2016,9 @@ describe('two products on one Stripe account', () => {
         const s = read('functions/api/stripe-webhook.js');
         const calls = (s.match(/sessionBoughtOurPrice\(env, [^)]*\)/g) || [])
             .filter(c => !c.includes('sessionId')).sort();
+        /* The strict obj.id call only ever runs while STRIPE_TEAM_PRICE_CENTS is unusable. */
         expect(calls).toEqual(['sessionBoughtOurPrice(env, obj.id)',
+            'sessionBoughtOurPrice(env, obj.id, { strict: true })',
             'sessionBoughtOurPrice(env, s.id, { strict: true })'].sort());
     });
 
@@ -2809,5 +2817,600 @@ describe('two products on one Stripe account', () => {
             globalThis.fetch = async () => { throw new Error('network down'); };
             await expect(hook.paymentIntentBoughtOurPrice(ENV_LIVE, 'pi_x')).rejects.toThrow(/network down/);
         } finally { globalThis.fetch = real; }
+    });
+
+    /* ── THE COMPLETE COACHING TEAM ─────────────────────────────────────────
+       A second Price that grants The Blueprint, $109, on the same account. */
+    const ENV_TEAM = { ...ENV_LIVE, STRIPE_TEAM_PRICE_ID: 'price_team', STRIPE_TEAM_PRICE_CENTS: '10900' };
+    const team = (type, object, over = {}) => deliver(type, object, { env: ENV_TEAM, ...over });
+    const teamCompletion = (over = {}) => paidSession({ id: 'cs_team', payment_intent: 'pi_team',
+        amount_subtotal: 10900, amount_total: 10900, customer_details: { email: SHARED }, ...over });
+    const teamRefund = (over = {}) => ({ id: 'ch_team', payment_intent: 'pi_team', amount: 10900, amount_refunded: 10900,
+        currency: 'usd', billing_details: { email: SHARED }, ...over });
+    const teamDispute = (status) => ({ id: 'dp_team', payment_intent: 'pi_team', charge: 'ch_team', amount: 10900,
+        currency: 'usd', ...(status ? { status } : {}) });
+    const bundleHasAccess = (w) => w.db.members.some(m => m.revoked_at === null);
+
+    test('A BUNDLE PURCHASE GRANTS THE BLUEPRINT AND RECORDS WHICH PRODUCT IT WAS', async () => {
+        const w = world();
+        try {
+            expect((await team('checkout.session.completed', teamCompletion())).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(true);
+            expect(w.db.purchases).toHaveLength(1);
+            expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', email: SHARED, status: 'paid',
+                amount_cents: 10900, currency: 'usd', product: 'complete-team' });
+        } finally { w.restore(); }
+    });
+
+    test('a bundle delivered twice, as a replay or as a second event, is one purchase', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', teamCompletion(), { id: 'evt_team_1' });
+            const calls = w.stripe.calls.length;
+            expect((await team('checkout.session.completed', teamCompletion(), { id: 'evt_team_1' })).status).toBe(200);
+            expect(w.stripe.calls, 'a finished event was worked on again').toHaveLength(calls);
+            expect((await team('checkout.session.completed', teamCompletion(), { id: 'evt_team_2' })).status).toBe(200);
+            expect(w.db.purchases).toHaveLength(1);
+            expect(w.db.members).toHaveLength(1);
+            expect(bundleHasAccess(w)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test('A BUNDLE IS GRANTED BEFORE ITS MIGRATION RUNS, WITHOUT ITS LABEL', async () => {
+        /* Code reaches production before a migration does. A missing label
+           column must not cost a paying customer the purchase. */
+        const w = world({ productColumn: false });
+        try {
+            expect((await team('checkout.session.completed', teamCompletion())).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(true);
+            expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', status: 'paid' });
+            expect(w.db.purchases[0]).not.toHaveProperty('product');
+            expect((await team('charge.refunded', teamRefund())).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test('any other refused insert is still a failure, retried, and never written twice', async () => {
+        const w = world();
+        const modelled = globalThis.fetch;
+        let inserts = 0;
+        globalThis.fetch = async (url, opts = {}) => {
+            if (String(url).endsWith('/rest/v1/purchases') && opts.method === 'POST') {
+                inserts++;
+                return new Response('{"code":"22P02"}', { status: 400 });
+            }
+            return modelled(url, opts);
+        };
+        try {
+            expect((await team('checkout.session.completed', teamCompletion())).status).toBe(500);
+            expect(inserts).toBe(1);
+            expect(w.db.members).toEqual([]);
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test('EACH PRICE IS HELD TO ITS OWN AMOUNT: neither grants at the other\'s, or at any other', async () => {
+        const at = (cents) => ({ amount_subtotal: cents, amount_total: cents });
+        for (const [why, session] of [
+            ['the bundle Price at $99', teamCompletion(at(9900))],
+            ['the $99 Price at $109', { ...bpCompletion(), ...at(10900) }],
+            ['the bundle Price at $1', teamCompletion(at(100))],
+            ['the bundle Price at $128', teamCompletion(at(12800))],
+            ['another product at $109', teamCompletion({ id: 'cs_ba', payment_intent: 'pi_ba' })],
+            ['another product at $99', { ...bpCompletion(), id: 'cs_ba', payment_intent: 'pi_ba' }],
+        ]) {
+            const w = world();
+            try {
+                expect((await team('checkout.session.completed', session)).status, why).toBe(200);
+                expect(w.db.members, `${why} granted access`).toEqual([]);
+                expect(w.db.purchases, `${why} was recorded`).toEqual([]);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('a bundle session in the wrong mode, unpaid, in another currency or without an address grants nothing', async () => {
+        for (const over of [{ mode: 'subscription' }, { payment_status: 'unpaid' }, { payment_status: 'no_payment_required' },
+            { currency: 'eur' }, { customer_details: null }]) {
+            const w = world();
+            try {
+                await team('checkout.session.completed', teamCompletion(over));
+                expect(w.db.members, JSON.stringify(over)).toEqual([]);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('two bundles, or a bundle beside another item, grant nothing and are not ours to refund', async () => {
+        for (const data of [
+            [{ price: { id: 'price_team' }, quantity: 2 }],
+            [{ price: { id: 'price_team' }, quantity: 1 }, { price: { id: 'price_blueprint' }, quantity: 1 }],
+        ]) {
+            const w = world(); const done = answering(w, { items: (sid) => itemsOf(sid, { data }) });
+            try {
+                await team('checkout.session.completed', teamCompletion());
+                await team('charge.refunded', teamRefund());
+                expect(w.db.members).toEqual([]);
+                expect(w.db.purchases).toEqual([]);
+            } finally { done(); }
+        }
+    });
+
+    test('with no bundle configured, a bundle Price grants nothing, and one id in both variables follows the $99 rules', async () => {
+        let w = world();
+        try {
+            await deliver('checkout.session.completed', teamCompletion());
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+        w = world();
+        const env = { ...ENV_TEAM, STRIPE_TEAM_PRICE_ID: 'price_blueprint' };
+        try {
+            await deliver('checkout.session.completed', { ...bpCompletion(), amount_subtotal: 10900 }, { env });
+            expect(w.db.members, 'one Price was given two amounts').toEqual([]);
+            await deliver('checkout.session.completed', bpCompletion(), { env });
+            expect(bundleHasAccess(w)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test('A FULL REFUND OF THE BUNDLE ENDS BLUEPRINT ACCESS', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', teamCompletion());
+            expect(bundleHasAccess(w)).toBe(true);
+            expect((await team('charge.refunded', teamRefund())).status).toBe(200);
+            expect(bundleHasAccess(w), 'A REFUNDED BUNDLE KEPT THE BLUEPRINT').toBe(false);
+            expect(refsIn(w.db)).toEqual(['pi_team:refunded']);
+        } finally { w.restore(); }
+    });
+
+    test('a partial refund of the bundle keeps access', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', teamCompletion());
+            expect((await team('charge.refunded', teamRefund({ amount_refunded: 2900 }))).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(true);
+            expect(refsIn(w.db)).toEqual(['pi_team:paid']);
+        } finally { w.restore(); }
+    });
+
+    test('A BUNDLE REFUND THAT ARRIVES BEFORE ITS COMPLETION IS OURS: recorded, and the completion grants nothing', async () => {
+        /* THE FINDING. Ownership used to mean "bought the $99 Price", so this
+           refund was dismissed as another product's and written nowhere, and
+           the completion then handed the app to somebody already refunded. */
+        const w = world();
+        try {
+            expect((await team('charge.refunded', teamRefund())).status).toBe(200);
+            expect(refsIn(w.db), 'A BUNDLE REFUND WAS DISMISSED AS ANOTHER PRODUCT\'S').toEqual(['pi_team:refunded']);
+            expect(w.db.purchases[0].product).toBe('complete-team');
+            expect((await team('checkout.session.completed', teamCompletion())).status).toBe(200);
+            expect(w.db.members, 'A REFUNDED BUNDLE BUYER WAS GRANTED ACCESS').toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A BUNDLE DISPUTE THAT ARRIVES BEFORE ITS COMPLETION IS OURS TOO', async () => {
+        const w = world();
+        try {
+            expect((await team('charge.dispute.created', teamDispute())).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_team:disputed']);
+            await team('checkout.session.completed', teamCompletion());
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A BUNDLE DISPUTE REVOKES, AND WINNING IT RESTORES', async () => {
+        /* The recorded purchase is seeded, so this is the ownership rule
+           alone: the win was dismissed as another product's. */
+        const w = world({ purchases: [{ provider_ref: 'pi_team', email: SHARED, amount_cents: 10900, currency: 'usd', status: 'paid' }],
+            members: [{ email: SHARED, user_id: 'u1' }] });
+        try {
+            expect((await team('charge.dispute.created', teamDispute())).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(false);
+            expect((await team('charge.dispute.closed', teamDispute('lost'))).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(false);
+            expect((await team('charge.dispute.closed', teamDispute('won'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_team:paid']);
+            expect(bundleHasAccess(w), 'A WON BUNDLE DISPUTE DID NOT RESTORE ACCESS').toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test('someone who also bought The Blueprint on its own keeps it when the bundle is refunded, and the reverse', async () => {
+        for (const [refund, left] of [[teamRefund, 'pi_bp:paid'], [bpRefund, 'pi_team:paid']]) {
+            const w = world();
+            try {
+                await team('checkout.session.completed', bpCompletion());
+                await team('checkout.session.completed', teamCompletion());
+                expect((await team('charge.refunded', refund())).status).toBe(200);
+                expect(bundleHasAccess(w), `lost access with ${left} standing`).toBe(true);
+                expect(refsIn(w.db)).toContain(left);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('access follows payment status whatever the product says: legacy null, the bundle, or a value nobody knows', async () => {
+        for (const product of [null, undefined, 'complete-team', 'something-new']) {
+            const w = world({ members: [{ email: SHARED, user_id: 'u1' }], purchases: [
+                { provider_ref: 'pi_other', email: SHARED, amount_cents: 9900, currency: 'usd', status: 'paid', product },
+                { provider_ref: 'pi_team', email: SHARED, amount_cents: 10900, currency: 'usd', status: 'paid', product: 'complete-team' }] });
+            try {
+                await team('charge.refunded', teamRefund());
+                expect(bundleHasAccess(w), String(product)).toBe(true);
+            } finally { w.restore(); }
+        }
+        /* And the SQL itself: the label column is additive, and no access rule reads it. */
+        const code = (f) => read(`supabase/migrations/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+        expect(code('20261024090000_purchase_ledger.sql')).not.toMatch(/\bproduct\b/);
+        const migration = code('20261231090000_purchase_product.sql');
+        expect(migration).toMatch(/alter table public\.purchases\s+add column if not exists product text;/);
+        expect(migration.match(/\b(alter|create|drop|update|delete|insert|grant|revoke|check)\b/gi)).toEqual(['alter']);
+        expect(migration).not.toMatch(/not null|\bdefault\b/i);
+    });
+
+    test('a refunded bundle bought again opens again', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', bpCompletion());
+            await team('charge.refunded', bpRefund());
+            expect(bundleHasAccess(w)).toBe(false);
+            await team('checkout.session.completed', teamCompletion());
+            expect(bundleHasAccess(w)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test('WITH THE BUNDLE CONFIGURED, BEDROOM ATHLETE\'S EVENTS STILL TOUCH NOTHING BUT THE EVENT LOG', async () => {
+        const w = world({ purchases: [{ provider_ref: 'pi_team', email: SHARED, amount_cents: 10900, currency: 'usd', status: 'refunded' }],
+            members: [{ email: SHARED, revoked_at: 'earlier' }] });
+        const before = JSON.stringify([w.db.purchases, w.db.members]);
+        try {
+            const sale = paidSession({ id: 'cs_ba', payment_intent: 'pi_ba', amount_subtotal: 2900, amount_total: 2900,
+                customer_details: { email: SHARED } });
+            for (const [type, object] of [['checkout.session.completed', sale], ['charge.refunded', baRefund()],
+                ['charge.dispute.created', baDispute()], ['charge.dispute.closed', baDispute('won')]]) {
+                expect((await team(type, object)).status, type).toBe(200);
+                expect(JSON.stringify([w.db.purchases, w.db.members]), type).toBe(before);
+            }
+            expect(w.rpcCalls).toEqual([]);
+            expect(w.db.events.size).toBe(4);
+        } finally { w.restore(); }
+    });
+
+    test('THE $99 PURCHASE IS WRITTEN EXACTLY AS BEFORE, bundle configured or not', async () => {
+        for (const env of [ENV_LIVE, ENV_TEAM]) {
+            const w = world();
+            try {
+                await deliver('checkout.session.completed', bpCompletion(), { env });
+                expect(w.db.purchases).toEqual([{ id: 1, provider: 'stripe', provider_ref: 'pi_bp', email: SHARED,
+                    amount_cents: 9900, currency: 'usd', status: 'paid' }]);
+            } finally { w.restore(); }
+        }
+    });
+
+    /* ── STRIPE_TEAM_PRICE_ID SET, STRIPE_TEAM_PRICE_CENTS NOT USABLE ──────
+       A bundle cannot be checked in that state. Answering 200 would tell
+       Stripe a paid customer had been dealt with; 500 keeps the event. */
+    const UNPRICED = [undefined, '', 'abc', '0', '-1'].map(v => ({ ...ENV_TEAM, STRIPE_TEAM_PRICE_CENTS: v }));
+    const loggedErrors = async (work) => {
+        const lines = [], real = console.error;
+        console.error = (...a) => { lines.push(a.join(' ')); };
+        try { await work(); } finally { console.error = real; }
+        return lines.join('\n');
+    };
+
+    test('A PAID BUNDLE WHOSE AMOUNT IS NOT CONFIGURED IS RETRIED, NOT DROPPED, and the resend grants', async () => {
+        for (const env of UNPRICED) {
+            const why = `STRIPE_TEAM_PRICE_CENTS=${env.STRIPE_TEAM_PRICE_CENTS}`;
+            const w = world(); const id = `evt_unpriced_${++seq}`;
+            try {
+                const log = await loggedErrors(async () => {
+                    expect((await team('checkout.session.completed', teamCompletion(), { env, id })).status, `${why}: A PAID BUNDLE WAS SWALLOWED`).toBe(500);
+                });
+                expect(log).toContain('STRIPE_TEAM_PRICE_CENTS is not configured');
+                expect(w.db.events.get(id).status, why).not.toBe('done');
+                expect([w.db.members, w.db.purchases], why).toEqual([[], []]);
+                expect((await team('checkout.session.completed', teamCompletion(), { id })).status, why).toBe(200);
+                expect(bundleHasAccess(w), `${why}: the resend did not grant`).toBe(true);
+                expect(refsIn(w.db)).toEqual(['pi_team:paid']);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('nor is a bundle paid at the $99 amount in that state', async () => {
+        const w = world();
+        try {
+            expect((await team('checkout.session.completed', teamCompletion({ amount_subtotal: 9900, amount_total: 9900 }),
+                { env: UNPRICED[0] })).status).toBe(500);
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('AN UNRECORDED BUNDLE REFUND OR DISPUTE IS RETRIED IN THAT STATE TOO, and the resend records it', async () => {
+        for (const [type, object, status] of [['charge.refunded', teamRefund(), 'refunded'], ['charge.dispute.created', teamDispute(), 'disputed'],
+            [WITHDRAWN, teamDispute('needs_response'), 'disputed'], ['charge.dispute.closed', teamDispute('lost'), 'disputed']]) {
+            const w = world(); const id = `evt_unpriced_${++seq}`;
+            try {
+                const log = await loggedErrors(async () => {
+                    expect((await team(type, object, { env: UNPRICED[0], id })).status, type).toBe(500);
+                });
+                expect(log).toContain('STRIPE_TEAM_PRICE_CENTS is not configured');
+                expect(w.db.purchases, type).toEqual([]);
+                expect((await team(type, object, { id })).status, type).toBe(200);
+                expect(refsIn(w.db)).toEqual([`pi_team:${status}`]);
+                await team('checkout.session.completed', teamCompletion());
+                expect(w.db.members, type).toEqual([]);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('a won bundle dispute waits in that state, and restores on the resend', async () => {
+        const w = world({ purchases: [{ provider_ref: 'pi_team', email: SHARED, amount_cents: 10900, currency: 'usd', status: 'disputed' }],
+            members: [{ email: SHARED, revoked_at: 'earlier' }] });
+        try {
+            expect((await team('charge.dispute.closed', teamDispute('won'), { env: UNPRICED[0], id: 'evt_won' })).status).toBe(500);
+            expect(refsIn(w.db)).toEqual(['pi_team:disputed']);
+            expect((await team('charge.dispute.closed', teamDispute('won'), { id: 'evt_won' })).status).toBe(200);
+            expect(bundleHasAccess(w)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test('a RECORDED bundle still loses access at once when refunded or disputed in that state', async () => {
+        for (const [type, object] of [['charge.refunded', teamRefund()], ['charge.dispute.created', teamDispute()]]) {
+            const w = world();
+            try {
+                await team('checkout.session.completed', teamCompletion());
+                expect((await team(type, object, { env: UNPRICED[0] })).status, type).toBe(200);
+                expect(bundleHasAccess(w), type).toBe(false);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('THE $99 PRODUCT IS UNCHANGED IN THAT STATE: same answers, same rows, same Stripe requests', async () => {
+        const story = [['checkout.session.completed', bpCompletion()], ['charge.dispute.created', bpDispute()],
+            ['charge.dispute.closed', bpDispute('won')], ['charge.refunded', bpRefund()]];
+        const run = async (env, events) => {
+            const w = world(); const answers = [];
+            try {
+                for (const [type, object] of events) answers.push((await deliver(type, object, { env })).status);
+                const { purchases, members } = w.db;
+                return JSON.parse(JSON.stringify({ answers, members, calls: w.stripe.calls, rpc: w.rpcCalls,
+                    purchases: purchases.map(({ resolved_at, updated_at, ...r }) => r) }));
+            } finally { w.restore(); }
+        };
+        for (const events of [story, [story[3], story[0]], [story[1], story[0]]]) {
+            const alone = await run(ENV_LIVE, events);
+            expect(alone.answers.every(a => a === 200)).toBe(true);
+            for (const env of [UNPRICED[0], ENV_TEAM]) expect(await run(env, events)).toEqual(alone);
+        }
+        /* At a wrong amount it is still refused with a 200, after one look at what was bought. */
+        const wrong = await run(UNPRICED[0], [['checkout.session.completed', { ...bpCompletion(), amount_subtotal: 5000 }]]);
+        expect(wrong).toMatchObject({ answers: [200], members: [], purchases: [] });
+        /* And with both variables valid, or no bundle, a wrong amount still costs no request at all. */
+        for (const env of [ENV_LIVE, ENV_TEAM]) {
+            expect((await run(env, [['checkout.session.completed', { ...bpCompletion(), amount_subtotal: 5000 }]])).calls).toEqual([]);
+        }
+    });
+
+    test('in that state Bedroom Athlete is still answered 200 and written nowhere, and an unpaid bundle is not looked up', async () => {
+        const w = world();
+        try {
+            const sale = paidSession({ id: 'cs_ba', payment_intent: 'pi_ba', amount_subtotal: 2900, amount_total: 2900 });
+            for (const [type, object] of [['checkout.session.completed', sale], ['charge.refunded', baRefund()], ['charge.dispute.created', baDispute()]]) {
+                expect((await team(type, object, { env: UNPRICED[0] })).status, type).toBe(200);
+            }
+            expect([w.db.members, w.db.purchases]).toEqual([[], []]);
+            const before = w.stripe.calls.length;
+            expect((await team('checkout.session.completed', teamCompletion({ payment_status: 'unpaid' }), { env: UNPRICED[0] })).status).toBe(200);
+            expect(w.stripe.calls).toHaveLength(before);
+        } finally { w.restore(); }
+    });
+
+    test('in that state, a sale Stripe cannot describe is retried rather than guessed at', async () => {
+        const w = world(); w.stripe.down = true;
+        try {
+            expect((await team('checkout.session.completed', teamCompletion(), { env: UNPRICED[0] })).status).toBe(500);
+        } finally { w.restore(); }
+    });
+
+    /* ── THE ORACLE, FOR THE BUNDLE AND FOR A BUYER WITH BOTH ──────────────
+       Every history the $99 product is held to, with the bundle's own signed
+       events and Price, judged by the same oracle. The bundle grants The
+       Blueprint, so a refund or a lost dispute on it has to take The
+       Blueprint back exactly as the $99 one does; and when one buyer holds
+       both, each payment is judged alone and either one still paid is access.
+
+       NOT COVERED, a known limit both products share: a win delivered before
+       the dispute it closes. The later "created" event then ends the access
+       of a buyer who won. No history here delivers a win first. */
+    const team2Completion = () => ({ ...teamCompletion(), id: 'cs_team2', payment_intent: 'pi_team2' });
+    const teamPartial = () => teamRefund({ amount_refunded: 2900 });
+    const teamInquiry = () => ({ ...teamDispute('warning_needs_response'), balance_transactions: [] });
+    const teamChargeback = () => ({ ...teamDispute('needs_response'),
+        balance_transactions: [{ type: 'adjustment', amount: -10900 }] });
+    const TEAM_OBJECT = {
+        completed: teamCompletion, partial: teamPartial, refund: teamRefund, dispute: teamChargeback,
+        withdrawn: teamChargeback, inquiry: teamInquiry, inquiryClosed: () => teamDispute('warning_closed'),
+        won: () => teamDispute('won'), lost: () => teamDispute('lost'), completed2: team2Completion,
+    };
+    /* An event here is "$99 refund" or "bundle refund": the types are the $99
+       oracle's own, and only the payment they describe differs. */
+    const eventFor = (step) => {
+        const [who, what] = step.split(' ');
+        return { type: HAPPENED[what].type, object: who === 'bundle' ? TEAM_OBJECT[what]() : HAPPENED[what].object() };
+    };
+    const of = (who, names) => names.map(what => `${who} ${what}`);
+    const bothOracle = (order) => {
+        const ledger = ['$99', 'bundle'].flatMap((who) => {
+            const own = order.filter(step => step.startsWith(`${who} `)).map(step => step.split(' ')[1]);
+            const rows = own.length ? oracle(own).ledger : [];
+            return who === 'bundle' ? rows.map(row => row.replace(/^pi_bp/, 'pi_team')) : rows;
+        });
+        return { ledger: ledger.sort(), access: ledger.some(row => row.endsWith(':paid')) };
+    };
+    const TWICE_AT_ONCE = 'each twice at once';
+    /* Stripe resends an event until it is answered 200. */
+    const teamUntilDone = async (type, object, id) => {
+        for (let i = 0; i < 5; i++) if ((await team(type, object, { id })).status === 200) return;
+        throw new Error(`${type} never finished`);
+    };
+
+    const plays = async ({ order, replay = 'once', causal = false, productColumn = true }) => {
+        const w = world({ productColumn }); const run = `evt_b_${++seq}`;
+        const send = async (step, i) => {
+            const { type, object } = eventFor(step);
+            expect((await team(type, object, { id: `${run}_${i}` })).status, step).toBe(200);
+        };
+        try {
+            for (const [i, step] of order.entries()) {
+                if (replay === TWICE_AT_ONCE) {
+                    /* One event delivered twice together, and a second copy
+                       under another id. A conflict may ask for a retry. */
+                    const { type, object } = eventFor(step);
+                    await Promise.all([`${run}_${i}`, `${run}_${i}`, `${run}_${i}_copy`].map(id => teamUntilDone(type, object, id)));
+                } else await send(step, i);
+                if (replay === 'each twice') {
+                    const after = actual(w.db);
+                    w.db.events.get(`${run}_${i}`).status = 'processing';
+                    await send(step, i);
+                    expect(actual(w.db), `repeating ${step} changed something`).toEqual(after);
+                }
+                if (causal) expect(actual(w.db), `after ${step}`).toEqual(bothOracle(order.slice(0, i + 1)));
+            }
+            if (replay === 'all again') for (const [i, step] of order.entries()) await send(step, i);
+            expect(actual(w.db)).toEqual(bothOracle(order));
+            expect(w.db.members.length).toBeLessThanOrEqual(1);
+            /* Whichever event wrote the row, it says which product it was. */
+            for (const row of w.db.purchases) {
+                const label = row.provider_ref.startsWith('pi_team') && productColumn ? 'complete-team' : undefined;
+                expect(row.product, `${row.provider_ref} label`).toBe(label);
+            }
+        } finally { w.restore(); }
+    };
+    const unique = (cases) => cases.filter((c, i, all) => all.findIndex(d => d.name === c.name) === i);
+    const named = (order, replay, causal) => ({ name: `${order.join(' > ')} (${replay})`, order, replay, causal });
+
+    /* The $99 suite's own grid, event for event, on the bundle's Price. */
+    const BUNDLE_CASES = unique(HISTORIES.flatMap(history => orders(history).flatMap((order, late) =>
+        Object.entries(SECOND)
+            .filter(([second]) => second === 'alone' || !history.includes('completed2'))
+            .flatMap(([, add]) => REPLAYS.map(replay => named(of('bundle', add(order)), replay, late === 0))))));
+    const BUNDLE_AT_ONCE = unique(HISTORIES.flatMap(history => orders(history)
+        .map((order, late) => named(of('bundle', order), TWICE_AT_ONCE, late === 0))));
+
+    /* One buyer, both products. First: every history on one of them, beside an
+       untouched purchase of the other. */
+    const BESIDE = unique([['$99', 'bundle'], ['bundle', '$99']].flatMap(([troubled, other]) =>
+        HISTORIES.filter(h => !h.includes('completed2')).flatMap(history => orders(history).flatMap((order, late) =>
+            [[`${other} completed`, ...of(troubled, order)], [...of(troubled, order), `${other} completed`]]
+                .flatMap(all => REPLAYS.map(replay => named(all, replay, late === 0)))))));
+    /* Then: something happens to both of them. */
+    const TROUBLE = [['partial'], ['refund'], ['inquiry', 'inquiryClosed'], ['inquiry', 'withdrawn'], ['dispute'],
+        ['dispute', 'won'], ['dispute', 'won', 'withdrawn'], ['partial', 'dispute', 'lost'], ['dispute', 'refund', 'won']];
+    const inTurn = (a, b) => Array.from({ length: Math.max(a.length, b.length) })
+        .flatMap((_, i) => [a[i], b[i]].filter(Boolean));
+    const BOTH = TROUBLE.flatMap(x => TROUBLE.flatMap((y) => {
+        const [a, b] = [of('$99', x), of('bundle', y)];
+        return [
+            [['$99 completed', ...a, 'bundle completed', ...b], true],
+            [['bundle completed', ...b, '$99 completed', ...a], true],
+            [inTurn(['$99 completed', ...a], ['bundle completed', ...b]), true],
+            [[...inTurn(b, a), 'bundle completed', '$99 completed'], false],
+        ].flatMap(([order, causal]) => REPLAYS.map(replay => named(order, replay, causal)));
+    }));
+
+    test('the bundle and mixed oracle suites cover what they say they cover', () => {
+        expect(BUNDLE_CASES).toHaveLength(CASES.length);
+        expect(BUNDLE_AT_ONCE).toHaveLength(145);
+        expect(BESIDE).toHaveLength(1650);
+        expect(BOTH).toHaveLength(972);
+        /* Both answers are reached, so neither can pass by always saying yes or no. */
+        for (const cases of [BUNDLE_CASES, BUNDLE_AT_ONCE, BOTH]) {
+            expect(new Set(cases.map(c => bothOracle(c.order).access)).size).toBe(2);
+        }
+        expect(BESIDE.every(c => bothOracle(c.order).access)).toBe(true);
+    });
+    test.each(BUNDLE_CASES.map(c => [c.name, c]))('BUNDLE, ENDS WHERE STRIPE DOES: %s', (_name, c) => plays(c));
+    test.each(BUNDLE_AT_ONCE.map(c => [c.name, c]))('BUNDLE, CONCURRENT DUPLICATES: %s', (_name, c) => plays(c));
+    test.each(BESIDE.map(c => [c.name, c]))('BOTH BOUGHT, ONE IN TROUBLE: %s', (_name, c) => plays(c));
+    test.each(BOTH.map(c => [c.name, c]))('BOTH BOUGHT, BOTH IN TROUBLE: %s', (_name, c) => plays(c));
+
+    test('and before the product column exists, every bundle history ends in the same place', async () => {
+        const orderings = HISTORIES.flatMap(history => orders(history));
+        await loggedErrors(async () => {
+            for (const order of orderings) await plays({ order: of('bundle', order), productColumn: false });
+        });
+    });
+
+    test('A BUNDLE: PARTIAL REFUND, THEN A CHARGEBACK, THEN LOST: DISPUTED, NO ACCESS', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', teamCompletion());
+            await team('charge.refunded', teamPartial());
+            expect(hasAccess(w.db), 'a partial refund ended access').toBe(true);
+            await team('charge.dispute.created', teamChargeback());
+            expect(hasAccess(w.db)).toBe(false);
+            await team(WITHDRAWN, teamChargeback());
+            await team('charge.dispute.closed', teamDispute('lost'));
+            expect(refsIn(w.db)).toEqual(['pi_team:disputed']);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test.each([['a refund', 'charge.refunded', teamRefund, 'refunded'], ['a chargeback', 'charge.dispute.created', teamChargeback, 'disputed'],
+        ['withdrawn funds', WITHDRAWN, teamChargeback, 'disputed'], ['a lost dispute', 'charge.dispute.closed', () => teamDispute('lost'), 'disputed']])(
+        '%s THAT IS FIRST TO MENTION A BUNDLE RECORDS IT AS A BUNDLE', async (_n, type, object, status) => {
+            for (const productColumn of [true, false]) {
+                const w = world({ productColumn });
+                try {
+                    await loggedErrors(() => team(type, object()));
+                    expect(w.db.purchases).toHaveLength(1);
+                    expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', status, amount_cents: 10900 });
+                    expect(w.db.purchases[0].product).toBe(productColumn ? 'complete-team' : undefined);
+                } finally { w.restore(); }
+            }
+        });
+
+    /* A BUNDLE'S GRANT AND THE EVENT THAT ENDS IT, INTERLEAVED. Each is run to
+       the end at every single request of the other. */
+    const ENDS = [
+        ['refund', 'charge.refunded', teamRefund, 'refunded'],
+        ['chargeback', 'charge.dispute.created', teamChargeback, 'disputed'],
+        ['withdrawal', WITHDRAWN, teamChargeback, 'disputed'],
+        ['lost dispute', 'charge.dispute.closed', () => teamDispute('lost'), 'disputed'],
+    ];
+    const atEveryPoint = async (before, main, other, check) => {
+        let points = 0;
+        for (let k = 0; ; k++) {
+            const w = world();
+            for (const [type, object] of before) await team(type, object());
+            const l = landing((_at, i) => i === k, () => teamUntilDone(other[0], other[1](), 'evt_other'));
+            try {
+                await teamUntilDone(main[0], main[1](), 'evt_main');
+                if (!l.ran()) break;
+                points++;
+                check(w, `landing before request ${k}, ${l.seen[k]}`);
+            } finally { l.restore(); w.restore(); }
+        }
+        expect(points).toBeGreaterThan(4);
+    };
+    const teamSignedIn = () => teamCompletion({ client_reference_id: 'u'.repeat(36) });
+    const BUYS = ['checkout.session.completed', teamSignedIn];
+
+    test.each(ENDS)('A BUNDLE GRANT AND A %s, AT EVERY POINT OF EACH OTHER, END WITHOUT ACCESS', async (_n, type, object, status) => {
+        const gone = (w, where) => {
+            expect(refsIn(w.db), where).toEqual([`pi_team:${status}`]);
+            expect(hasAccess(w.db), where).toBe(false);
+        };
+        await atEveryPoint([], BUYS, [type, object], gone);
+        await atEveryPoint([], [type, object], BUYS, gone);
+    });
+
+    test('a bundle dispute win with a refund landing at any point ends without access', async () => {
+        await atEveryPoint([['charge.dispute.created', teamChargeback], BUYS],
+            ['charge.dispute.closed', () => teamDispute('won')], ['charge.refunded', teamRefund], (w, where) => {
+                expect(refsIn(w.db), where).toEqual(['pi_team:refunded']);
+                expect(hasAccess(w.db), where).toBe(false);
+            });
+    });
+
+    test.each(ENDS)('one product bought while a %s ends the other keeps access, at every point', async (_n, type, object, status) => {
+        await atEveryPoint([BUYS], ['checkout.session.completed', signedIn], [type, object], (w, where) => {
+            expect(refsIn(w.db), where).toEqual(['pi_bp:paid', `pi_team:${status}`]);
+            expect(hasAccess(w.db), where).toBe(true);
+        });
     });
 });

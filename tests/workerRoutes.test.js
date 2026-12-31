@@ -230,6 +230,21 @@ describe('the Stripe endpoints are reachable through the deployed worker', () =>
     expect(await res.text()).not.toBe('static asset');
   });
 
+  it('POST /api/create-team-checkout-session REACHES ITS HANDLER, WHICH IS CLOSED WITHOUT ITS FLAG', async () => {
+    calls.length = 0;
+    const res = await worker.fetch(
+      new Request('https://example.com/api/create-team-checkout-session', { method: 'POST' }),
+      { ...STRIPE_ENV, STRIPE_CHECKOUT_OPEN: 'true' });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Content-Type')).toMatch(/application\/json/);
+    expect(calls, 'a closed checkout still called out').toHaveLength(0);
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      const other = await worker.fetch(
+        new Request('https://example.com/api/create-team-checkout-session', { method }), STRIPE_ENV);
+      expect(other.status, method).toBe(405);
+    }
+  });
+
   it('the secret key never reaches the response body', async () => {
     const res = await worker.fetch(
       new Request('https://example.com/api/create-checkout-session', { method: 'POST' }),

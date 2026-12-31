@@ -34,7 +34,7 @@
 //   STRIPE_RETURN_URL   - defaults to
 //                         https://theblueprint.site/welcome/?session_id={CHECKOUT_SESSION_ID}
 
-const json = (body, status = 200) => new Response(JSON.stringify(body), {
+export const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
@@ -58,7 +58,7 @@ function redactEmail(email) {
  * returns nulls and the webhook falls back to matching on the purchase
  * address.
  */
-async function identifyBuyer(request, env) {
+export async function identifyBuyer(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ') || auth.length < 20) return { uid: null, email: null };
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return { uid: null, email: null };
@@ -97,7 +97,7 @@ async function identifyBuyer(request, env) {
  * purchase: the amount the webhook enforces and the amount Stripe charges
  * are reconciled every time a session is created.
  */
-async function priceMatchesConfig(env) {
+export async function priceMatchesConfig(env) {
   const expected = Number(env.STRIPE_PRICE_CENTS);
   if (!Number.isFinite(expected) || expected <= 0) {
     return { ok: false, why: 'STRIPE_PRICE_CENTS is not configured' };
@@ -162,7 +162,7 @@ async function priceMatchesConfig(env) {
  * Failing any of them answers 503 "unavailable", the page's existing
  * unavailable state, and the log names what is wrong (variable NAMES only).
  */
-function fulfilmentConfig(env) {
+export function fulfilmentConfig(env) {
   const missing = [];
   if (!env.STRIPE_WEBHOOK_SECRET) missing.push('STRIPE_WEBHOOK_SECRET');
   if (!env.SUPABASE_URL) missing.push('SUPABASE_URL');
@@ -213,7 +213,7 @@ function hasEnabledEndpoint(endpoints, host) {
   });
 }
 
-async function webhookEndpointEnabled(env, request) {
+export async function webhookEndpointEnabled(env, request) {
   if (Date.now() < endpointOkUntil) return { ok: true };
   let res;
   try {
@@ -300,6 +300,15 @@ export async function onRequestPost({ request, env }) {
      somebody wants to add analytics. */
   form.set('metadata[product]', 'blueprint');
 
+  return openCardOnlySession(env, form, { uid, email });
+}
+
+/**
+ * Create the session described by `form`, card only, and answer the browser.
+ * The last step of every checkout this site opens, shared with
+ * create-team-checkout-session.js so the card rule has one implementation.
+ */
+export async function openCardOnlySession(env, form, { uid, email }) {
   /* IMMEDIATE CARD PAYMENTS ONLY. The account's default payment methods
      include delayed ones (bank debit, Pay by Bank). Those complete as unpaid
      and settle days later, and the webhook grants access only to a session

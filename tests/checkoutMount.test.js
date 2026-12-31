@@ -215,6 +215,46 @@ describe('the uid is never taken from the page', () => {
 describe('the welcome page', () => {
     const s = () => read('welcome/index.html');
 
+    /** Run the page's own status script against one server answer; what the buyer then reads. */
+    const shown = async (answer, status = 200) => {
+        const script = [...s().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])
+            .find(b => b.includes('/api/checkout-status'));
+        const el = { 'payment-heading': {}, 'payment-message': {}, 'payment-next': {} };
+        new Function('document', 'location', 'fetch', script)(
+            { getElementById: (id) => el[id] }, { search: '?session_id=cs_live_abc' },
+            async () => new Response(JSON.stringify(answer), { status }));
+        await new Promise(r => setTimeout(r, 5));
+        return { title: el['payment-heading'].textContent, text: el['payment-message'].textContent, href: el['payment-next'].href };
+    };
+
+    test('A $99 PURCHASE READS EXACTLY AS IT DID BEFORE THE BUNDLE EXISTED', async () => {
+        expect(await shown({ state: 'verified' })).toEqual({ title: 'Payment verified.', href: '/app/',
+            text: 'Stripe confirms your payment and our purchase record is present. Sign in to The Blueprint with the email you paid with. The app will verify your membership.' });
+        expect(await shown({ state: 'not_paid' })).toMatchObject({ title: 'Payment not confirmed.', href: '/#get' });
+        for (const answer of [{ state: 'verified' }, { state: 'not_paid' }, { state: 'processing' }, { state: 'review' }, { state: 'invalid' }]) {
+            expect((await shown(answer)).text, answer.state).not.toMatch(/Bedroom Athlete/);
+        }
+    });
+
+    test('A VERIFIED BUNDLE SAYS THE BEDROOM ATHLETE LINK IS COMING, never that it was checked or is open', async () => {
+        const page = await shown({ state: 'verified', product: 'complete-team' });
+        expect(page.title).toBe('Payment verified.');
+        expect(page.href).toBe('/app/');
+        expect(page.text).toContain('sign in with the email you paid with');
+        expect(page.text).toContain('Your Bedroom Athlete access link is being emailed to that same address');
+        expect(page.text).toContain('Restore my access');
+        expect(page.text).not.toMatch(/\u2014|unlocked|Bedroom Athlete (is|has been) (ready|open|verified|active)|both are/i);
+    });
+
+    test('a bundle that is not verified claims neither product', async () => {
+        for (const [answer, status] of [[{ state: 'not_paid' }], [{ state: 'processing' }], [{ state: 'review' }], [{ state: 'unavailable' }, 503]]) {
+            const page = await shown({ ...answer, product: 'complete-team' }, status);
+            expect(page.title, answer.state).not.toBe('Payment verified.');
+            expect(page.text, answer.state).not.toMatch(/ready now|being emailed/);
+        }
+        expect((await shown({ state: 'not_paid', product: 'complete-team' })).href).toBe('/#complete-team');
+    });
+
     test('IT IS NOINDEX, AND ABSENT FROM THE SITEMAP', () => {
         /* Its URL carries a Stripe session id and it only means anything to
            someone who just paid. */

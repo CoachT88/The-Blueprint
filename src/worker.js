@@ -26,6 +26,10 @@ import {
   onRequestPost as checkoutSessionPost,
 } from '../functions/api/create-checkout-session.js';
 
+import {
+  onRequestPost as teamCheckoutSessionPost,
+} from '../functions/api/create-team-checkout-session.js';
+
 import { onRequestGet as checkoutStatusGet } from '../functions/api/checkout-status.js';
 
 export default {
@@ -74,6 +78,11 @@ export default {
       /* POST only. It creates a Stripe object, so it must not be reachable
          by a link, a prefetch, or a crawler. */
       if (request.method === 'POST') return checkoutSessionPost({ request, env });
+      return new Response('Method Not Allowed', { status: 405 });
+    }
+
+    if (url.pathname === '/api/create-team-checkout-session') {
+      if (request.method === 'POST') return teamCheckoutSessionPost({ request, env });
       return new Response('Method Not Allowed', { status: 405 });
     }
 

@@ -165,14 +165,16 @@ export function render(src, isGuide = false, isResearch = false) {
  */
 /* The storefront pages take their own header (tools/build-storefront.mjs) but are public pages like any other, so they belong
    in the sitemap: the storefront, and the page of every product in tools/storefront/products.json that has one on this site
-   (kind "hand", such as /blueprint/). A product on its own site (kind "offsite", Bedroom Athlete) has no page here to list. */
-export function storePages() {
-    const data = JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
-    return ['index.html', ...data.products.filter(p => p.kind === 'hand').map(p => `${p.slug}/index.html`)];
+   (kind "hand", such as /blueprint/). A product on its own site (kind "offsite", Bedroom Athlete) has no page here to list.
+   /team/ is listed only while completeTeam.enabled is true, which is also the only time the page exists. */
+const catalogue = () => JSON.parse(readFileSync(path.join(ROOT, 'tools/storefront/products.json'), 'utf8'));
+export function storePages(data = catalogue()) {
+    return ['index.html', ...data.products.filter(p => p.kind === 'hand').map(p => `${p.slug}/index.html`),
+        ...(data.completeTeam?.enabled === true ? ['team/index.html'] : [])];
 }
 
-export function sitemap() {
-    const urls = [...storePages(), ...PAGES].map(p => ORIGIN + '/' + p.replace(/(^|\/)index\.html$/, '$1'))
+export function sitemap(data = catalogue()) {
+    const urls = [...storePages(data), ...PAGES].map(p => ORIGIN + '/' + p.replace(/(^|\/)index\.html$/, '$1'))
         .map(u => (u.endsWith('/') ? u : u + '/'));
     return '<?xml version="1.0" encoding="UTF-8"?>\n'
         + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
