@@ -18,6 +18,7 @@ const KEY = 'rk_live_NEVER_PRINT_THIS_0123456789';
 const PRICE = 'price_blueprint';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-'));
 
+const nonGet = [];
 let server; let port; let requests = []; let sessions = []; let intents = {}; let failWith = null;
 
 /* A payment: cs session + payment intent with a charge. */
@@ -35,6 +36,7 @@ const row = (id, status = 'paid', amount = 4900, currency = 'gbp', email = 'jo@g
 beforeAll(async () => {
     server = http.createServer((req, res) => {
         requests.push({ method: req.method, url: req.url, auth: req.headers.authorization });
+        if (req.method !== 'GET') { nonGet.push(`${req.method} ${req.url}`); res.writeHead(405); return res.end('{}'); }
         const u = new URL(req.url, 'http://x');
         const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
         if (failWith) return send(failWith, { error: { type: 'invalid_request_error', message: `bad key ${KEY}` } });
@@ -55,13 +57,15 @@ beforeAll(async () => {
     port = server.address().port;
 });
 afterAll(() => new Promise((r) => server.close(r)));
+/* No Stripe write may ever be attempted by any test in this file. */
+afterAll(() => { expect(nonGet).toEqual([]); });
 
 let n = 0;
 const ledgerFile = (rows, ext = 'json') => {
     const f = path.join(TMP, `ledger${n++}.${ext}`);
     if (ext === 'json') fs.writeFileSync(f, JSON.stringify(rows));
     else {
-        const cols = ['provider', 'provider_ref', 'email', 'amount_cents', 'currency', 'status'];
+        const cols = ['provider', 'provider_ref', 'email', 'amount_cents', 'currency', 'status', ...(rows.some((r) => 'product' in r) ? ['product'] : [])];
         fs.writeFileSync(f, [cols.join(','), ...rows.map((r) => cols.map((c) => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\r\n') + '\r\n');
     }
     return f;
@@ -290,6 +294,191 @@ describe('the Price is mandatory and the amount is the webhook\'s amount', () =>
     test('without an amount_subtotal the total is used, as in the webhook', async () => {
         reset(); pay('plain', { amount: 4900 });
         expect((await run(args(ledgerFile([row('plain', 'paid', 4900)])))).status).toBe(0);
+    });
+});
+
+/* ---- several Prices: the $99 Price plus the Complete Team bundle ---- */
+const TEAM = 'price_team_bundle';
+const prow = (id, product, amount = 4900, currency = 'gbp') => ({ ...row(id, 'paid', amount, currency), product });
+const both = (f, more = []) => [f, '--price-id', PRICE, '--price-id', TEAM, ...more];
+const stat = (out, price) => (out.split('\n').find((l) => l.trim().startsWith(price + '   stripe payments')) || '').trim().replace(/\s+/g, ' ');
+
+function bundleScenario() {
+    reset();
+    pay('a');
+    pay('t1', { price: TEAM, amount: 10900, currency: 'usd' });
+    pay('t_missing', { price: TEAM, amount: 10900, currency: 'usd' });
+    pay('bedroom', { price: 'price_bedroom_athlete' });
+    return ledgerFile([row('a'), row('t1', 'paid', 10900, 'usd'), row('ghost')]);
+}
+
+describe('single Price output is exactly what it was', () => {
+    test('the full multi-kind report for one Price is unchanged, byte for byte', async () => {
+        const f = scenario();
+        const r = await run(args(f));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toMatchInlineSnapshot(`
+          "key mode: live    window: last 90 days    price: price_blueprint
+          ledger rows (stripe): 14
+          stripe payments in window: 14
+
+          [1] Paid at Stripe but missing from the ledger: 1
+                pi_missing   stripe: paid, no refund or dispute   ledger: no row   j***@gmail.com
+              Action: The webhook event was lost. Resend checkout.session.completed from the endpoint's delivery log in Stripe (Developers, Webhooks, the endpoint, the event); do NOT edit rows by hand.
+
+          [2] Ledger not "refunded" but Stripe shows a full refund: 1
+                pi_refunded   stripe: fully refunded   ledger: paid   j***@gmail.com
+              Action: Resend the charge.refunded event from the endpoint's delivery log in Stripe; do NOT edit rows by hand.
+
+          [3] Ledger "paid" but a real dispute is open or lost: 2
+                pi_disp_open   stripe: dispute needs_response   ledger: paid   j***@gmail.com
+                pi_disp_lost   stripe: dispute lost   ledger: paid   j***@gmail.com
+              Action: Resend the charge.dispute.created event from the endpoint's delivery log in Stripe; do NOT edit rows by hand.
+
+          [4] Ledger "disputed" but the dispute was won, or was only an inquiry: 2
+                pi_won_wrongly_disputed   stripe: dispute won   ledger: disputed   j***@gmail.com
+                pi_inq_wrongly_disputed   stripe: inquiry only (warning_needs_response)   ledger: disputed   j***@gmail.com
+              Action: Resend the charge.dispute.closed event from the endpoint's delivery log in Stripe; do NOT edit rows by hand.
+
+          [5] Ledger "refunded" but Stripe is not fully refunded: 1
+                pi_not_refunded   stripe: paid, no refund or dispute   ledger: refunded   j***@gmail.com
+              Action: Check the payment in the Stripe dashboard first, then resend the latest event for it from the delivery log; do NOT edit rows by hand.
+
+          [6] Amount or currency differs: 2
+                pi_amount   stripe: paid, no refund or dispute   ledger: 4000 gbp (Stripe 4900 gbp)   j***@gmail.com
+                pi_currency   stripe: paid, no refund or dispute   ledger: 4900 usd (Stripe 4900 gbp)   j***@gmail.com
+              Action: Compare the payment in Stripe with the ledger row and report it to the developer; do NOT edit rows by hand.
+
+          [7] In the ledger but not found at Stripe in this window (informational): 1
+                pi_old_one   stripe: not found in window   ledger: paid   j***@gmail.com
+              Action: Usually the purchase predates the window or used another Price; widen --since-days to check. Nothing to fix unless it should be in the window.
+
+          9 mismatch(es) found across 14 Stripe payments.
+          "
+        `);
+    });
+});
+
+describe('several Prices in one run', () => {
+    test('bundle + $99 + a ghost row + a missing row: one report, each Price counted', async () => {
+        const f = bundleScenario();
+        const r = await run(both(f));
+        expect(r.status).toBe(1);
+        expect(section(r.stdout, 1)).toContain('pi_t_missing');
+        expect(section(r.stdout, 1)).not.toMatch(/pi_t1(?!\w)|pi_a(?!\w)/);
+        expect(section(r.stdout, 7)).toContain('pi_ghost');
+        expect(section(r.stdout, 7)).not.toMatch(/pi_t1(?!\w)|pi_a(?!\w)/);
+        expect(r.stdout).toContain('stripe payments in window: 3');
+        expect(stat(r.stdout, PRICE)).toBe(`${PRICE} stripe payments: 1 ledger rows matched: 1`);
+        expect(stat(r.stdout, TEAM)).toBe(`${TEAM} stripe payments: 2 ledger rows matched: 1`);
+        expect(r.stdout).toMatch(new RegExp(`prices: ${PRICE}, ${TEAM}`));
+        expect(r.stdout).not.toContain('pi_bedroom');                  // an unlisted Price is still ignored
+        expect(requests.every((q) => q.method === 'GET')).toBe(true);
+    });
+
+    test('a session is counted once and a Price with no sessions is visible', async () => {
+        reset();
+        pay('a');
+        sessions[0]._items.data.push({ price: { id: TEAM } }); sessions[0].line_items = sessions[0]._items;   // one session, both Prices
+        const r = await run([ledgerFile([row('a')]), '--price-id', PRICE, '--price-id', TEAM, '--price-id', 'price_nothing_sold']);
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain('stripe payments in window: 1');
+        expect(stat(r.stdout, 'price_nothing_sold')).toMatch(/^price_nothing_sold stripe payments: 0 ledger rows matched: 0/);
+        expect(r.stdout).toMatch(/price_nothing_sold.*no Stripe payments/);
+    });
+
+    test('run with only ONE Price, the other Price\'s ledger rows are reported as unexplained (kind 7)', async () => {
+        const f = bundleScenario();
+        const onlyMain = await run(args(f));
+        expect(section(onlyMain.stdout, 7)).toMatch(/pi_t1(?!\w)/);
+        expect(section(onlyMain.stdout, 7)).toContain('pi_ghost');
+        const onlyTeam = await run([f, '--price-id', TEAM]);
+        expect(section(onlyTeam.stdout, 7)).toMatch(/pi_a(?!\w)/);
+        expect(section(onlyTeam.stdout, 7)).toContain('pi_ghost');
+    });
+
+    test('repeated flag, comma-separated STRIPE_PRICE_ID and spaces all give the same report', async () => {
+        const f = bundleScenario();
+        const a = await run(both(f));
+        const b = await run([f], { STRIPE_PRICE_ID: `${PRICE},${TEAM}` });
+        const c = await run([f], { STRIPE_PRICE_ID: ` ${PRICE} , ${TEAM} ,, ` });
+        const d = await run([f, '--price-id', PRICE], { STRIPE_PRICE_ID: TEAM });   // a flag wins over the environment, as before
+        expect(b.stdout).toBe(a.stdout);
+        expect(c.stdout).toBe(a.stdout);
+        expect(d.stdout).toContain('stripe payments in window: 1');
+        expect(a.status).toBe(1);
+    });
+
+    test('an empty list or a bad Price in the list cannot run: exit 2, no request', async () => {
+        const f = bundleScenario();
+        for (const [argv, env] of [[[f], { STRIPE_PRICE_ID: ' , ,' }], [[f, '--price-id', PRICE, '--price-id', 'prod_x'], {}], [[f], { STRIPE_PRICE_ID: `${PRICE},nonsense` }]]) {
+            const r = await run(argv, env);
+            expect(r.status).toBe(2);
+            expect(requests.length).toBe(0);
+        }
+    });
+
+    test('the amount rule is unchanged per Price: a discounted bundle compares the subtotal', async () => {
+        reset(); pay('t', { price: TEAM, amount: 10800, subtotal: 10900, currency: 'usd' });
+        const ok = await run(both(ledgerFile([row('t', 'paid', 10900, 'usd')])));
+        expect(ok.status).toBe(0);
+        const bad = await run(both(ledgerFile([row('t', 'paid', 10800, 'usd')])));
+        expect(section(bad.stdout, 6)).toContain('pi_t');
+    });
+});
+
+describe('the optional product label check', () => {
+    const labelled = (a, t1) => ledgerFile([prow('a', a), prow('t1', t1, 10900, 'usd')]);
+    const base = () => { reset(); pay('a'); pay('t1', { price: TEAM, amount: 10900, currency: 'usd' }); };
+
+    test('column present and team Price named: correct labels (blank, null, complete-team) are clean', async () => {
+        base();
+        const r = await run(both(labelled('', 'complete-team'), ['--team-price-id', TEAM]));
+        expect(r.status).toBe(0);
+        expect(r.stdout).toMatch(/product labels: checked/);
+        const j = ledgerFile([{ ...row('a'), product: null }, prow('t1', 'complete-team', 10900, 'usd')]);
+        expect((await run(both(j, ['--team-price-id', TEAM]))).status).toBe(0);
+    });
+
+    test('a bundle row without the label, and a $99 row with it, are label mismatches: exit 1', async () => {
+        base();
+        const r = await run(both(labelled('complete-team', ''), ['--team-price-id', TEAM]));
+        expect(r.status).toBe(1);
+        const k = section(r.stdout, 8);
+        expect(k).toMatch(/pi_a(?!\w).*ledger: complete-team/);
+        expect(k).toMatch(/pi_t1(?!\w).*ledger: \(blank\)/);
+        expect(k).toMatch(/label only/);
+        expect(r.stdout).toMatch(/2 mismatch/);
+    });
+
+    test('the team Price can come from STRIPE_TEAM_PRICE_ID', async () => {
+        base();
+        const r = await run(both(labelled('', '')), { STRIPE_TEAM_PRICE_ID: TEAM });
+        expect(section(r.stdout, 8)).toContain('pi_t1');
+    });
+
+    test('team Price not named: labels are not checked, said once, never a failure', async () => {
+        base();
+        const r = await run(both(labelled('complete-team', '')));
+        expect(r.status).toBe(0);
+        expect(r.stdout).toMatch(/product labels: not checked/);
+        expect(r.stdout).not.toMatch(/\[8\]/);
+    });
+
+    test('column absent: one line says so, the check is skipped, exit 0', async () => {
+        base();
+        const f = ledgerFile([row('a'), row('t1', 'paid', 10900, 'usd')]);
+        const r = await run(both(f, ['--team-price-id', TEAM]));
+        expect(r.status).toBe(0);
+        expect(r.stdout.match(/no product column/g)).toHaveLength(1);
+        expect(r.stdout).not.toMatch(/\[8\]/);
+    });
+
+    test('a team Price that is not among the listed Prices cannot run: exit 2', async () => {
+        base();
+        const r = await run([labelled('', ''), '--price-id', PRICE, '--team-price-id', TEAM]);
+        expect(r.status).toBe(2);
+        expect(requests.length).toBe(0);
     });
 });
 
