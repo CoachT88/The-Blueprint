@@ -158,13 +158,34 @@ echo "exit code: $LASTEXITCODE"
 Remove-Item Env:\STRIPE_SECRET_KEY; Remove-Variable k          # clear it afterwards
 ```
 
-`price_XXXX` is the Blueprint Price id, and it is required: this Stripe account
-also sells another product, so the tool refuses to run without it. Find it in
-Stripe: Product catalog, open the Blueprint product, copy the Price's API ID
-(you can set `STRIPE_PRICE_ID` instead of passing `--price-id`). Optional:
-`--since-days 30` (default 90). The tool checks one Price per run; if a second
-Price is ever sold (the future bundle), run it once per Price and expect the
-other Price's ledger rows to show up as the informational kind 7.
+`price_XXXX` is the Blueprint Price id, and at least one Price is required: this
+Stripe account also sells another product, so the tool refuses to run without
+it. Find it in Stripe: Product catalog, open the Blueprint product, copy the
+Price's API ID (you can set `STRIPE_PRICE_ID` instead of passing `--price-id`).
+Optional: `--since-days 30` (default 90).
+
+**After the first Complete Team bundle sale, run it with BOTH Prices.** A ledger
+row is explained by a payment of any listed Price, so list every Price you sell,
+repeating `--price-id` (or separating them with commas in `STRIPE_PRICE_ID`):
+
+```powershell
+node tools\launch\reconcile-stripe-ledger.mjs C:\Users\you\Downloads\ledger.csv `
+  --price-id price_XXXX --price-id price_YYYY --team-price-id price_YYYY
+```
+
+`price_YYYY` is the bundle's Price id. Run with only one Price, the other
+Price's ledger rows are reported as "in the ledger but not found at Stripe"
+(kind 7), and a payment of the unlisted Price is not checked at all. With
+several Prices the report adds one line per Price, with how many Stripe
+payments and how many ledger rows matched it; a Price showing 0 payments is
+the sign that it is wrong or missing.
+
+`--team-price-id` (or `STRIPE_TEAM_PRICE_ID`) is optional and must be one of the
+listed Prices. If your ledger export also has a `product` column (add it to the
+SQL's select list once the product-column migration is applied), each row's label is checked: blank
+for the standard Price, `complete-team` for the bundle. A wrong label is
+reported as kind 8 (label only) and still exits 1. Without the column the tool
+says so in one line and skips this check; that is not a failure.
 
 **Exit code:** `0` ledger and Stripe agree, `1` mismatches found, `2` it could
 not run (key, file or Stripe problem, explained in the output). Each mismatch

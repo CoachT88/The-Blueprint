@@ -16,11 +16,20 @@
  * README-DEPLOY.md, "Reconciling Stripe with the ledger").
  *
  *   node tools/launch/reconcile-stripe-ledger.mjs ledger.csv \
- *        --price-id price_xxx [--since-days 90]
+ *        --price-id price_xxx [--price-id price_yyy ...] [--since-days 90]
+ *        [--team-price-id price_yyy]
  *
- * The Price is REQUIRED (--price-id, or STRIPE_PRICE_ID). This Stripe account
- * also sells another product, and without a Price its sales would all be
- * reported as missing from the ledger. One Price is checked per run.
+ * At least one Price is REQUIRED: --price-id (repeat it for each Price sold),
+ * or STRIPE_PRICE_ID (a comma-separated list). This Stripe account also sells
+ * another product, and without the Price its sales would all be reported as
+ * missing from the ledger. A ledger row is explained by a payment of ANY
+ * listed Price, so after the Complete Team bundle is sold, list BOTH Prices;
+ * otherwise the other Price's ledger rows are reported as unexplained (kind 7).
+ *
+ * --team-price-id (or STRIPE_TEAM_PRICE_ID) names which listed Price is the
+ * bundle. If the exported ledger has a "product" column, each row's label is
+ * then checked: blank goes with the standard Price, "complete-team" with the
+ * bundle Price. Without the column the check is skipped.
  * --base overrides the API base (tests only; or STRIPE_API_BASE).
  *
  * Exit 0 = ledger and Stripe agree, 1 = mismatches found, 2 = cannot run.
@@ -70,7 +79,7 @@ export function makeStripe({ base, key, fetchImpl = fetch }) {
 }
 
 /** Expected payments: complete, paid checkout sessions in the window that bought `priceId`. */
-export async function fetchExpected(stripe, { sinceDays, priceId, now = Date.now() }) {
+export async function fetchExpected(stripe, { sinceDays, priceIds, now = Date.now() }) {
   const since = Math.floor(now / 1000) - sinceDays * 86400;
   const sessions = await stripe.listAll('/v1/checkout/sessions', {
     status: 'complete', 'created[gte]': String(since), 'expand[]': 'data.line_items',
@@ -81,9 +90,11 @@ export async function fetchExpected(stripe, { sinceDays, priceId, now = Date.now
     if (typeof s.payment_intent !== 'string') continue;
     let items = s.line_items && Array.isArray(s.line_items.data) ? s.line_items.data : null;
     if (!items) items = await stripe.listAll(`/v1/checkout/sessions/${encodeURIComponent(s.id)}/line_items`, {});
-    if (!items.some((li) => li.price && li.price.id === priceId)) continue;
+    const hit = items.map((li) => li.price && li.price.id).find((id) => priceIds.includes(id));
+    if (!hit) continue;                                           // a Price we were not asked about
     payments.set(s.payment_intent, {
       id: s.payment_intent,
+      price: hit,
       /* Same figure the webhook records: the pre-discount subtotal. */
       amount: Number.isFinite(s.amount_subtotal) ? s.amount_subtotal : s.amount_total,
       currency: String(s.currency || '').toLowerCase(),
@@ -166,7 +177,7 @@ export function parseLedger(text) {
       throw new Error(`the ledger file has no "${need}" column (or no rows). Export the columns listed in README-DEPLOY.md`);
     }
   }
-  return recs
+  const out = recs
     .filter((r) => !r.provider || String(r.provider).trim().toLowerCase() === 'stripe')
     .filter((r) => String(r.provider_ref || '').trim())
     .map((r) => ({
@@ -175,7 +186,10 @@ export function parseLedger(text) {
       amount: r.amount_cents === '' || r.amount_cents == null ? NaN : Number(r.amount_cents),
       currency: String(r.currency || '').trim().toLowerCase(),
       email: String(r.email || '').trim(),
+      product: 'product' in r ? String(r.product ?? '').trim().toLowerCase() : undefined,
     }));
+  out.hasProduct = 'product' in (recs[0] || {});
+  return out;
 }
 
 /* ---------- comparison ---------- */
@@ -200,11 +214,13 @@ export const KINDS = {
     'Check the payment in the Stripe dashboard first, then resend the latest event for it from the delivery log; do NOT edit rows by hand.'],
   6: ['Amount or currency differs',
     'Compare the payment in Stripe with the ledger row and report it to the developer; do NOT edit rows by hand.'],
+  8: ['Product label in the ledger does not match the Stripe Price (label only, informational severity)',
+    'The payment is recorded but under the wrong product label. Tell the developer; do NOT edit rows by hand.'],
   7: ['In the ledger but not found at Stripe in this window (informational)',
     'Usually the purchase predates the window or used another Price; widen --since-days to check. Nothing to fix unless it should be in the window.'],
 };
 
-export function compare(expected, ledger) {
+export function compare(expected, ledger, { team = '', labels = false } = {}) {
   const byRef = new Map(ledger.map((r) => [r.ref, r]));
   const found = [];
   const add = (kind, p, ledgerState) => found.push({ kind, id: p.id, stripe: p.state, ledger: ledgerState, email: maskEmail(p.email || (byRef.get(p.id) || {}).email) });
@@ -217,6 +233,13 @@ export function compare(expected, ledger) {
     else if (p.expected === 'paid' && ls === 'disputed') add(4, p, ls);
     else if (p.expected === 'paid' && ls === 'refunded') add(5, p, ls);
     else if (p.expected === 'disputed' && ls === 'refunded') add(5, p, ls);
+    if (labels) {
+      const want = p.price === team ? 'complete-team' : '';
+      if ((row.product || '') !== want) {
+        found.push({ kind: 8, id: p.id, stripe: `${p.state}; sold as ${p.price === team ? 'the team bundle' : 'the standard Price'}`,
+          ledger: row.product || '(blank)', email: maskEmail(p.email || row.email) });
+      }
+    }
     if (row.amount !== p.amount || (row.currency && row.currency !== p.currency)) {
       add(6, p, `${row.amount} ${row.currency || '?'} (Stripe ${p.amount} ${p.currency})`);
     }
@@ -232,7 +255,7 @@ export function compare(expected, ledger) {
 
 export async function main(argv, env, { out = (s) => console.log(s), fetchImpl } = {}) {
   const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-  const valued = new Set(['--since-days', '--price-id', '--base']);
+  const valued = new Set(['--since-days', '--price-id', '--base', '--team-price-id']);
   const positional = argv.filter((a, i) => !a.startsWith('--') && !valued.has(argv[i - 1]));
   const fail = (msg) => { out(`ERROR ${msg}`); return 2; };
 
@@ -244,9 +267,14 @@ export async function main(argv, env, { out = (s) => console.log(s), fetchImpl }
   const sinceRaw = flag('--since-days');
   const sinceDays = sinceRaw === undefined ? 90 : Number(sinceRaw);
   if (!Number.isInteger(sinceDays) || sinceDays < 1 || sinceDays > 3650) return fail('--since-days must be a whole number from 1 to 3650.');
-  const priceId = flag('--price-id') || (env.STRIPE_PRICE_ID || '').trim() || '';
-  if (!priceId) return fail('a Price id is required (--price-id price_xxx, or STRIPE_PRICE_ID). This Stripe account also sells another product, and without the Price every sale of it would be reported as missing from the ledger. Find it in Stripe: Product catalog, open the Blueprint product, and copy the Price\'s API ID (starts with price_).');
-  if (!/^price_\w+$/.test(priceId)) return fail('--price-id must look like price_xxx.');
+  const split = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
+  const flagged = argv.flatMap((a, i) => (a === '--price-id' && argv[i + 1] !== undefined ? split(argv[i + 1]) : []));
+  const priceIds = [...new Set(flagged.length ? flagged : split(env.STRIPE_PRICE_ID || ''))];
+  if (!priceIds.length) return fail('a Price id is required (--price-id price_xxx, or STRIPE_PRICE_ID). This Stripe account also sells another product, and without the Price every sale of it would be reported as missing from the ledger. Find it in Stripe: Product catalog, open the Blueprint product, and copy the Price\'s API ID (starts with price_). List every Price you sell: repeat --price-id, or separate them with commas in STRIPE_PRICE_ID.');
+  if (!priceIds.every((x) => /^price_\w+$/.test(x))) return fail('--price-id must look like price_xxx.');
+  const team = flag('--team-price-id') || (env.STRIPE_TEAM_PRICE_ID || '').trim() || '';
+  if (team && !/^price_\w+$/.test(team)) return fail('--team-price-id must look like price_xxx.');
+  if (team && !priceIds.includes(team)) return fail('--team-price-id must also be listed with --price-id: it is one of the Prices being reconciled.');
   if (positional.length !== 1) return fail('give exactly one ledger file path (CSV or JSON). Usage: node tools/launch/reconcile-stripe-ledger.mjs ledger.csv --price-id price_xxx [--since-days N]');
 
   let ledger;
@@ -255,18 +283,31 @@ export async function main(argv, env, { out = (s) => console.log(s), fetchImpl }
   }
 
   const base = flag('--base') || env.STRIPE_API_BASE || 'https://api.stripe.com';
-  out(`key mode: ${mode}    window: last ${sinceDays} days    price: ${priceId}`);
+  out(`key mode: ${mode}    window: last ${sinceDays} days    ${priceIds.length > 1 ? 'prices' : 'price'}: ${priceIds.join(', ')}`);
   out(`ledger rows (stripe): ${ledger.length}`);
+  const labels = Boolean(team) && ledger.hasProduct;
+  if (team && ledger.hasProduct) out(`product labels: checked against the team Price ${team}`);
+  else if (team) out('product labels: no product column in this ledger export (the migration is not applied yet); label check skipped');
+  else if (ledger.hasProduct) out('product labels: not checked (name the bundle Price with --team-price-id to check them)');
 
   let expected;
-  try { expected = await fetchExpected(makeStripe({ base, key, fetchImpl }), { sinceDays, priceId }); } catch (e) {
+  try { expected = await fetchExpected(makeStripe({ base, key, fetchImpl }), { sinceDays, priceIds }); } catch (e) {
     const hint = e.status === 401 ? ' The key is wrong, revoked or from another account.'
       : e.status === 403 ? ' The key lacks a read permission: Checkout Sessions, PaymentIntents, Charges and Refunds, Disputes (all Read).' : '';
     return fail(`could not read Stripe: ${e.status ? e.message : 'network or response problem (' + (e.cause && e.cause.code || e.message) + ')'}.${hint}`);
   }
-  out(`stripe payments in window: ${expected.length}\n`);
+  out(`stripe payments in window: ${expected.length}${priceIds.length > 1 ? '' : '\n'}`);
+  if (priceIds.length > 1) {
+    const refs = new Set(ledger.map((r) => r.ref));
+    for (const pr of priceIds) {
+      const mine = expected.filter((p) => p.price === pr);
+      out(`  ${pr}   stripe payments: ${mine.length}   ledger rows matched: ${mine.filter((p) => refs.has(p.id)).length}`
+        + (mine.length ? '' : '   (no Stripe payments in this window: check the Price id)'));
+    }
+    out('');
+  }
 
-  const found = compare(expected, ledger);
+  const found = compare(expected, ledger, { team, labels });
   const real = found.filter((f) => f.kind !== 7);
   for (const k of Object.keys(KINDS).map(Number)) {
     const rows = found.filter((f) => f.kind === k);
