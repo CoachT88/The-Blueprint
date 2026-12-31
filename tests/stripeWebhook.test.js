@@ -1553,6 +1553,8 @@ describe('two products on one Stripe account', () => {
         cs_bp2: { payment_intent: 'pi_bp2', price: 'price_blueprint' },
         /* The Blueprint and Bedroom Athlete in one payment. */
         cs_team: { payment_intent: 'pi_team', price: 'price_team' },
+        /* A second, independent bundle purchase. */
+        cs_team2: { payment_intent: 'pi_team2', price: 'price_team' },
     };
 
     /* PostgREST's row filters, for the operators the handler uses. Every
@@ -3118,7 +3120,8 @@ describe('two products on one Stripe account', () => {
     });
 
     test('AN UNRECORDED BUNDLE REFUND OR DISPUTE IS RETRIED IN THAT STATE TOO, and the resend records it', async () => {
-        for (const [type, object, status] of [['charge.refunded', teamRefund(), 'refunded'], ['charge.dispute.created', teamDispute(), 'disputed']]) {
+        for (const [type, object, status] of [['charge.refunded', teamRefund(), 'refunded'], ['charge.dispute.created', teamDispute(), 'disputed'],
+            [WITHDRAWN, teamDispute('needs_response'), 'disputed'], ['charge.dispute.closed', teamDispute('lost'), 'disputed']]) {
             const w = world(); const id = `evt_unpriced_${++seq}`;
             try {
                 const log = await loggedErrors(async () => {
@@ -3201,5 +3204,213 @@ describe('two products on one Stripe account', () => {
         try {
             expect((await team('checkout.session.completed', teamCompletion(), { env: UNPRICED[0] })).status).toBe(500);
         } finally { w.restore(); }
+    });
+
+    /* ── THE ORACLE, FOR THE BUNDLE AND FOR A BUYER WITH BOTH ──────────────
+       Every history the $99 product is held to, with the bundle's own signed
+       events and Price, judged by the same oracle. The bundle grants The
+       Blueprint, so a refund or a lost dispute on it has to take The
+       Blueprint back exactly as the $99 one does; and when one buyer holds
+       both, each payment is judged alone and either one still paid is access.
+
+       NOT COVERED, a known limit both products share: a win delivered before
+       the dispute it closes. The later "created" event then ends the access
+       of a buyer who won. No history here delivers a win first. */
+    const team2Completion = () => ({ ...teamCompletion(), id: 'cs_team2', payment_intent: 'pi_team2' });
+    const teamPartial = () => teamRefund({ amount_refunded: 2900 });
+    const teamInquiry = () => ({ ...teamDispute('warning_needs_response'), balance_transactions: [] });
+    const teamChargeback = () => ({ ...teamDispute('needs_response'),
+        balance_transactions: [{ type: 'adjustment', amount: -10900 }] });
+    const TEAM_OBJECT = {
+        completed: teamCompletion, partial: teamPartial, refund: teamRefund, dispute: teamChargeback,
+        withdrawn: teamChargeback, inquiry: teamInquiry, inquiryClosed: () => teamDispute('warning_closed'),
+        won: () => teamDispute('won'), lost: () => teamDispute('lost'), completed2: team2Completion,
+    };
+    /* An event here is "$99 refund" or "bundle refund": the types are the $99
+       oracle's own, and only the payment they describe differs. */
+    const eventFor = (step) => {
+        const [who, what] = step.split(' ');
+        return { type: HAPPENED[what].type, object: who === 'bundle' ? TEAM_OBJECT[what]() : HAPPENED[what].object() };
+    };
+    const of = (who, names) => names.map(what => `${who} ${what}`);
+    const bothOracle = (order) => {
+        const ledger = ['$99', 'bundle'].flatMap((who) => {
+            const own = order.filter(step => step.startsWith(`${who} `)).map(step => step.split(' ')[1]);
+            const rows = own.length ? oracle(own).ledger : [];
+            return who === 'bundle' ? rows.map(row => row.replace(/^pi_bp/, 'pi_team')) : rows;
+        });
+        return { ledger: ledger.sort(), access: ledger.some(row => row.endsWith(':paid')) };
+    };
+    const TWICE_AT_ONCE = 'each twice at once';
+    /* Stripe resends an event until it is answered 200. */
+    const teamUntilDone = async (type, object, id) => {
+        for (let i = 0; i < 5; i++) if ((await team(type, object, { id })).status === 200) return;
+        throw new Error(`${type} never finished`);
+    };
+
+    const plays = async ({ order, replay = 'once', causal = false, productColumn = true }) => {
+        const w = world({ productColumn }); const run = `evt_b_${++seq}`;
+        const send = async (step, i) => {
+            const { type, object } = eventFor(step);
+            expect((await team(type, object, { id: `${run}_${i}` })).status, step).toBe(200);
+        };
+        try {
+            for (const [i, step] of order.entries()) {
+                if (replay === TWICE_AT_ONCE) {
+                    /* One event delivered twice together, and a second copy
+                       under another id. A conflict may ask for a retry. */
+                    const { type, object } = eventFor(step);
+                    await Promise.all([`${run}_${i}`, `${run}_${i}`, `${run}_${i}_copy`].map(id => teamUntilDone(type, object, id)));
+                } else await send(step, i);
+                if (replay === 'each twice') {
+                    const after = actual(w.db);
+                    w.db.events.get(`${run}_${i}`).status = 'processing';
+                    await send(step, i);
+                    expect(actual(w.db), `repeating ${step} changed something`).toEqual(after);
+                }
+                if (causal) expect(actual(w.db), `after ${step}`).toEqual(bothOracle(order.slice(0, i + 1)));
+            }
+            if (replay === 'all again') for (const [i, step] of order.entries()) await send(step, i);
+            expect(actual(w.db)).toEqual(bothOracle(order));
+            expect(w.db.members.length).toBeLessThanOrEqual(1);
+            /* Whichever event wrote the row, it says which product it was. */
+            for (const row of w.db.purchases) {
+                const label = row.provider_ref.startsWith('pi_team') && productColumn ? 'complete-team' : undefined;
+                expect(row.product, `${row.provider_ref} label`).toBe(label);
+            }
+        } finally { w.restore(); }
+    };
+    const unique = (cases) => cases.filter((c, i, all) => all.findIndex(d => d.name === c.name) === i);
+    const named = (order, replay, causal) => ({ name: `${order.join(' > ')} (${replay})`, order, replay, causal });
+
+    /* The $99 suite's own grid, event for event, on the bundle's Price. */
+    const BUNDLE_CASES = unique(HISTORIES.flatMap(history => orders(history).flatMap((order, late) =>
+        Object.entries(SECOND)
+            .filter(([second]) => second === 'alone' || !history.includes('completed2'))
+            .flatMap(([, add]) => REPLAYS.map(replay => named(of('bundle', add(order)), replay, late === 0))))));
+    const BUNDLE_AT_ONCE = unique(HISTORIES.flatMap(history => orders(history)
+        .map((order, late) => named(of('bundle', order), TWICE_AT_ONCE, late === 0))));
+
+    /* One buyer, both products. First: every history on one of them, beside an
+       untouched purchase of the other. */
+    const BESIDE = unique([['$99', 'bundle'], ['bundle', '$99']].flatMap(([troubled, other]) =>
+        HISTORIES.filter(h => !h.includes('completed2')).flatMap(history => orders(history).flatMap((order, late) =>
+            [[`${other} completed`, ...of(troubled, order)], [...of(troubled, order), `${other} completed`]]
+                .flatMap(all => REPLAYS.map(replay => named(all, replay, late === 0)))))));
+    /* Then: something happens to both of them. */
+    const TROUBLE = [['partial'], ['refund'], ['inquiry', 'inquiryClosed'], ['inquiry', 'withdrawn'], ['dispute'],
+        ['dispute', 'won'], ['dispute', 'won', 'withdrawn'], ['partial', 'dispute', 'lost'], ['dispute', 'refund', 'won']];
+    const inTurn = (a, b) => Array.from({ length: Math.max(a.length, b.length) })
+        .flatMap((_, i) => [a[i], b[i]].filter(Boolean));
+    const BOTH = TROUBLE.flatMap(x => TROUBLE.flatMap((y) => {
+        const [a, b] = [of('$99', x), of('bundle', y)];
+        return [
+            [['$99 completed', ...a, 'bundle completed', ...b], true],
+            [['bundle completed', ...b, '$99 completed', ...a], true],
+            [inTurn(['$99 completed', ...a], ['bundle completed', ...b]), true],
+            [[...inTurn(b, a), 'bundle completed', '$99 completed'], false],
+        ].flatMap(([order, causal]) => REPLAYS.map(replay => named(order, replay, causal)));
+    }));
+
+    test('the bundle and mixed oracle suites cover what they say they cover', () => {
+        expect(BUNDLE_CASES).toHaveLength(CASES.length);
+        expect(BUNDLE_AT_ONCE).toHaveLength(145);
+        expect(BESIDE).toHaveLength(1650);
+        expect(BOTH).toHaveLength(972);
+        /* Both answers are reached, so neither can pass by always saying yes or no. */
+        for (const cases of [BUNDLE_CASES, BUNDLE_AT_ONCE, BOTH]) {
+            expect(new Set(cases.map(c => bothOracle(c.order).access)).size).toBe(2);
+        }
+        expect(BESIDE.every(c => bothOracle(c.order).access)).toBe(true);
+    });
+    test.each(BUNDLE_CASES.map(c => [c.name, c]))('BUNDLE, ENDS WHERE STRIPE DOES: %s', (_name, c) => plays(c));
+    test.each(BUNDLE_AT_ONCE.map(c => [c.name, c]))('BUNDLE, CONCURRENT DUPLICATES: %s', (_name, c) => plays(c));
+    test.each(BESIDE.map(c => [c.name, c]))('BOTH BOUGHT, ONE IN TROUBLE: %s', (_name, c) => plays(c));
+    test.each(BOTH.map(c => [c.name, c]))('BOTH BOUGHT, BOTH IN TROUBLE: %s', (_name, c) => plays(c));
+
+    test('and before the product column exists, every bundle history ends in the same place', async () => {
+        const orderings = HISTORIES.flatMap(history => orders(history));
+        await loggedErrors(async () => {
+            for (const order of orderings) await plays({ order: of('bundle', order), productColumn: false });
+        });
+    });
+
+    test('A BUNDLE: PARTIAL REFUND, THEN A CHARGEBACK, THEN LOST: DISPUTED, NO ACCESS', async () => {
+        const w = world();
+        try {
+            await team('checkout.session.completed', teamCompletion());
+            await team('charge.refunded', teamPartial());
+            expect(hasAccess(w.db), 'a partial refund ended access').toBe(true);
+            await team('charge.dispute.created', teamChargeback());
+            expect(hasAccess(w.db)).toBe(false);
+            await team(WITHDRAWN, teamChargeback());
+            await team('charge.dispute.closed', teamDispute('lost'));
+            expect(refsIn(w.db)).toEqual(['pi_team:disputed']);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test.each([['a refund', 'charge.refunded', teamRefund, 'refunded'], ['a chargeback', 'charge.dispute.created', teamChargeback, 'disputed'],
+        ['withdrawn funds', WITHDRAWN, teamChargeback, 'disputed'], ['a lost dispute', 'charge.dispute.closed', () => teamDispute('lost'), 'disputed']])(
+        '%s THAT IS FIRST TO MENTION A BUNDLE RECORDS IT AS A BUNDLE', async (_n, type, object, status) => {
+            for (const productColumn of [true, false]) {
+                const w = world({ productColumn });
+                try {
+                    await loggedErrors(() => team(type, object()));
+                    expect(w.db.purchases).toHaveLength(1);
+                    expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', status, amount_cents: 10900 });
+                    expect(w.db.purchases[0].product).toBe(productColumn ? 'complete-team' : undefined);
+                } finally { w.restore(); }
+            }
+        });
+
+    /* A BUNDLE'S GRANT AND THE EVENT THAT ENDS IT, INTERLEAVED. Each is run to
+       the end at every single request of the other. */
+    const ENDS = [
+        ['refund', 'charge.refunded', teamRefund, 'refunded'],
+        ['chargeback', 'charge.dispute.created', teamChargeback, 'disputed'],
+        ['withdrawal', WITHDRAWN, teamChargeback, 'disputed'],
+        ['lost dispute', 'charge.dispute.closed', () => teamDispute('lost'), 'disputed'],
+    ];
+    const atEveryPoint = async (before, main, other, check) => {
+        let points = 0;
+        for (let k = 0; ; k++) {
+            const w = world();
+            for (const [type, object] of before) await team(type, object());
+            const l = landing((_at, i) => i === k, () => teamUntilDone(other[0], other[1](), 'evt_other'));
+            try {
+                await teamUntilDone(main[0], main[1](), 'evt_main');
+                if (!l.ran()) break;
+                points++;
+                check(w, `landing before request ${k}, ${l.seen[k]}`);
+            } finally { l.restore(); w.restore(); }
+        }
+        expect(points).toBeGreaterThan(4);
+    };
+    const teamSignedIn = () => teamCompletion({ client_reference_id: 'u'.repeat(36) });
+    const BUYS = ['checkout.session.completed', teamSignedIn];
+
+    test.each(ENDS)('A BUNDLE GRANT AND A %s, AT EVERY POINT OF EACH OTHER, END WITHOUT ACCESS', async (_n, type, object, status) => {
+        const gone = (w, where) => {
+            expect(refsIn(w.db), where).toEqual([`pi_team:${status}`]);
+            expect(hasAccess(w.db), where).toBe(false);
+        };
+        await atEveryPoint([], BUYS, [type, object], gone);
+        await atEveryPoint([], [type, object], BUYS, gone);
+    });
+
+    test('a bundle dispute win with a refund landing at any point ends without access', async () => {
+        await atEveryPoint([['charge.dispute.created', teamChargeback], BUYS],
+            ['charge.dispute.closed', () => teamDispute('won')], ['charge.refunded', teamRefund], (w, where) => {
+                expect(refsIn(w.db), where).toEqual(['pi_team:refunded']);
+                expect(hasAccess(w.db), where).toBe(false);
+            });
+    });
+
+    test.each(ENDS)('one product bought while a %s ends the other keeps access, at every point', async (_n, type, object, status) => {
+        await atEveryPoint([BUYS], ['checkout.session.completed', signedIn], [type, object], (w, where) => {
+            expect(refsIn(w.db), where).toEqual(['pi_bp:paid', `pi_team:${status}`]);
+            expect(hasAccess(w.db), where).toBe(true);
+        });
     });
 });
