@@ -33,7 +33,8 @@ const OPEN = {
 const ENDPOINT = { status: 'enabled', url: 'https://theblueprint.site/api/stripe-webhook',
     enabled_events: ['checkout.session.completed'] };
 const PARTNER = { status: 'enabled', url: PARTNER_URL,
-    enabled_events: ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created'] };
+    enabled_events: ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created',
+        'charge.dispute.funds_withdrawn', 'charge.dispute.closed'] };
 const PRICES = {
     price_blueprint: { active: true, type: 'one_time', unit_amount: 9900, currency: 'usd' },
     price_team: { active: true, type: 'one_time', unit_amount: 10900, currency: 'usd' },
@@ -178,15 +179,22 @@ describe('it is closed unless the partner can fulfil its half', () => {
         }
     });
 
-    test('IT MUST RECEIVE THE SALE, THE REFUND AND THE DISPUTE', async () => {
+    test('IT MUST RECEIVE THE SALE, THE REFUND AND EVERY DISPUTE EVENT', async () => {
         for (const missing of PARTNER.enabled_events) {
             await refused(OPEN, { endpoints: [ENDPOINT, { ...PARTNER, enabled_events: PARTNER.enabled_events.filter(e => e !== missing) }] });
             expect(errors.at(-1)).toContain(missing);
         }
         await refused(OPEN, { endpoints: [ENDPOINT, { ...PARTNER, enabled_events: undefined }] });
+        /* The three events it was first subscribed to are not enough: a chargeback that starts as an inquiry arrives as
+           funds_withdrawn, and a dispute is only ever lifted by its closing. */
+        await refused(OPEN, { endpoints: [ENDPOINT, { ...PARTNER,
+            enabled_events: ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created'] }] });
+        expect(errors.at(-1)).toContain('charge.dispute.funds_withdrawn');
+        expect(errors.at(-1)).toContain('charge.dispute.closed');
         /* Two endpoints that each hear part of it are not one that hears it all. */
         await refused(OPEN, { endpoints: [ENDPOINT, { ...PARTNER, enabled_events: ['checkout.session.completed'] },
-            { ...PARTNER, enabled_events: ['charge.refunded', 'charge.dispute.created'] }] });
+            { ...PARTNER, enabled_events: ['charge.refunded', 'charge.dispute.created',
+                'charge.dispute.funds_withdrawn', 'charge.dispute.closed'] }] });
     });
 
     test("an endpoint that receives everything ('*') is accepted, and so is a URL with spaces around it", async () => {

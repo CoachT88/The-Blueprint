@@ -29,8 +29,14 @@ const unavailable = (why) => {
 };
 
 /* What Bedroom Athlete has to hear about to deliver its half and to take it
-   back again. */
-const PARTNER_EVENTS = ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created'];
+   back again. A dispute needs three of them: an inquiry that escalates sends
+   only funds_withdrawn and no second created, and a dispute is lifted only by
+   its closing. Without them a chargeback on the bundle could leave one half
+   unsuspended or a won dispute unrestored. */
+const PARTNER_EVENTS = [
+  'checkout.session.completed', 'charge.refunded', 'charge.dispute.created',
+  'charge.dispute.funds_withdrawn', 'charge.dispute.closed',
+];
 
 /** The configured partner endpoint, or null unless it is an https URL. */
 function partnerWebhookUrl(env) {
