@@ -213,8 +213,10 @@ function hasEnabledEndpoint(endpoints, host) {
   });
 }
 
-export async function webhookEndpointEnabled(env, request) {
-  if (Date.now() < endpointOkUntil) return { ok: true };
+/* ONE READ OF STRIPE'S WEBHOOK ENDPOINT LIST, for every check that needs it. It never throws: it answers what went wrong
+   and each check words its own refusal. The bundle checkout runs two checks on the same list (this Worker's endpoint, and
+   Bedroom Athlete's), so it reads the list once and hands both the same answer. */
+export async function listWebhookEndpoints(env) {
   let res;
   try {
     res = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
@@ -224,18 +226,28 @@ export async function webhookEndpointEnabled(env, request) {
       },
     });
   } catch (e) {
-    return { ok: false, why: `could not reach Stripe to check the webhook endpoint (${e.message})` };
+    return { failed: 'network', message: e.message };
   }
-  if (!res.ok) {
-    return { ok: false, why: `Stripe answered ${res.status} when listing webhook endpoints;`
-      + ' the key needs Webhook Endpoints: Read' };
-  }
+  if (!res.ok) return { failed: 'status', status: res.status };
   const body = await res.json().catch(() => null);
   const endpoints = body && Array.isArray(body.data) ? body.data : null;
-  if (!endpoints) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list' };
+  return endpoints ? { endpoints } : { failed: 'unreadable' };
+}
+
+/* `listing` is asked for only when this check's own remembered pass has run out, so a caller that shares one read between
+   checks (see create-team-checkout-session.js) pays for it only when some check needs it. Left out, it reads the list itself. */
+export async function webhookEndpointEnabled(env, request, listing = () => listWebhookEndpoints(env)) {
+  if (Date.now() < endpointOkUntil) return { ok: true };
+  const got = await listing();
+  if (got.failed === 'network') return { ok: false, why: `could not reach Stripe to check the webhook endpoint (${got.message})` };
+  if (got.failed === 'status') {
+    return { ok: false, why: `Stripe answered ${got.status} when listing webhook endpoints;`
+      + ' the key needs Webhook Endpoints: Read' };
+  }
+  if (got.failed) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list' };
 
   const here = bareHost(new URL(request.url).hostname);
-  const live = hasEnabledEndpoint(endpoints, here);
+  const live = hasEnabledEndpoint(got.endpoints, here);
   if (!live) {
     return { ok: false, why: `Stripe has no ENABLED webhook endpoint for https://${here}/api/stripe-webhook`
       + ' that receives checkout.session.completed' };

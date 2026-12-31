@@ -491,6 +491,12 @@ export function teamCheckoutScript(blueprintPage, team) {
     ["fetch('/api/create-checkout-session'", "fetch('/api/create-team-checkout-session'"],
     ["var PRICE_LABEL = '$99';", `var PRICE_LABEL = '${team.price}';`],
     ["var BUY_TEXT = 'Start The Blueprint, ' + PRICE_LABEL;", `var BUY_TEXT = '${team.cta}, ' + PRICE_LABEL;`],
+    /* THE BUSY STATE: set in the click handler itself, ahead of the request and of Stripe's script, so the page answers the
+       press in the same frame. A status line (announced to screen readers) sits beside the button, where the eye already is. */
+    ["var errEl = document.getElementById('checkout-error');", "var errEl = document.getElementById('checkout-error');\n    var busyEl = document.getElementById('checkout-loading');"],
+    ["        onsite.textContent = 'Opening\\u2026';", "        onsite.textContent = 'Opening\\u2026';\n        if (errEl) errEl.hidden = true;\n        if (busyEl) busyEl.hidden = false;"],
+    ["        if (mount) mount.hidden = true;\n    }", "        if (mount) mount.hidden = true;\n        if (busyEl) busyEl.hidden = true;\n    }"],
+    ["                    onsite.hidden = true;\n                    mount.hidden = false;", "                    if (busyEl) busyEl.hidden = true;\n                    onsite.hidden = true;\n                    mount.hidden = false;"],
   ]) {
     if (out.split(from).length !== 2) throw new Error(`blueprint/index.html: the checkout script no longer has exactly one ${from}`);
     out = out.replace(from, () => to);
@@ -506,6 +512,7 @@ export function renderTeamPage(data, blueprintPage) {
   const buy = `            <button class="pbtn" id="buy-onsite" type="button" hidden></button>
             <p class="bundle-note" id="buy-note-onsite" hidden>Pay here with Apple&nbsp;Pay, Google&nbsp;Pay or a card. Card charges generally appear as COACH TEE on statements; banks may format the name differently.</p>
             <noscript><p class="bundle-note">Checkout needs JavaScript. If you would rather not enable it, email ${contact(team.title)} and a real person will set you up.</p></noscript>
+            <p class="bundle-note" id="checkout-loading" role="status" hidden>Opening your secure checkout&hellip;</p>
             <p class="bundle-note" id="checkout-error" role="alert" hidden>Checkout could not start, and you have not been charged. <strong id="checkout-diagnostic"></strong> Try again, or email ${contact(`${team.title} checkout`)} and a real person will take your order by hand. Include the message above if there is one.</p>`;
   const body = `${headerHtml(data)}
 <main>
@@ -528,6 +535,10 @@ button.pbtn:disabled{cursor:default;opacity:.7}
 button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 [hidden]{display:none!important}
 #checkout-mount{min-height:320px;margin-top:24px}
+#checkout-loading{display:flex;align-items:center;gap:10px;color:var(--fg)}
+#checkout-loading::before{content:"";flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ck-spin .8s linear infinite}
+@keyframes ck-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#checkout-loading::before{animation:none;border-right-color:currentColor;opacity:.55}}
 ${sharedCssBlock()}`,
     body,
   });

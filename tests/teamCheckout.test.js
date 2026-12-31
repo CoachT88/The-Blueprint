@@ -223,18 +223,17 @@ describe('it is closed unless the partner can fulfil its half', () => {
         await refused(OPEN, { endpoints: [ENDPOINT] });
     });
 
-    test('a list that arrives for one check and fails for the partner check closes it', async () => {
-        for (const second of [() => { throw new TypeError('network connection lost'); },
-            () => new Response('{}', { status: 500 }), () => new Response('not json'), () => new Response('{}')]) {
-            __test.forgetEndpointCheck();
-            const s = stripe(); const modelled = globalThis.fetch; let lists = 0;
-            globalThis.fetch = async (url, opts) => (String(url).includes('/v1/webhook_endpoints') && ++lists === 2
-                ? second() : modelled(url, opts));
-            expect((await call()).status).toBe(503);
-            expect(s.sessions()).toHaveLength(0);
+    test('a list that cannot be read closes it, whichever way it fails, and no session is created', async () => {
+        for (const [label, answer] of [['the network drops', () => { throw new TypeError('network connection lost'); }],
+            ['Stripe answers 500', () => new Response('{}', { status: 500 })], ['not JSON', () => new Response('not json')],
+            ['no data array', () => new Response('{}')]]) {
+            __test.forgetEndpointCheck(); teamTest.forgetPartnerCheck();
+            const s = stripe(); const modelled = globalThis.fetch;
+            globalThis.fetch = async (url, opts) => (String(url).includes('/v1/webhook_endpoints') ? answer() : modelled(url, opts));
+            expect((await call()).status, label).toBe(503);
+            expect(s.sessions(), label).toHaveLength(0);
         }
     });
-
     test('the $99 checkout does not depend on the partner', async () => {
         const s = stripe({ endpoints: [ENDPOINT] });
         expect((await call({ ...OPEN, COMPLETE_TEAM_PARTNER_WEBHOOK_URL: undefined }, {}, openBlueprint)).status).toBe(200);
@@ -246,6 +245,80 @@ describe('it is closed unless the partner can fulfil its half', () => {
         expect(src).not.toMatch(/bedroomathlete/i);
     });
 });
+
+describe('the reads that decide whether to open are made once and together', () => {
+    const listed = (s) => s.calls.filter((c) => c.path === '/v1/webhook_endpoints').length;
+
+    test('COLD: ONE LIST SERVES BOTH ENDPOINT CHECKS, and the Price is read as well, before the one session', async () => {
+        const s = stripe();
+        expect((await call()).status).toBe(200);
+        expect(listed(s)).toBe(1);
+        expect(s.calls.map((c) => c.path).sort()).toEqual(['/v1/checkout/sessions', '/v1/prices/price_team', '/v1/webhook_endpoints']);
+        expect(s.calls.at(-1).path, 'the session is the last thing asked of Stripe').toBe('/v1/checkout/sessions');
+    });
+
+    test('WARM: no list at all, only the Price and the session, because both passes are remembered', async () => {
+        stripe(); expect((await call()).status).toBe(200);
+        const again = stripe({ endpoints: [] });
+        expect((await call()).status).toBe(200);
+        expect(again.calls.map((c) => c.path).sort()).toEqual(['/v1/checkout/sessions', '/v1/prices/price_team']);
+    });
+
+    test("with only the Blueprint's pass remembered (the $99 checkout just ran), the partner check still reads the list, once", async () => {
+        stripe(); expect((await call(OPEN, {}, openBlueprint)).status).toBe(200);
+        const s = stripe();
+        expect((await call()).status).toBe(200);
+        expect(listed(s)).toBe(1);
+    });
+
+    test('THE READS START TOGETHER AND THE SESSION WAITS FOR ALL OF THEM', async () => {
+        const events = []; const gates = {};
+        const gate = (name) => new Promise((resolve) => { gates[name] = resolve; });
+        const answers = {
+            '/v1/webhook_endpoints': { gate: gate('list'), body: { object: 'list', data: [ENDPOINT, PARTNER] } },
+            '/v1/prices/price_team': { gate: gate('price'), body: { ...PRICES.price_team } },
+            '/auth/v1/user': { gate: gate('buyer'), body: { id: 'u'.repeat(36), email: 'member@example.com', email_confirmed_at: 'x' } },
+        };
+        globalThis.fetch = async (url) => {
+            const path = new URL(String(url)).pathname;
+            events.push(`start ${path}`);
+            if (path === '/v1/checkout/sessions') return new Response(JSON.stringify({ client_secret: 'cs_secret_value', payment_method_types: ['card'] }));
+            const a = answers[path]; await a.gate; events.push(`end ${path}`);
+            return new Response(JSON.stringify(a.body));
+        };
+        const pending = call(OPEN, { headers: { Authorization: 'Bearer ' + 'x'.repeat(40) } });
+        await vi.waitFor(() => expect(events).toHaveLength(3));
+        expect(events.every((e) => e.startsWith('start ')), 'all three reads are under way before any has finished').toBe(true);
+        gates.list(); gates.buyer(); await new Promise((r) => setTimeout(r, 20));
+        expect(events.some((e) => e.includes('/v1/checkout/sessions')), 'a session was created while the Price check was still out').toBe(false);
+        gates.price();
+        expect((await pending).status).toBe(200);
+        expect(events.at(-1)).toBe('start /v1/checkout/sessions');
+    });
+
+    test('a failure in any one read still closes it: a Price that disagrees, with every other read healthy', async () => {
+        const s = await refused(OPEN, { price: { unit_amount: 9900 } });
+        expect(errors.join()).toContain('STRIPE_TEAM_PRICE_CENTS');
+        expect(s.sessions()).toHaveLength(0);
+    });
+
+    test('and when more than one read fails the refusal logged is the first in the old order: this endpoint, then the partner, then the Price', async () => {
+        await refused(OPEN, { endpoints: [], price: { unit_amount: 1 } });
+        expect(errors.at(-1)).toContain('no ENABLED webhook endpoint for https://theblueprint.site');
+        __test.forgetEndpointCheck(); teamTest.forgetPartnerCheck();
+        await refused(OPEN, { endpoints: [ENDPOINT], price: { unit_amount: 1 } });
+        expect(errors.at(-1)).toContain('no webhook endpoint at COMPLETE_TEAM_PARTNER_WEBHOOK_URL');
+    });
+
+    test('the buyer is still identified from a verified token, and prefilled, while the guards run', async () => {
+        const s = stripe();
+        const res = await call(OPEN, { headers: { Authorization: 'Bearer ' + 'x'.repeat(40) } });
+        expect(res.status).toBe(200);
+        const form = new URLSearchParams(s.sessions()[0].body);
+        expect([form.get('customer_email'), form.get('client_reference_id')]).toEqual(['member@example.com', 'u'.repeat(36)]);
+    });
+});
+
 
 describe('what it asks Stripe for', () => {
     const sent = async (init) => {
