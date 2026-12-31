@@ -1,4 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { openApp, authSignIn } from './harness.js';
 
 /**
@@ -298,4 +300,42 @@ describe('someone who is not a member', () => {
       expect(await state(app.page, 'NOPE')).toBeNull();
     } finally { await app.close(); }
   }, 90_000);
+});
+
+describe('launching from the Home Screen icon', () => {
+  const manifest = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', '..', 'manifest.webmanifest'), 'utf8'));
+
+  test('Chromium itself finds the manifest installable (the only objection is the test browser being incognito)', async () => {
+    const app = await openApp({ entry: '/app/' });
+    try {
+      const cdp = await app.page.context().newCDPSession(app.page);
+      await cdp.send('Page.enable');
+      expect((await cdp.send('Page.getAppManifest')).errors).toEqual([]);
+      const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+      expect(installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito')).toEqual([]);
+    } finally { await app.close(); }
+  }, 90_000);
+
+  test.each([
+    ['an iPhone with nothing stored yet', UA.iphone, iosStandalone],
+    ['an Android phone', UA.chrome, standaloneMedia],
+  ])('%s: the icon opens the app at its start_url, signed out members see sign-in and no token is in the address', async (_n, ua, script) => {
+    const app = await openApp({ userAgent: ua, initScripts: [script], entry: manifest.start_url });
+    const urls = [];
+    app.page.on('request', (r) => urls.push(r.url()));
+    try {
+      await app.page.waitForSelector('#auth-screen:not(.hidden)', { timeout: 15_000 });
+      expect(new URL(app.page.url()).pathname).toBe('/app/');
+      expect(app.page.url()).not.toMatch(/[?#]/);
+      expect(await app.page.title()).not.toMatch(/Coach Tee/);          // not the storefront
+      // ...and once the member is in, the app is the member's, with nothing offered inside the installed app.
+      await signInExisting(app);
+      await app.page.waitForTimeout(4_500);
+      expect(await app.page.locator('#step-0.active-step').count()).toBe(1);
+      expect(await cardShown(app.page)).toBe(false);
+      expect(app.page.url()).not.toMatch(/[?#]/);
+      expect(await app.page.evaluate(async () => (await caches.keys()).length)).toBe(0);
+      for (const u of urls) expect(u, u).not.toMatch(/access_token|refresh_token|[?&#]token=/i);
+    } finally { await app.close(); }
+  }, 120_000);
 });
