@@ -1,0 +1,236 @@
+import { describe, test, expect } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import {
+  classifyDevice, isInstalledLaunch, readInstallState, withShown, withDismissed, withInstalled,
+  shouldInvite, entryAvailable, guideFor, INVITE, REINVITE_AFTER_MS, MAX_INVITES, INSTALL_STATE_PREFIX,
+} from '../src/installGuidance.js';
+
+/**
+ * Home Screen install guidance: what is offered, to whom, and in what words.
+ * The user agents below are real strings from the browsers they name.
+ */
+const ROOT = path.resolve(import.meta.dirname, '..');
+const read = (p) => readFileSync(path.join(ROOT, p), 'utf8');
+
+const UA = {
+  iphoneSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/138.0.7204.119 Mobile/15E148 Safari/604.1',
+  iphoneFirefox: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
+  iphoneEdge: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/138.0.3351.95 Mobile/15E148 Safari/605.1.15',
+  iphoneInstagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.9.82 (iPhone14,5; iOS 18_5; en_US; en; scale=3.00; 1170x2532; 123456789)',
+  iphoneFacebook: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/520.0.0.0;FBBV/1;FBDV/iPhone14,5;FBMD/iPhone;FBSN/iOS;FBSV/18.5;FBSS/3;FBID/phone;FBLC/en_US;FBOP/5]',
+  iphoneBareWebView: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  ipadAsMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15',
+  androidChrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36',
+  androidSamsung: 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
+  androidFirefox: 'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+  androidEdge: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36 EdgA/138.0.3351.65',
+  androidWebView: 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.0.0 Mobile Safari/537.36',
+  androidFacebook: 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/520.0.0.0;]',
+  desktopChrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36',
+  macSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15',
+};
+const dev = (userAgent, extra = {}) => classifyDevice({ userAgent, ...extra });
+const NOW = Date.UTC(2027, 0, 5, 12);
+const DAY = 24 * 60 * 60 * 1000;
+
+describe('which browser is this', () => {
+  test.each([
+    ['iphoneSafari', 'ios', 'safari', false],
+    ['iphoneChrome', 'ios', 'chrome', false],
+    ['iphoneFirefox', 'ios', 'firefox', false],
+    ['iphoneEdge', 'ios', 'edge', false],
+    ['iphoneInstagram', 'ios', 'inapp', true],
+    ['iphoneFacebook', 'ios', 'inapp', true],
+    ['iphoneBareWebView', 'ios', 'inapp', true],
+    ['androidChrome', 'android', 'chrome', false],
+    ['androidSamsung', 'android', 'samsung', false],
+    ['androidFirefox', 'android', 'firefox', false],
+    ['androidEdge', 'android', 'edge', false],
+    ['androidWebView', 'android', 'inapp', true],
+    ['androidFacebook', 'android', 'inapp', true],
+    ['desktopChrome', 'desktop', 'other', false],
+    ['macSafari', 'desktop', 'other', false],
+  ])('%s', (name, os, browser, inApp) => {
+    const d = dev(UA[name]);
+    expect([d.os, d.browser, d.inApp]).toEqual([os, browser, inApp]);
+    expect(d.mobile).toBe(os !== 'desktop');
+  });
+
+  test('an iPad that asks for the desktop site is still an iPad', () => {
+    expect(dev(UA.ipadAsMac, { platform: 'MacIntel', maxTouchPoints: 5 })).toMatchObject({ os: 'ios', browser: 'safari', mobile: true });
+    expect(dev(UA.macSafari, { platform: 'MacIntel', maxTouchPoints: 0 })).toMatchObject({ os: 'desktop', mobile: false });
+  });
+
+  test('missing signals never throw', () => {
+    expect(() => classifyDevice()).not.toThrow();
+    expect(classifyDevice({}).os).toBe('desktop');
+  });
+});
+
+describe('is this the installed app', () => {
+  test('display-mode, the iOS flag and a Trusted Web Activity each say yes; a plain tab says no', () => {
+    expect(isInstalledLaunch({ displayModeStandalone: true })).toBe(true);
+    expect(isInstalledLaunch({ navigatorStandalone: true })).toBe(true);
+    expect(isInstalledLaunch({ referrer: 'android-app://site.theblueprint' })).toBe(true);
+    expect(isInstalledLaunch({})).toBe(false);
+    expect(isInstalledLaunch({ displayModeStandalone: false, navigatorStandalone: false, referrer: 'https://theblueprint.site/' })).toBe(false);
+    expect(isInstalledLaunch({ navigatorStandalone: 'true' })).toBe(false);   // only a real boolean counts
+  });
+});
+
+describe('what this device remembers', () => {
+  test('anything in storage reads as a clean slate rather than throwing', () => {
+    for (const raw of [null, undefined, '', 'not json', '[]', '"x"', '42', '{"dismissedAt":"yesterday","shown":-3}', '{"dismissedAt":-1}']) {
+      expect(readInstallState(raw)).toEqual({ dismissedAt: null, installedAt: null, lastShownAt: null, shown: 0 });
+    }
+  });
+  test('round trips and does not lose the other fields', () => {
+    let s = withShown(null, 1000);
+    s = withDismissed(JSON.stringify(s), 2000);
+    s = withInstalled(s, 3000);
+    expect(readInstallState(JSON.stringify(s))).toEqual({ dismissedAt: 2000, installedAt: 3000, lastShownAt: 1000, shown: 1 });
+  });
+  test('the key is per member and versioned', () => {
+    expect(INSTALL_STATE_PREFIX).toBe('bp_install_v1_');
+  });
+});
+
+describe('who is invited, and when', () => {
+  const base = { device: dev(UA.iphoneSafari), installedLaunch: false, state: null, memberReady: true, now: NOW };
+
+  test('a member on an iPhone or an Android browser is invited', () => {
+    expect(shouldInvite(base)).toBe(true);
+    expect(shouldInvite({ ...base, device: dev(UA.androidChrome) })).toBe(true);
+    expect(shouldInvite({ ...base, device: dev(UA.iphoneChrome) })).toBe(true);
+  });
+  test('NEVER before membership is confirmed', () => {
+    expect(shouldInvite({ ...base, memberReady: false })).toBe(false);
+  });
+  test('NEVER inside the installed app, whichever signal says so', () => {
+    expect(shouldInvite({ ...base, installedLaunch: true })).toBe(false);
+  });
+  test('not on a computer, and not inside another app', () => {
+    expect(shouldInvite({ ...base, device: dev(UA.desktopChrome) })).toBe(false);
+    expect(shouldInvite({ ...base, device: dev(UA.iphoneInstagram) })).toBe(false);
+    expect(shouldInvite({ ...base, device: dev(UA.androidWebView) })).toBe(false);
+  });
+  test('a dismissal is permanent, and so is an install', () => {
+    expect(shouldInvite({ ...base, state: withDismissed(null, NOW - 400 * DAY) })).toBe(false);
+    expect(shouldInvite({ ...base, state: withInstalled(null, NOW - 400 * DAY) })).toBe(false);
+  });
+  test('a card that was shown but never answered returns slowly, and stops', () => {
+    expect(shouldInvite({ ...base, state: withShown(null, NOW - DAY) })).toBe(false);
+    expect(shouldInvite({ ...base, state: withShown(null, NOW - REINVITE_AFTER_MS) })).toBe(true);
+    let s = null;
+    for (let i = 0; i < MAX_INVITES; i++) s = withShown(s, NOW - 30 * DAY);
+    expect(shouldInvite({ ...base, state: s })).toBe(false);
+  });
+  test('the Settings entry is there for everyone outside the installed app', () => {
+    expect(entryAvailable({ installedLaunch: false })).toBe(true);
+    expect(entryAvailable({ installedLaunch: true })).toBe(false);
+  });
+});
+
+describe('what the guide says', () => {
+  const g = (name, extra) => guideFor({ device: dev(UA[name]), nativeAvailable: false, ...extra });
+
+  test('Android Chrome with the browser prompt gets a button, not instructions', () => {
+    const r = guideFor({ device: dev(UA.androidChrome), nativeAvailable: true });
+    expect(r.mode).toBe('native');
+    expect(r.native).toBe('Add to Home Screen');
+    expect(r.steps).toEqual([]);
+  });
+  test('a prompt that was used and declined falls back to the menu steps', () => {
+    const r = guideFor({ device: dev(UA.androidChrome), nativeAvailable: true, nativeDeclined: true });
+    expect(r.mode).toBe('android-chrome');
+    expect(r.native).toBeUndefined();
+    expect(r.steps.length).toBe(3);
+  });
+  test('an iPhone never gets a button, whatever the page claims to have captured', () => {
+    expect(guideFor({ device: dev(UA.iphoneSafari), nativeAvailable: true }).native).toBeUndefined();
+  });
+  test('iPhone Safari: Share, Add to Home Screen, Add, then open it and sign in once, each drawn', () => {
+    const r = g('iphoneSafari');
+    expect(r.mode).toBe('ios-safari');
+    expect(r.steps.map((s) => s.text)).toEqual(['Tap Share', 'Choose Add to Home Screen', 'Tap Add', 'Open it from your Home Screen']);
+    expect(r.steps.map((s) => s.art)).toEqual(['share', 'add', 'toggle', 'open']);
+    expect(r.steps[1].detail).toMatch(/Edit Actions/);                 // Apple's own fallback
+    expect(r.steps[2].detail).toMatch(/Open as Web App/);
+    expect(r.steps[3].detail).toMatch(/Sign in once/);                 // storage is separate from Safari
+    expect(r.steps[0].detail).toMatch(/⋯/);                            // the Tabs layout caveat
+  });
+  test('every other browser still gets a way in', () => {
+    expect(g('iphoneChrome').mode).toBe('ios-browser');
+    expect(g('iphoneEdge').mode).toBe('ios-browser');
+    expect(g('iphoneInstagram').mode).toBe('in-app');
+    expect(g('androidWebView').mode).toBe('in-app');
+    expect(g('androidSamsung').mode).toBe('android-samsung');
+    expect(g('androidFirefox').mode).toBe('android-firefox');
+    expect(g('androidEdge').mode).toBe('android-other');
+    expect(g('androidChrome').mode).toBe('android-chrome');
+    expect(g('desktopChrome').mode).toBe('desktop');
+    for (const n of ['iphoneChrome', 'iphoneInstagram', 'androidSamsung', 'androidFirefox', 'androidEdge', 'androidChrome', 'desktopChrome']) {
+      expect(g(n).steps.length).toBeGreaterThan(1);
+    }
+  });
+  test('words: benefit first, no dashes, no figures, nothing that overpromises', () => {
+    const all = [JSON.stringify(INVITE)];
+    for (const n of Object.keys(UA)) {
+      for (const native of [false, true]) all.push(JSON.stringify(guideFor({ device: dev(UA[n]), nativeAvailable: native })));
+    }
+    const text = all.join('\n');
+    expect(text).not.toMatch(/[\u2012-\u2015]/);                          // no en or em dashes
+    expect(text).not.toMatch(/\d/);                                       // no unsourced numbers (steps are numbered by the page)
+    expect(text).not.toMatch(/erection|pelvic|stamina|size|sexual|cure|guarantee|offline/i);
+    expect(INVITE.title).toBe('Keep The Blueprint one tap away');
+    expect(INVITE.hint).toMatch(/Account/);                               // says where to find it again
+  });
+});
+
+describe('what installing must never change', () => {
+  const sw = read('sw.js');
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  const prompt = read('src/installPrompt.js');
+  const guidance = read('src/installGuidance.js');
+
+  test('the service worker still caches nothing and never answers a request itself', () => {
+    expect(sw).not.toMatch(/\bcaches\b/);
+    expect(sw).not.toMatch(/addEventListener\(\s*['"]fetch['"]/);
+    expect(sw).not.toMatch(/cache\.(put|add|addAll)|CacheStorage|indexedDB/);
+  });
+  test('the install code does not register a worker, touch the cache, or make a request', () => {
+    for (const src of [prompt, guidance]) {
+      expect(src).not.toMatch(/serviceWorker|caches\.|indexedDB|fetch\(|XMLHttpRequest|sendBeacon/);
+    }
+  });
+  test('the install code never reads, builds or changes a URL, so no token can ride along in one', () => {
+    for (const src of [prompt, guidance]) {
+      expect(src).not.toMatch(/location|history\.|URLSearchParams|\.href\s*=|window\.open|searchParams|access_token|refresh_token|password/i);
+    }
+  });
+  test('the launch URL is clean: no query, no fragment, and the scope is the app', () => {
+    for (const k of ['start_url', 'id', 'scope']) {
+      expect(manifest[k]).toBe('/app/');
+      expect(manifest[k]).not.toMatch(/[?#=]|token|key|code/i);
+    }
+    expect(manifest.display).toBe('standalone');
+  });
+  test('it stores one small key per member and nothing a person typed', () => {
+    const calls = [...prompt.matchAll(/localStorage\.(get|set)Item\(([^\n;]*)\)/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(calls).toEqual(['get:keyFor(uid))', 'set:keyFor(uid), JSON.stringify(s)']);
+    expect(prompt).not.toMatch(/sessionStorage|cookie/i);
+  });
+  test('every icon the card and the sheet draw exists', () => {
+    for (const ref of new Set([...prompt.matchAll(/['"=](\/icons\/[a-z0-9-]+\.png)/g)].map((m) => m[1]))) {
+      expect(existsSync(path.join(ROOT, ref.replace(/^\//, ''))), `${ref} is missing`).toBe(true);
+    }
+  });
+  test('the app loads it on its own, so a failure there can never stop the app starting', () => {
+    const html = read('app/index.html');
+    expect(html).toMatch(/import\('\.\.\/src\/installPrompt\.js'\)\.then\(/);
+    expect(html).not.toMatch(/^import\s*[{*\w][^\n]*installPrompt/m);
+    expect(html).toMatch(/\.catch\(e=>console\.warn\('home screen guidance unavailable:'/);
+  });
+});

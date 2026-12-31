@@ -2802,6 +2802,15 @@
             <button id="account-notif-open" class="text-[10px] font-black text-slate-300 uppercase tracking-widest bg-slate-800 px-3 py-1.5 rounded-xl">Open</button>
         </div>
 
+        <!-- Home Screen. Shown by src/installPrompt.js for a member in a browser tab, never inside the installed app. -->
+        <div id="account-install-row" class="account-row hidden flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-slate-300">Home Screen</p>
+                <p class="text-[12px] u-text-2 mt-0.5">Open The Blueprint in one tap</p>
+            </div>
+            <button id="account-install-open" type="button" class="text-[10px] font-black text-slate-300 uppercase tracking-widest bg-slate-800 px-3 py-1.5 rounded-xl flex-shrink-0">Add</button>
+        </div>
+
         <button id="logout-btn" class="w-full py-3 text-[11px] font-black text-red-400 uppercase tracking-widest" title="Sign out">Sign out</button>
     </div>
 </div>
@@ -10842,6 +10851,7 @@ function hideOnboarding(){
     _firstRunSetup=false;
     document.getElementById('onboarding-overlay').classList.remove('show');
     if(currentUser) localStorage.setItem('bp_onboarded_'+currentUser.id,'1');
+    try{ if(window.BPInstall) window.BPInstall.maybeInvite(); }catch(e){}
 }
 function goToObSlide(idx){
     document.querySelectorAll('.ob-slide').forEach((s,i)=>{
@@ -12136,6 +12146,10 @@ async function onUserSignedIn(user){
             const w=document.getElementById('step-welcome');
             w.classList.remove('hidden-step');w.classList.add('active-step');
         }
+        // Home Screen invitation (src/installPrompt.js). Only after membership is confirmed
+        // and only for a member who has finished first-run setup; a new member is invited
+        // when setup closes (hideOnboarding). Never throws into sign-in.
+        try{ if(welcomed&&onboarded&&window.BPInstall) window.BPInstall.maybeInvite(); }catch(e){}
     }finally{
         _signingIn=false;
     }
@@ -13017,6 +13031,25 @@ window.BP = { mergeRecovery,recordTrim,normaliseMeta,entryKey,classifyOutcome,is
 // The HQ may already have rendered once before this landed; re-render so the
 // Today card is never left on its placeholder.
 if (typeof window.renderDashboard === 'function' && window._bpHqRendered) window.renderDashboard();
+/* Home Screen install guidance. A dynamic import, deliberately not one of the static
+   imports above: if this file ever failed to load, the app must still start. Nothing
+   in sign-in, membership or the service worker depends on it. */
+import('../src/installPrompt.js').then(m=>{
+    window.BPInstall=m.mountInstallPrompt({
+        getUserId:()=>currentUser?currentUser.id:null,
+        // Quiet means the HQ is on screen and nothing else is: no setup, no tour, and no
+        // full-screen modal (the one-time update notice included). _blockingModalOpen is
+        // the tour's own definition of "something is in the way".
+        isIdle:()=>{
+            const home=document.getElementById('step-0'),ob=document.getElementById('onboarding-overlay'),tour=document.getElementById('tour-layer');
+            return !!home&&home.classList.contains('active-step')
+                &&!(ob&&ob.classList.contains('show'))
+                &&!(tour&&tour.classList.contains('show'))
+                &&!(typeof _blockingModalOpen==='function'&&_blockingModalOpen());
+        },
+    });
+    if(currentUser) window.BPInstall.maybeInvite();
+}).catch(e=>console.warn('home screen guidance unavailable:',e&&e.message));
 </script>
 
 </body>

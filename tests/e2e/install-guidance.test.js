@@ -1,0 +1,301 @@
+import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import { openApp, authSignIn } from './harness.js';
+
+/**
+ * Home Screen install guidance, in a real browser.
+ *
+ * WHAT IS EMULATED. The browser, by its user agent (the real strings are in
+ * installGuidance.test.js); "installed" by the two platform signals the code
+ * reads (display-mode and iOS navigator.standalone); and Chrome's install
+ * prompt, by dispatching a beforeinstallprompt event that carries prompt() and
+ * userChoice. WHAT IS NOT PROVEN HERE: that a real iPhone or Android phone shows
+ * the Share sheet or the install dialog the steps describe, that iOS reports
+ * standalone from a Home Screen icon, or that a signed-in session survives an
+ * icon launch. Those are on the manual device checklist in the pull request.
+ */
+const UA = {
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  instagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.9.82 (iPhone14,5; iOS 18_5)',
+  chrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36',
+  samsung: 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
+  firefox: 'Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+};
+
+const standaloneMedia = () => {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (String(q).includes('display-mode: standalone')
+    ? { matches: true, media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }
+    : real(q));
+};
+const iosStandalone = () => {
+  try { Object.defineProperty(window.navigator, 'standalone', { value: true, configurable: true }); } catch (e) { window.navigator.standalone = true; }
+};
+
+const CARD_WAIT = 9_000;
+const key = (id) => `bp_install_v1_${id}`;
+const state = (page, id) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key(id));
+const cardShown = (page) => page.locator('.bpi-card').count().then((n) => n > 0);
+
+/** An existing customer: has seen the welcome and finished first-run setup. */
+async function signInExisting(app, id = 'EX1', { updateNotice = false } = {}) {
+  await app.page.evaluate(({ id, updateNotice }) => {
+    localStorage.setItem('bp_welcomed_' + id, '1'); localStorage.setItem('bp_onboarded_' + id, '1');
+    // The one-time "App Update" modal is shown to a member who has not seen it. Most scenarios have.
+    if (!updateNotice) localStorage.setItem('bp_update_notice_v1_' + id, '1');
+  }, { id, updateNotice });
+  await authSignIn(app.page, { id, email: `${id.toLowerCase()}@example.com`, row: null });
+}
+
+/** Chrome's install prompt, as the page receives it. */
+const offerNativePrompt = (page, outcome = 'accepted') => page.evaluate((outcome) => {
+  window.__prompted = 0;
+  const e = new Event('beforeinstallprompt', { cancelable: true });
+  e.prompt = () => { window.__prompted++; };
+  e.userChoice = Promise.resolve({ outcome, platform: 'web' });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+}, outcome);
+
+async function openAccountGuide(page) {
+  await page.click('#account-btn');
+  await page.waitForSelector('#account-modal:not(.hidden)');
+  await page.click('#account-install-open');
+  await page.waitForSelector('.bpi-sheet');
+}
+const stepTexts = (page) => page.locator('.bpi-st').allTextContents();
+
+describe('an existing customer on iPhone Safari', () => {
+  let app; const urls = [];
+  beforeAll(async () => {
+    app = await openApp({ userAgent: UA.iphone });
+    app.page.on('request', (r) => urls.push(r.url()));
+  }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('is not invited before they are in, and waits behind the one-time update notice', async () => {
+    await app.page.waitForTimeout(3_500);
+    expect(await cardShown(app.page)).toBe(false);          // the sign-in screen
+    await signInExisting(app, 'EX1', { updateNotice: true });
+    await app.page.waitForSelector('#update-notice-modal:not(.hidden)');
+    await app.page.waitForTimeout(5_000);
+    expect(await cardShown(app.page)).toBe(false);          // would have been on top of it
+    await app.page.evaluate(() => dismissUpdateNotice());
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    expect(await app.page.locator('.bpi-title').innerText()).toBe('Keep The Blueprint one tap away');
+  }, 60_000);
+
+  test('the card fits the screen, is easy to tap and says where to find it again', async () => {
+    const box = await app.page.locator('.bpi-card').boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    for (const sel of ['.bpi-primary', '.bpi-quiet', '.bpi-x']) {
+      const b = await app.page.locator(`.bpi-card ${sel}`).boundingBox();
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await app.page.locator('.bpi-hint').innerText()).toMatch(/Account/);
+    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Show me how');
+  });
+
+  test('asking to be shown opens four illustrated steps and is remembered as an answer', async () => {
+    await app.page.click('.bpi-card .bpi-primary');
+    await app.page.waitForSelector('.bpi-sheet');
+    expect(await stepTexts(app.page)).toEqual(['Tap Share', 'Choose Add to Home Screen', 'Tap Add', 'Open it from your Home Screen']);
+    expect(await app.page.locator('.bpi-art svg').count()).toBe(4);
+    expect(await app.page.locator('.bpi-sd').last().innerText()).toMatch(/Sign in once/);
+    expect(await cardShown(app.page)).toBe(false);
+    const s = await state(app.page, 'EX1');
+    expect(s.dismissedAt).toBeGreaterThan(0);
+    expect(s.installedAt).toBeNull();
+  });
+
+  test('the sheet is a proper dialog: labelled, closes with Escape, hands focus back', async () => {
+    const dlg = app.page.locator('.bpi-panel');
+    expect(await dlg.getAttribute('role')).toBe('dialog');
+    expect(await dlg.getAttribute('aria-modal')).toBe('true');
+    expect(await app.page.locator('#bpi-h').innerText()).toBe('Add The Blueprint to your Home Screen');
+    await app.page.keyboard.press('Escape');
+    expect(await app.page.locator('.bpi-sheet').count()).toBe(0);
+  });
+
+  test('it stays in Account for whenever they want it, and works from there', async () => {
+    await app.page.click('#account-btn');
+    await app.page.waitForSelector('#account-modal:not(.hidden)');
+    expect(await app.page.locator('#account-install-row').isVisible()).toBe(true);
+    await app.page.click('#account-install-open');
+    await app.page.waitForSelector('.bpi-sheet');
+    expect(await stepTexts(app.page)).toHaveLength(4);
+    await app.page.click('.bpi-sheet .bpi-x');
+    expect(await app.page.locator('.bpi-sheet').count()).toBe(0);
+  });
+
+  test('a dismissal survives a reload: the card does not come back', async () => {
+    await app.page.reload({ waitUntil: 'domcontentloaded' });
+    await app.page.waitForTimeout(900);
+    await signInExisting(app);
+    await app.page.waitForTimeout(4_500);
+    expect(await cardShown(app.page)).toBe(false);
+  }, 60_000);
+
+  test('the launch URL stays clean, nothing is cached, and no request ever carries a token', async () => {
+    const loc = await app.page.evaluate(() => ({ search: location.search, hash: location.hash }));
+    expect(loc).toEqual({ search: '', hash: '' });
+    expect(await app.page.evaluate(async () => (await caches.keys()).length)).toBe(0);
+    for (const u of urls) expect(u, u).not.toMatch(/access_token|refresh_token|[?&#]token=/i);
+    expect(app.errors).toEqual([]);
+  });
+});
+
+describe('a new customer on iPhone Safari', () => {
+  let app;
+  beforeAll(async () => { app = await openApp({ userAgent: UA.iphone, row: null }); }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('is welcomed and set up first, and invited only once that is finished', async () => {
+    await authSignIn(app.page, { id: 'NEW1', email: 'new1@example.com', row: null });
+    await app.page.waitForTimeout(4_500);
+    expect(await cardShown(app.page)).toBe(false);          // still on the welcome step
+    await app.page.evaluate(() => { selectGoal('size'); finishOnboarding(); });
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Show me how');
+  }, 60_000);
+});
+
+describe('Android Chrome with the browser install prompt', () => {
+  let app;
+  beforeAll(async () => { app = await openApp({ userAgent: UA.chrome }); }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('the page takes over the prompt and shows one button', async () => {
+    expect(await offerNativePrompt(app.page)).toBe(true);   // default mini-infobar suppressed
+    await signInExisting(app);
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Add to Home Screen');
+  }, 60_000);
+
+  test('one tap asks the browser to install, and an accepted install ends the invitation for good', async () => {
+    await app.page.click('.bpi-card .bpi-primary');
+    await app.page.waitForFunction(() => document.querySelector('.bpi-card') === null);
+    expect(await app.page.evaluate(() => window.__prompted)).toBe(1);
+    expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
+    await app.page.click('#account-btn');
+    await app.page.waitForSelector('#account-modal:not(.hidden)');
+    expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+  });
+});
+
+describe('Android Chrome when the install prompt is declined', () => {
+  let app;
+  beforeAll(async () => { app = await openApp({ userAgent: UA.chrome }); }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('the member can still follow the menu steps from Account', async () => {
+    await offerNativePrompt(app.page, 'dismissed');
+    await signInExisting(app);
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    await app.page.click('.bpi-card .bpi-primary');
+    await app.page.waitForFunction(() => document.querySelector('.bpi-card') === null);
+    expect((await state(app.page, 'EX1')).installedAt).toBeNull();
+    await openAccountGuide(app.page);
+    expect(await stepTexts(app.page)).toEqual(['Tap the ⋮ menu', 'Tap Install app, or Add to Home screen', 'Tap Install and follow the prompts']);
+  }, 60_000);
+});
+
+describe('Android Chrome installed from the browser menu instead', () => {
+  let app;
+  beforeAll(async () => { app = await openApp({ userAgent: UA.chrome }); }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('appinstalled ends the invitation and hides the Account entry', async () => {
+    await signInExisting(app);
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    await app.page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    expect(await cardShown(app.page)).toBe(false);
+    expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
+    await app.page.click('#account-btn');
+    await app.page.waitForSelector('#account-modal:not(.hidden)');
+    expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+  }, 60_000);
+});
+
+describe.each([
+  ['samsung', 'Tap the menu (three lines)'],
+  ['firefox', 'Tap the ⋮ menu'],
+  ['chrome', 'Tap the ⋮ menu'],
+])('Android %s with no install prompt available', (name, first) => {
+  let app;
+  beforeAll(async () => { app = await openApp({ userAgent: UA[name] }); }, 120_000);
+  afterAll(async () => { await app?.close(); });
+
+  test('invites, then gives that browser its own manual steps', async () => {
+    await signInExisting(app);
+    await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+    await app.page.click('.bpi-card .bpi-primary');
+    await app.page.waitForSelector('.bpi-sheet');
+    const steps = await stepTexts(app.page);
+    expect(steps[0]).toBe(first);
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    expect(await app.page.locator('.bpi-art').count()).toBe(0);
+  }, 60_000);
+});
+
+describe('somewhere that cannot add to the Home Screen', () => {
+  test('inside another app on an iPhone: no card, but Account explains how to get out to the browser', async () => {
+    const app = await openApp({ userAgent: UA.instagram });
+    try {
+      await signInExisting(app);
+      await app.page.waitForTimeout(4_500);
+      expect(await cardShown(app.page)).toBe(false);
+      await openAccountGuide(app.page);
+      expect(await stepTexts(app.page)).toEqual(['Tap the menu on this screen', 'Choose Open in Safari']);
+    } finally { await app.close(); }
+  }, 90_000);
+
+  test('on a computer: no card, and Account points them to their phone', async () => {
+    const app = await openApp({});
+    try {
+      await signInExisting(app);
+      await app.page.waitForTimeout(4_500);
+      expect(await cardShown(app.page)).toBe(false);
+      await openAccountGuide(app.page);
+      expect(await stepTexts(app.page)).toEqual(['Open this same page on your phone', 'Follow the Add to Home Screen steps shown there']);
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
+describe('inside the installed app', () => {
+  test.each([
+    ['Android or desktop (display-mode: standalone)', UA.chrome, standaloneMedia],
+    ['iPhone (navigator.standalone)', UA.iphone, iosStandalone],
+  ])('%s: no card, no Account entry, and it is remembered as installed', async (_n, ua, script) => {
+    const app = await openApp({ userAgent: ua, initScripts: [script] });
+    try {
+      await offerNativePrompt(app.page);
+      await signInExisting(app);
+      await app.page.waitForTimeout(4_500);
+      expect(await cardShown(app.page)).toBe(false);
+      expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
+      await app.page.click('#account-btn');
+      await app.page.waitForSelector('#account-modal:not(.hidden)');
+      expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+      expect(await app.page.locator('.bpi-sheet').count()).toBe(0);
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
+describe('someone who is not a member', () => {
+  test('is never invited', async () => {
+    const app = await openApp({ userAgent: UA.iphone });
+    try {
+      await app.page.evaluate(() => { localStorage.setItem('bp_welcomed_NOPE', '1'); localStorage.setItem('bp_onboarded_NOPE', '1'); });
+      await app.page.evaluate(() => {
+        const user = { id: 'NOPE', email: 'nope@example.com', user_metadata: {} };
+        window.__authUser = user; window.__rowsByUser.NOPE = null;
+        window.__fireAuth('SIGNED_IN', { user, access_token: 'stub-token-NOPE' });
+      });
+      await app.page.waitForTimeout(5_000);
+      expect(await cardShown(app.page)).toBe(false);
+      expect(await state(app.page, 'NOPE')).toBeNull();
+    } finally { await app.close(); }
+  }, 90_000);
+});
