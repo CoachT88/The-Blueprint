@@ -113,7 +113,9 @@ export async function main(argv, env, { base = 'https://api.stripe.com', fetchIm
   if (want !== 'live' && want !== 'test') { line('ERROR', '--mode must be live or test.'); return 2; }
   const priceId = flag('--price-id'), partnerUrl = flag('--partner-url'), role = flag('--probe');
   const cents = Number(flag('--team-cents', '10900')), blueprintHost = flag('--blueprint-host', 'theblueprint.site'), standalonePriceId = flag('--standalone-price-id');
-  if (!/^price_[A-Za-z0-9]+$/.test(priceId || '')) { line('ERROR', '--price-id price_... is required.'); return 2; }
+  /* Before the $109 Price exists, the endpoints can still be checked (Bedroom Athlete's must receive charge.dispute.funds_withdrawn
+     before its new dispute rule goes live). That run is not the final gate, and says so. */
+  if (priceId !== undefined && !/^price_[A-Za-z0-9]+$/.test(priceId)) { line('ERROR', '--price-id must look like price_...'); return 2; }
   if (!/^https:\/\//.test(partnerUrl || '')) { line('ERROR', '--partner-url https://... is required: the exact URL of Bedroom Athlete\'s endpoint.'); return 2; }
   if (role && role !== 'blueprint' && role !== 'ba') { line('ERROR', '--probe must be blueprint or ba.'); return 2; }
   if (!Number.isInteger(cents) || cents < 100) { line('ERROR', '--team-cents must be an integer of 100 or more.'); return 2; }
@@ -134,9 +136,10 @@ export async function main(argv, env, { base = 'https://api.stripe.com', fetchIm
   let failed = false, unreachable = false;
   const report = (items) => { for (const { level, text } of items) { line(level, text); if (level === 'FAIL') failed = true; } };
 
-  const price = await get(`/v1/prices/${encodeURIComponent(priceId)}`);
+  const price = priceId ? await get(`/v1/prices/${encodeURIComponent(priceId)}`) : { status: -1 };
   if (price.status === 0) unreachable = true;
-  if (price.status === 200) report(judgePrice(price.body, { cents, live, standalonePriceId }));
+  if (price.status === -1) line('INFO', 'no --price-id: the Price check is skipped, so this run is NOT the final gate');
+  else if (price.status === 200) report(judgePrice(price.body, { cents, live, standalonePriceId }));
   else if (price.status === 403) line('SKIP', `this key cannot read Prices (${price.why || 'Prices: Read'}); run the account checks with a key that can`);
   else if (price.status === 404) { line('FAIL', `Stripe has no ${want}-mode Price ${priceId}`); failed = true; }
   else if (price.status !== 0) { line('FAIL', `reading the Price answered ${price.status}`); failed = true; }
@@ -159,7 +162,7 @@ export async function main(argv, env, { base = 'https://api.stripe.com', fetchIm
     }
   }
   if (unreachable && !failed) { line('ERROR', 'Stripe could not be reached for at least one check.'); return 2; }
-  line(failed ? 'FAIL' : 'PASS', failed ? 'THE GATE IS CLOSED: fix the FAIL lines above, then run it again.' : 'nothing failed. Confirm the INFO lines yourself, and run the other key.');
+  line(failed ? 'FAIL' : 'PASS', failed ? 'THE GATE IS CLOSED: fix the FAIL lines above, then run it again.' : priceId ? 'nothing failed. Confirm the INFO lines yourself, and run the other key.' : 'nothing failed so far, but the Price was not checked: run again with --price-id for the final gate.');
   return failed ? 1 : 0;
 }
 

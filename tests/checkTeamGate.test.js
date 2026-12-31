@@ -89,6 +89,17 @@ describe('the Complete Coaching Team gate: the account', () => {
         expect(r.stdout).toMatch(/INFO .*Stripe Tax is OFF/);
     });
 
+    test('before the Price exists the endpoints are still checked, the Price is not asked for, and the run says it is not the final gate', async () => {
+        let priceCalls = 0; const orig = routes.price_team; Object.defineProperty(routes, 'price_team', { get() { priceCalls++; return orig; }, configurable: true });
+        routes.webhook_endpoints = { status: 200, body: { data: [EP_BP, { ...EP_BA, enabled_events: ['checkout.session.completed', 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'] }] } };
+        let r = await run(['--partner-url', PARTNER]);
+        expect(r.status).toBe(1); expect(r.stdout).toMatch(/FAIL .*Bedroom Athlete's endpoint does not receive charge\.dispute\.funds_withdrawn/);
+        expect(r.stdout).toMatch(/INFO .*NOT the final gate/); expect(priceCalls).toBe(0);
+        routes.webhook_endpoints = { status: 200, body: { data: [EP_BP, EP_BA] } };
+        r = await run(['--partner-url', PARTNER]);
+        expect(r.status).toBe(0); expect(r.stdout).toMatch(/Price was not checked/);
+    });
+
     test('the bundle cannot be the $99 Price', async () => {
         const r = await run(['--price-id', 'price_team', '--standalone-price-id', 'price_team', '--partner-url', PARTNER]);
         expect(r.status).toBe(1);
@@ -198,7 +209,7 @@ describe('the Complete Coaching Team gate: the tool itself', () => {
         expect(r.status).toBe(2);
     });
     test('missing or malformed arguments are refused before any request', async () => {
-        for (const args of [[], ['--price-id', 'nope', '--partner-url', PARTNER], ['--price-id', 'price_team'], [...ARGS, '--team-cents', '5'], [...ARGS, '--probe', 'someone']]) {
+        for (const args of [[], ['--price-id', 'nope', '--partner-url', PARTNER], ['--price-id', 'price_team'], ['--partner-url', 'http://insecure.example'], [...ARGS, '--team-cents', '5'], [...ARGS, '--probe', 'someone']]) {
             seen = []; const r = await run(args); expect(r.status, args.join(' ')).toBe(2); expect(seen, args.join(' ')).toEqual([]);
         }
     });
