@@ -16,10 +16,11 @@
  * README-DEPLOY.md, "Reconciling Stripe with the ledger").
  *
  *   node tools/launch/reconcile-stripe-ledger.mjs ledger.csv \
- *        [--since-days 90] [--price-id price_xxx]
+ *        --price-id price_xxx [--since-days 90]
  *
- * --price-id may also come from STRIPE_PRICE_ID. Without one, EVERY paid
- * checkout session in the window is compared, whatever it bought.
+ * The Price is REQUIRED (--price-id, or STRIPE_PRICE_ID). This Stripe account
+ * also sells another product, and without a Price its sales would all be
+ * reported as missing from the ledger. One Price is checked per run.
  * --base overrides the API base (tests only; or STRIPE_API_BASE).
  *
  * Exit 0 = ledger and Stripe agree, 1 = mismatches found, 2 = cannot run.
@@ -78,14 +79,13 @@ export async function fetchExpected(stripe, { sinceDays, priceId, now = Date.now
   for (const s of sessions) {
     if (s.status !== 'complete' || s.payment_status !== 'paid') continue;
     if (typeof s.payment_intent !== 'string') continue;
-    if (priceId) {
-      let items = s.line_items && Array.isArray(s.line_items.data) ? s.line_items.data : null;
-      if (!items) items = await stripe.listAll(`/v1/checkout/sessions/${encodeURIComponent(s.id)}/line_items`, {});
-      if (!items.some((li) => li.price && li.price.id === priceId)) continue;
-    }
+    let items = s.line_items && Array.isArray(s.line_items.data) ? s.line_items.data : null;
+    if (!items) items = await stripe.listAll(`/v1/checkout/sessions/${encodeURIComponent(s.id)}/line_items`, {});
+    if (!items.some((li) => li.price && li.price.id === priceId)) continue;
     payments.set(s.payment_intent, {
       id: s.payment_intent,
-      amount: s.amount_total,
+      /* Same figure the webhook records: the pre-discount subtotal. */
+      amount: Number.isFinite(s.amount_subtotal) ? s.amount_subtotal : s.amount_total,
       currency: String(s.currency || '').toLowerCase(),
       email: (s.customer_details && s.customer_details.email) || s.customer_email || '',
     });
@@ -245,8 +245,9 @@ export async function main(argv, env, { out = (s) => console.log(s), fetchImpl }
   const sinceDays = sinceRaw === undefined ? 90 : Number(sinceRaw);
   if (!Number.isInteger(sinceDays) || sinceDays < 1 || sinceDays > 3650) return fail('--since-days must be a whole number from 1 to 3650.');
   const priceId = flag('--price-id') || (env.STRIPE_PRICE_ID || '').trim() || '';
-  if (priceId && !/^price_\w+$/.test(priceId)) return fail('--price-id must look like price_xxx.');
-  if (positional.length !== 1) return fail('give exactly one ledger file path (CSV or JSON). Usage: node tools/launch/reconcile-stripe-ledger.mjs ledger.csv [--since-days N] [--price-id price_xxx]');
+  if (!priceId) return fail('a Price id is required (--price-id price_xxx, or STRIPE_PRICE_ID). This Stripe account also sells another product, and without the Price every sale of it would be reported as missing from the ledger. Find it in Stripe: Product catalog, open the Blueprint product, and copy the Price\'s API ID (starts with price_).');
+  if (!/^price_\w+$/.test(priceId)) return fail('--price-id must look like price_xxx.');
+  if (positional.length !== 1) return fail('give exactly one ledger file path (CSV or JSON). Usage: node tools/launch/reconcile-stripe-ledger.mjs ledger.csv --price-id price_xxx [--since-days N]');
 
   let ledger;
   try { ledger = parseLedger(fs.readFileSync(positional[0], 'utf8')); } catch (e) {
@@ -254,7 +255,7 @@ export async function main(argv, env, { out = (s) => console.log(s), fetchImpl }
   }
 
   const base = flag('--base') || env.STRIPE_API_BASE || 'https://api.stripe.com';
-  out(`key mode: ${mode}    window: last ${sinceDays} days    price: ${priceId || 'ANY (no --price-id given: every paid session is compared)'}`);
+  out(`key mode: ${mode}    window: last ${sinceDays} days    price: ${priceId}`);
   out(`ledger rows (stripe): ${ledger.length}`);
 
   let expected;

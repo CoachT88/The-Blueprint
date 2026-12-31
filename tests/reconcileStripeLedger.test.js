@@ -22,9 +22,9 @@ let server; let port; let requests = []; let sessions = []; let intents = {}; le
 
 /* A payment: cs session + payment intent with a charge. */
 function pay(id, { amount = 4900, currency = 'gbp', email = 'jo@gmail.com', price = PRICE, status = 'complete',
-  payment_status = 'paid', refunded = 0, dispute = null, inlineItems = true } = {}) {
+  payment_status = 'paid', refunded = 0, dispute = null, inlineItems = true, subtotal } = {}) {
   const items = { data: [{ price: { id: price } }] };
-  sessions.push({ id: `cs_${id}`, status, payment_status, payment_intent: `pi_${id}`, amount_total: amount, currency,
+  sessions.push({ id: `cs_${id}`, status, payment_status, payment_intent: `pi_${id}`, amount_total: amount, ...(subtotal === undefined ? {} : { amount_subtotal: subtotal }), currency,
     customer_details: { email }, ...(inlineItems ? { line_items: items } : {}), _items: items });
   intents[`pi_${id}`] = { id: `pi_${id}`, latest_charge: { id: `ch_${id}`, amount, amount_refunded: refunded,
     dispute: dispute ? { id: `dp_${id}`, status: dispute, balance_transactions: /^warning_/.test(dispute) ? [] : [{ id: 'txn' }] } : null } };
@@ -228,7 +228,7 @@ describe('cannot run: exit 2', () => {
     test('bad arguments and a Stripe that cannot be reached', async () => {
         reset(); pay('a');
         const f = ledgerFile([row('a')]);
-        expect((await run([f, '--since-days', '0'])).status).toBe(2);
+        expect((await run([f, '--since-days', '0', '--price-id', PRICE])).status).toBe(2);
         expect((await run([f, '--price-id', 'prod_x'])).status).toBe(2);
         expect((await run([])).status).toBe(2);
         expect((await run(args(f), { STRIPE_API_BASE: 'http://127.0.0.1:1' })).status).toBe(2);
@@ -248,6 +248,48 @@ describe('cannot run: exit 2', () => {
         const created = requests.find((q) => q.url.startsWith('/v1/checkout/sessions?')).url;
         const gte = Number(new URL(created, 'http://x').searchParams.get('created[gte]'));
         expect(Math.abs(Date.now() / 1000 - 90 * 86400 - gte)).toBeLessThan(120);
+    });
+});
+
+describe('the Price is mandatory and the amount is the webhook\'s amount', () => {
+    test('no Price: exit 2, says why and where to find it, and NO Stripe request is made', async () => {
+        reset(); pay('a');
+        const f = ledgerFile([row('a')]);
+        for (const env of [{}, { STRIPE_PRICE_ID: '  ' }]) {
+            const r = await run([f], env);
+            expect(r.status).toBe(2);
+            expect(r.stdout).toMatch(/another product/);
+            expect(r.stdout).toMatch(/Product catalog.*API ID/);
+            expect(r.stdout).not.toMatch(/ANY/);
+            expect(requests.length).toBe(0);
+        }
+    });
+
+    test('a paid session for a different Price in the shared account is ignored', async () => {
+        reset(); pay('mine'); pay('bedroom', { price: 'price_bedroom_athlete' });
+        const r = await run(args(ledgerFile([row('mine')])));
+        expect(r.status).toBe(0);
+        expect(r.stdout).toContain('stripe payments in window: 1');
+        expect(r.stdout).not.toContain('pi_bedroom');
+    });
+
+    test('a discounted purchase: the ledger holds the pre-discount subtotal, so no mismatch', async () => {
+        reset(); pay('promo', { amount: 9800, subtotal: 9900 });
+        const r = await run(args(ledgerFile([row('promo', 'paid', 9900)])));
+        expect(r.status).toBe(0);
+        expect(r.stdout).toMatch(/ledger and Stripe agree/);
+    });
+
+    test('a ledger amount equal to the discounted total is kind 6', async () => {
+        reset(); pay('promo', { amount: 9800, subtotal: 9900 });
+        const r = await run(args(ledgerFile([row('promo', 'paid', 9800)])));
+        expect(r.status).toBe(1);
+        expect(section(r.stdout, 6)).toContain('pi_promo');
+    });
+
+    test('without an amount_subtotal the total is used, as in the webhook', async () => {
+        reset(); pay('plain', { amount: 4900 });
+        expect((await run(args(ledgerFile([row('plain', 'paid', 4900)])))).status).toBe(0);
     });
 });
 

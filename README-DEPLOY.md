@@ -147,9 +147,13 @@ echo "exit code: $LASTEXITCODE"
 Remove-Item Env:\STRIPE_SECRET_KEY; Remove-Variable k          # clear it afterwards
 ```
 
-`price_XXXX` is the Blueprint Price id (Stripe, Product catalogue). Optional:
-`--since-days 30` (default 90). Without `--price-id` every paid checkout in the
-window is compared, whatever it bought.
+`price_XXXX` is the Blueprint Price id, and it is required: this Stripe account
+also sells another product, so the tool refuses to run without it. Find it in
+Stripe: Product catalog, open the Blueprint product, copy the Price's API ID
+(you can set `STRIPE_PRICE_ID` instead of passing `--price-id`). Optional:
+`--since-days 30` (default 90). The tool checks one Price per run; if a second
+Price is ever sold (the future bundle), run it once per Price and expect the
+other Price's ledger rows to show up as the informational kind 7.
 
 **Exit code:** `0` ledger and Stripe agree, `1` mismatches found, `2` it could
 not run (key, file or Stripe problem, explained in the output). Each mismatch
