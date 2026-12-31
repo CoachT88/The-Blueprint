@@ -285,3 +285,16 @@ describe('the reassurance beside every purchase button', () => {
     expect(page.slice(page.indexOf('id="checkout-mount"'), page.indexOf('id="checkout-mount"') + 400)).not.toContain('No downloads');
   });
 });
+
+describe('the invitation never reaches a visitor on the public pages', () => {
+  test('the storefront, the product page and the Complete Coaching Team page load none of the invitation code', () => {
+    for (const page of ['index.html', 'blueprint/index.html', 'team/index.html']) {
+      const html = read(page);
+      expect(html, page).not.toMatch(/installPrompt|installGuidance|bpi-|BPInstall|beforeinstallprompt|bp_install_v1/);
+    }
+  });
+  test('only the signed-in app imports it, and the app asks nothing of a visitor who is not a signed-in member', () => {
+    const importers = ['index.html', 'blueprint/index.html', 'team/index.html', 'app/index.html'].filter((p) => /installPrompt\.js/.test(read(p)));
+    expect(importers).toEqual(['app/index.html']);
+  });
+});
