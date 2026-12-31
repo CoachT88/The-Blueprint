@@ -78,6 +78,11 @@ or `false` and agrees with the key (`sk_live_`/`rk_live_` = `true`), and Stripe 
 disables takes the checkout down with it. The log line says which condition failed (variable names
 only). A positive endpoint answer is cached for 60 seconds; a negative one never is.
 
+**Recommended: subscribe the endpoint to `charge.dispute.funds_withdrawn` as well.** An inquiry
+(`charge.dispute.created` with a `warning_` status) moves no money and does not end access. If one
+becomes a chargeback, `funds_withdrawn` is the event that says the money has gone and ends access then;
+without it, access ends only when the dispute closes as lost. Checkout does not require this event.
+
 **Checkout is immediate card payments only.** Each session this endpoint creates is limited to
 `card` (Apple Pay and Google Pay are card) with Link switched off for that session. The account's
 default payment methods include delayed ones, and the webhook grants access only to a session that is
