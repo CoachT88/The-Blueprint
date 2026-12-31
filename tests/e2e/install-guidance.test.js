@@ -83,7 +83,8 @@ describe('an existing customer on iPhone Safari', () => {
     expect(await cardShown(app.page)).toBe(false);          // would have been on top of it
     await app.page.evaluate(() => dismissUpdateNotice());
     await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
-    expect(await app.page.locator('.bpi-title').innerText()).toBe('Keep The Blueprint one tap away');
+    expect(await app.page.locator('.bpi-title').innerText()).toBe('Keep your coach one tap away.');
+    expect(await app.page.locator('.bpi-body').innerText()).toBe('Add this to your Home Screen for easy access whenever you\u2019re ready to train.');
   }, 60_000);
 
   test('the card fits the screen, is easy to tap and says where to find it again', async () => {
@@ -95,16 +96,17 @@ describe('an existing customer on iPhone Safari', () => {
       const b = await app.page.locator(`.bpi-card ${sel}`).boundingBox();
       expect(b.height).toBeGreaterThanOrEqual(44);
     }
-    expect(await app.page.locator('.bpi-hint').innerText()).toMatch(/Account/);
-    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Show me how');
+    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Add to Home Screen');
+    expect(await app.page.locator('.bpi-quiet').innerText()).toBe('Maybe Later');
   });
 
-  test('asking to be shown opens four illustrated steps and is remembered as an answer', async () => {
+  test('choosing Add to Home Screen opens four illustrated steps and is remembered as an answer', async () => {
     await app.page.click('.bpi-card .bpi-primary');
     await app.page.waitForSelector('.bpi-sheet');
-    expect(await stepTexts(app.page)).toEqual(['Tap Share', 'Choose Add to Home Screen', 'Tap Add', 'Open it from your Home Screen']);
+    expect(await stepTexts(app.page)).toEqual([
+      'Open the product in Safari', 'Tap Share', 'Select Add to Home Screen', 'Turn on Open as Web App if you see it, then tap Add',
+    ]);
     expect(await app.page.locator('.bpi-art svg').count()).toBe(4);
-    expect(await app.page.locator('.bpi-sd').last().innerText()).toMatch(/Sign in once/);
     expect(await cardShown(app.page)).toBe(false);
     const s = await state(app.page, 'EX1');
     expect(s.dismissedAt).toBeGreaterThan(0);
@@ -159,8 +161,58 @@ describe('a new customer on iPhone Safari', () => {
     expect(await cardShown(app.page)).toBe(false);          // still on the welcome step
     await app.page.evaluate(() => { selectGoal('size'); finishOnboarding(); });
     await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
-    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Show me how');
+    expect(await app.page.locator('.bpi-primary').innerText()).toBe('Add to Home Screen');
   }, 60_000);
+});
+
+describe('"Maybe Later"', () => {
+  // As source text, because a function would be sent without the values it closes over.
+  const seed = (st) => `localStorage.setItem('bp_install_v1_EX1', ${JSON.stringify(JSON.stringify(st))});`;
+  const DAY = 24 * 60 * 60 * 1000;
+
+  test('hides the card, keeps the choice open, and the card does not return on the next visit', async () => {
+    const app = await openApp({ userAgent: UA.iphone });
+    try {
+      await signInExisting(app);
+      await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      await app.page.click('.bpi-card .bpi-quiet');
+      expect(await cardShown(app.page)).toBe(false);
+      const s = await state(app.page, 'EX1');
+      expect(s.dismissedAt ?? null).toBeNull();                 // not an answer: it may be offered again
+      expect(s.shown).toBe(1);
+      await app.page.reload({ waitUntil: 'domcontentloaded' });
+      await app.page.waitForTimeout(900);
+      await signInExisting(app);
+      await app.page.waitForTimeout(4_500);
+      expect(await cardShown(app.page)).toBe(false);            // not the next day
+    } finally { await app.close(); }
+  }, 90_000);
+
+  test('the card is offered again after a week, and never more than three times in all', async () => {
+    const again = await openApp({ userAgent: UA.iphone, initScripts: [seed({ shown: 1, lastShownAt: Date.now() - 8 * DAY })] });
+    try {
+      await signInExisting(again);
+      await again.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      expect((await state(again.page, 'EX1')).shown).toBe(2);       // it was the second showing, so the seed was read
+    } finally { await again.close(); }
+    const done = await openApp({ userAgent: UA.iphone, initScripts: [seed({ shown: 3, lastShownAt: Date.now() - 30 * DAY })] });
+    try {
+      await signInExisting(done);
+      await done.page.waitForTimeout(5_000);
+      expect(await cardShown(done.page)).toBe(false);
+    } finally { await done.close(); }
+  }, 120_000);
+
+  test('the close button behaves the same way', async () => {
+    const app = await openApp({ userAgent: UA.iphone });
+    try {
+      await signInExisting(app);
+      await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      await app.page.click('.bpi-card .bpi-x');
+      expect(await cardShown(app.page)).toBe(false);
+      expect((await state(app.page, 'EX1')).dismissedAt ?? null).toBeNull();
+    } finally { await app.close(); }
+  }, 90_000);
 });
 
 describe('Android Chrome with the browser install prompt', () => {
@@ -266,7 +318,7 @@ describe('Android Chrome when the install prompt is declined', () => {
     await app.page.waitForFunction(() => document.querySelector('.bpi-card') === null);
     expect((await state(app.page, 'EX1')).installedAt).toBeNull();
     await openAccountGuide(app.page);
-    expect(await stepTexts(app.page)).toEqual(['Tap the ⋮ menu', 'Tap Install app, or Add to Home screen', 'Tap Install and follow the prompts']);
+    expect(await stepTexts(app.page)).toEqual(['Open the product in Chrome', 'Tap the ⋮ menu, then Install app', 'Tap Install']);
   }, 60_000);
 });
 
@@ -290,7 +342,7 @@ describe('Android Chrome installed from the browser menu instead', () => {
 describe.each([
   ['samsung', 'Tap the menu (three lines)'],
   ['firefox', 'Tap the ⋮ menu'],
-  ['chrome', 'Tap the ⋮ menu'],
+  ['chrome', 'Open the product in Chrome'],
 ])('Android %s with no install prompt available', (name, first) => {
   let app;
   beforeAll(async () => { app = await openApp({ userAgent: UA[name] }); }, 120_000);

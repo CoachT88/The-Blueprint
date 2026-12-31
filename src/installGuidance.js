@@ -18,8 +18,8 @@
 
 export const INSTALL_STATE_PREFIX = 'bp_install_v1_';
 
-/** An invitation that was never dismissed comes back at most this often, at most this many times. */
-export const REINVITE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+/** "Maybe Later" and an unanswered card come back at most this often, at most this many times in all. Adding it ends the invitation for good. */
+export const REINVITE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_INVITES = 3;
 
 /** Browsers that wrap a page inside another app. They cannot add to the Home Screen themselves. */
@@ -110,15 +110,21 @@ export function entryAvailable({ installedLaunch }) {
 }
 
 export const INVITE = Object.freeze({
-  title: 'Keep The Blueprint one tap away',
-  body: 'Add it to your Home Screen and your training opens full screen, like an app.',
-  show: 'Show me how',
+  title: 'Keep your coach one tap away.',
+  body: 'Add this to your Home Screen for easy access whenever you\u2019re ready to train.',
   add: 'Add to Home Screen',
-  later: 'Not now',
-  hint: 'You can add it any time from Account.',
+  later: 'Maybe Later',
 });
 
-const ART = Object.freeze({ share: 'share', add: 'add', toggle: 'toggle', open: 'open' });
+const ART = Object.freeze({ safari: 'safari', share: 'share', add: 'add', toggle: 'toggle' });
+
+/** Apple's own order (iPhone User Guide, "Turn a website into an app in Safari on iPhone"). */
+const IOS_STEPS = Object.freeze([
+  { text: 'Open the product in Safari', art: ART.safari },
+  { text: 'Tap Share', detail: 'No Share button? Tap the ⋯ button first. Tap View More if the list looks short.', art: ART.share },
+  { text: 'Select Add to Home Screen', detail: 'Not listed? Scroll to the bottom, tap Edit Actions, then add it.', art: ART.add },
+  { text: 'Turn on Open as Web App if you see it, then tap Add', art: ART.toggle },
+]);
 
 /**
  * The instructions to render for this device.
@@ -131,13 +137,8 @@ export function guideFor({ device, nativeAvailable = false, nativeDeclined = fal
   }
   if (device.os === 'ios' && device.browser === 'safari') {
     return {
-      mode: 'ios-safari', title, lead: 'Four quick steps in Safari.',
-      steps: [
-        { text: 'Tap Share', detail: 'If Safari shows ⋯ instead, tap that first, then Share.', art: ART.share },
-        { text: 'Choose Add to Home Screen', detail: 'Scroll down the list. Not there? Scroll to the bottom, tap Edit Actions, then add it.', art: ART.add },
-        { text: 'Tap Add', detail: 'If you see Open as Web App, leave it on. If your iPhone has no such switch, just tap Add.', art: ART.toggle },
-        { text: 'Open it from your Home Screen', detail: 'Sign in once there. iPhone keeps Home Screen apps separate from Safari, so it asks again.', art: ART.open },
-      ],
+      mode: 'ios-safari', title, lead: 'Four quick steps.',
+      steps: IOS_STEPS,
     };
   }
   if (device.os === 'ios' && device.inApp) {
@@ -151,12 +152,8 @@ export function guideFor({ device, nativeAvailable = false, nativeDeclined = fal
   }
   if (device.os === 'ios') {
     return {
-      mode: 'ios-browser', title, lead: 'Safari gives the clearest steps. Open this page there if you can.',
-      steps: [
-        { text: 'Tap the Share button' },
-        { text: 'Choose Add to Home Screen' },
-        { text: 'Tap Add, then open it from your Home Screen', detail: 'Sign in once there. iPhone keeps Home Screen apps separate from your browser, so it asks again.' },
-      ],
+      mode: 'ios-browser', title, lead: 'These steps are for Safari. Open this page there first.',
+      steps: IOS_STEPS.map(({ text, detail }) => ({ text, detail })),
     };
   }
   if (device.os === 'android') {
@@ -185,9 +182,9 @@ export function guideFor({ device, nativeAvailable = false, nativeDeclined = fal
       return {
         mode: 'android-chrome', title, lead: 'Three taps in Chrome.',
         steps: [
-          { text: 'Tap the ⋮ menu' },
-          { text: 'Tap Install app, or Add to Home screen', detail: 'Chrome may word it Install and create shortcut.' },
-          { text: 'Tap Install and follow the prompts' },
+          { text: 'Open the product in Chrome' },
+          { text: 'Tap the ⋮ menu, then Install app', detail: 'Chrome may word it Add to Home screen or Install and create shortcut.' },
+          { text: 'Tap Install' },
         ],
       };
     }

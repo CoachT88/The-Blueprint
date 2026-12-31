@@ -160,15 +160,22 @@ describe('what the guide says', () => {
   test('an iPhone never gets a button, whatever the page claims to have captured', () => {
     expect(guideFor({ device: dev(UA.iphoneSafari), nativeAvailable: true }).native).toBeUndefined();
   });
-  test('iPhone Safari: Share, Add to Home Screen, Add, then open it and sign in once, each drawn', () => {
+  test('iPhone Safari: the four steps in the owner\'s order, Apple\'s fallbacks, three of them drawn', () => {
     const r = g('iphoneSafari');
     expect(r.mode).toBe('ios-safari');
-    expect(r.steps.map((s) => s.text)).toEqual(['Tap Share', 'Choose Add to Home Screen', 'Tap Add', 'Open it from your Home Screen']);
-    expect(r.steps.map((s) => s.art)).toEqual(['share', 'add', 'toggle', 'open']);
-    expect(r.steps[1].detail).toMatch(/Edit Actions/);                 // Apple's own fallback
-    expect(r.steps[2].detail).toMatch(/Open as Web App/);
-    expect(r.steps[3].detail).toMatch(/Sign in once/);                 // storage is separate from Safari
-    expect(r.steps[0].detail).toMatch(/⋯/);                            // the Tabs layout caveat
+    expect(r.steps.map((s) => s.text)).toEqual([
+      'Open the product in Safari', 'Tap Share', 'Select Add to Home Screen', 'Turn on Open as Web App if you see it, then tap Add',
+    ]);
+    expect(r.steps.map((s) => s.art)).toEqual(['safari', 'share', 'add', 'toggle']);
+    expect(r.steps[1].detail).toMatch(/⋯/);                            // the Tabs layout caveat
+    expect(r.steps[1].detail).toMatch(/View More/);                    // "view more options if necessary"
+    expect(r.steps[2].detail).toMatch(/Edit Actions/);                 // Apple's own fallback
+    expect(JSON.stringify(r)).not.toMatch(/sign in|Sign in|unlock/i); // no extra instructions: the page explains itself if the icon opens signed out
+  });
+  test('an iPhone browser other than Safari is told to start in Safari and gets the same four steps', () => {
+    const r = g('iphoneChrome');
+    expect(r.lead).toMatch(/Safari/);
+    expect(r.steps.map((s) => s.text)).toEqual(g('iphoneSafari').steps.map((s) => s.text));
   });
   test('every other browser still gets a way in', () => {
     expect(g('iphoneChrome').mode).toBe('ios-browser');
@@ -193,8 +200,12 @@ describe('what the guide says', () => {
     expect(text).not.toMatch(/[\u2012-\u2015]/);                          // no en or em dashes
     expect(text).not.toMatch(/\d/);                                       // no unsourced numbers (steps are numbered by the page)
     expect(text).not.toMatch(/erection|pelvic|stamina|size|sexual|cure|guarantee|offline/i);
-    expect(INVITE.title).toBe('Keep The Blueprint one tap away');
-    expect(INVITE.hint).toMatch(/Account/);                               // says where to find it again
+    expect(INVITE).toEqual({
+      title: 'Keep your coach one tap away.',
+      body: 'Add this to your Home Screen for easy access whenever you\u2019re ready to train.',
+      add: 'Add to Home Screen',
+      later: 'Maybe Later',
+    });
   });
 });
 
@@ -253,5 +264,24 @@ describe('what installing must never change', () => {
     expect(classic[0][1]).toMatch(/window\.addEventListener\('beforeinstallprompt',function\(e\)\{e\.preventDefault\(\);window\.__bpInstallPrompt=e;\}\);/);
     const wiring = html.match(/import\('\.\.\/src\/installPrompt\.js'\)[\s\S]*?\.catch\(/)[0];
     expect(wiring).not.toMatch(/\b(if|for|while|switch)\s*\(/);          // the "is a member signed in" decision lives in maybeInvite
+  });
+});
+
+describe('the reassurance beside every purchase button', () => {
+  const NOTE = 'No downloads required. Access your products directly through your browser and add them to your Home Screen for one-tap access. Available on iPhone and Android.';
+  const count = (src, needle) => src.split(needle).length - 1;
+  test('the storefront builder, the storefront, the Blueprint page and the Complete Coaching Team page all say the same words', async () => {
+    const { ACCESS_NOTE } = await import('../tools/build-storefront.mjs');
+    expect(ACCESS_NOTE).toBe(NOTE);
+    expect(NOTE).not.toMatch(/[\u2012-\u2015]/);
+    expect(count(read('index.html'), NOTE)).toBe(5);              // both cards, both closing blocks, and the offer
+    expect(count(read('blueprint/index.html'), NOTE)).toBe(1);    // under the buy button
+    expect(count(read('team/index.html'), NOTE)).toBe(1);         // under the buy button
+  });
+  test('it sits right after the purchase button and nowhere inside the checkout', () => {
+    const page = read('blueprint/index.html');
+    const at = page.indexOf(NOTE);
+    expect(page.slice(page.lastIndexOf('<button class="btn" id="buy-onsite"', at), at)).toMatch(/^<button class="btn" id="buy-onsite" type="button" hidden><\/button>\s*<\/div>\s*<p class="tiny"[^>]*id="access-note">$/);
+    expect(page.slice(page.indexOf('id="checkout-mount"'), page.indexOf('id="checkout-mount"') + 400)).not.toContain('No downloads');
   });
 });

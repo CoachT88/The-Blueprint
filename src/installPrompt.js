@@ -29,7 +29,6 @@ const CSS = `
 .bpi-icon{width:44px;height:44px;border-radius:10px;grid-row:1}
 .bpi-title{margin:0;font-size:15px;font-weight:800;line-height:1.25}
 .bpi-body{margin:3px 0 0;font-size:13px;line-height:1.4;color:#cbd5e1}
-.bpi-hint{margin:6px 0 0;font-size:12px;line-height:1.35;color:#94a3b8}
 .bpi-x{width:44px;height:44px;margin:-8px -8px 0 0;border:0;background:none;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;border-radius:12px}
 .bpi-actions{grid-column:1/-1;display:flex;gap:8px;margin-top:10px}
 .bpi-primary,.bpi-quiet{min-height:44px;border-radius:14px;font:inherit;font-size:13px;font-weight:800;letter-spacing:.04em;cursor:pointer;padding:0 16px}
@@ -75,11 +74,11 @@ const ART_SVG = {
     <image href="/icons/icon-192.png" x="54" y="44" width="36" height="36"/><text x="102" y="66" fill="#f1f5f9" ${T}>Blueprint</text>
     <line x1="40" y1="88" x2="280" y2="88" stroke="#334155"/><text x="54" y="102" fill="#cbd5e1" ${T}>Open as Web App</text>
     <rect x="232" y="91" width="34" height="14" rx="7" fill="#22c55e"/><circle cx="259" cy="98" r="5.5" fill="#fff"/>`),
-  open: () => svg(`<rect x="12" y="8" width="296" height="96" rx="14" fill="#1e293b"/>
-    <g fill="#334155"><rect x="36" y="22" width="38" height="38" rx="9"/><rect x="98" y="22" width="38" height="38" rx="9"/><rect x="222" y="22" width="38" height="38" rx="9"/><rect x="36" y="66" width="0" height="0"/></g>
-    <image href="/icons/icon-192.png" x="160" y="22" width="38" height="38"/><rect x="156" y="18" width="46" height="46" rx="11" ${RING}/>
-    <g fill="#64748b" ${T} text-anchor="middle"><text x="55" y="76">Mail</text><text x="117" y="76">Maps</text><text x="241" y="76">Notes</text></g>
-    <text x="179" y="76" fill="#f1f5f9" font-weight="700" text-anchor="middle" ${T}>Blueprint</text>`),
+  safari: () => svg(`<rect x="12" y="34" width="296" height="52" rx="26" fill="#1e293b"/>
+    <text x="38" y="66" fill="#94a3b8" font-size="15" font-family="system-ui,-apple-system,sans-serif">aA</text>
+    <text x="164" y="65" fill="#f1f5f9" font-weight="600" font-size="14" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif">theblueprint.site</text>
+    <g transform="translate(284 60)" stroke="#94a3b8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-6 4A7 7 0 1 1 6 -2"/><path d="M6 -7V-2H1"/></g>
+    <rect x="8" y="30" width="304" height="60" rx="30" ${RING}/><text x="12" y="20" fill="#94a3b8" ${T}>Safari</text>`),
 };
 
 const WAIT_MS = 2000, MAX_WAITS = 15;
@@ -188,23 +187,20 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
     renderSheet();
   }
 
-  function dismissCard() {
-    const uid = getUserId();
-    if (uid) save(uid, withDismissed(load(uid), now()));
-    closeCard();
-  }
+  /** "Maybe Later" and the close button: hide it now. showCard already counted this showing, so it returns after REINVITE_AFTER_MS, at most MAX_INVITES times in all. */
+  function dismissCard() { closeCard(); }
 
   function showCard(uid) {
     if (card || sheet) return;
     const nativeNow = !!deferred && device().os !== 'ios';
     card = el('section', 'bpi-card'); card.setAttribute('aria-label', 'Add to Home Screen');
     const icon = el('img', 'bpi-icon'); icon.src = '/icons/icon-192.png'; icon.alt = ''; icon.width = 44; icon.height = 44;
-    const copy = el('div'); copy.append(el('p', 'bpi-title', INVITE.title), el('p', 'bpi-body', INVITE.body), el('p', 'bpi-hint', INVITE.hint));
+    const copy = el('div'); copy.append(el('p', 'bpi-title', INVITE.title), el('p', 'bpi-body', INVITE.body));
     const x = btn('bpi-x', '×', dismissCard); x.setAttribute('aria-label', 'Dismiss');
     const actions = el('div', 'bpi-actions');
     actions.append(
-      btn('bpi-primary', nativeNow ? INVITE.add : INVITE.show, () => {
-        // Asking for the steps is an answer: do not bring the card back on top of it.
+      btn('bpi-primary', INVITE.add, () => {
+        // Choosing to add it is an answer: do not bring the card back on top of it.
         const id = getUserId(); if (id) save(id, withDismissed(load(id), now()));
         closeCard();
         if (nativeNow) { nativeDeclined = false; runNative(); } else openGuide();

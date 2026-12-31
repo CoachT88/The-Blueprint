@@ -440,8 +440,8 @@ describe('the Complete Coaching Team: the switch, and the way back', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
            files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
-            'index.html': '03fba32e45764ab71c5fe16bf0f24d06ce2a642e906326bc13be12176818537b',
-            'blueprint/index.html': 'c1ce82bdab3a1c6b7b936b0c6e3789292c781d3cdf877256d04b56e0f984595d',   // moved on purpose once: the checkout script forgets a failed Stripe load (retry fix)
+            'index.html': '8a1058e50d80a45c0e72f7148397eb8efc4a3ba40c80b8c6b5e5320525c2c6a1',   // moved on purpose once more: "No downloads required..." beside each purchase button (ACCESS_NOTE)
+            'blueprint/index.html': '633d1e06e0f2a6f65878ce1424b4282d21a09d6c777e4a73a8dc17a53d8d3538',   // moved on purpose twice: the checkout script forgets a failed Stripe load (retry fix); then the same ACCESS_NOTE beside the buy button
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
         const built = new Map([...buildAll(OFF).files, ['sitemap.xml', sitemap(OFF)]]);
