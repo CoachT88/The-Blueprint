@@ -53,12 +53,14 @@ export function classifyDevice(sig = {}) {
 
 /**
  * True when this page is running as an installed app, not in a browser tab.
- * @param {{displayModeStandalone?:boolean, navigatorStandalone?:boolean, referrer?:string}} sig
+ * Only the two signals a browser gives for its own installed window. A referrer of android-app:// is deliberately NOT
+ * one of them: Chrome also sets it when another app opens a link in an ordinary tab, which would hide the invitation
+ * and the Account entry for good for no reason.
+ * @param {{displayModeStandalone?:boolean, navigatorStandalone?:boolean}} sig
  */
 export function isInstalledLaunch(sig = {}) {
   return sig.displayModeStandalone === true
-    || sig.navigatorStandalone === true            // iOS only
-    || String(sig.referrer || '').startsWith('android-app://');   // a Trusted Web Activity launch
+    || sig.navigatorStandalone === true;           // iOS only
 }
 
 /** What this device has been shown and what it answered. Tolerant of anything in storage. */

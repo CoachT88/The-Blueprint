@@ -207,6 +207,41 @@ describe('Android Chrome when the browser offers its prompt before the app has f
   }, 90_000);
 });
 
+describe('Android Chrome tab opened from another app', () => {
+  test('an android-app referrer is not an installed launch: the card still shows and nothing is recorded as installed', async () => {
+    const referrer = () => { Object.defineProperty(document, 'referrer', { get: () => 'android-app://com.google.android.googlequicksearchbox' }); };
+    const app = await openApp({ userAgent: UA.chrome, initScripts: [referrer] });
+    try {
+      await signInExisting(app);
+      await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      expect((await state(app.page, 'EX1')).installedAt ?? null).toBeNull();
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
+describe('Android Chrome after the app was uninstalled', () => {
+  test('an old "installed" note is overruled when Chrome offers to install again, so the invitation and Account entry return', async () => {
+    const stale = () => { localStorage.setItem('bp_install_v1_EX1', JSON.stringify({ installedAt: 1700000000000 })); };
+    const early = () => {
+      document.addEventListener('readystatechange', () => {
+        if (document.readyState !== 'interactive') return;
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        e.prompt = () => {}; e.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+        window.dispatchEvent(e);
+      });
+    };
+    const app = await openApp({ userAgent: UA.chrome, initScripts: [stale, early] });
+    try {
+      await signInExisting(app);
+      await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
+      await app.page.click('.bpi-card .bpi-quiet');
+      await app.page.click('#account-btn');
+      await app.page.waitForSelector('#account-modal:not(.hidden)');
+      expect(await app.page.locator('#account-install-row').isVisible()).toBe(true);
+    } finally { await app.close(); }
+  }, 90_000);
+});
+
 describe('an address that carries a token', () => {
   test('is never invited from: the card stays away until the address is clean', async () => {
     const app = await openApp({ userAgent: UA.iphone, entry: '/app/index.html?token=abc123' });

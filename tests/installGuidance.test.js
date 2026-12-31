@@ -70,10 +70,10 @@ describe('which browser is this', () => {
 });
 
 describe('is this the installed app', () => {
-  test('display-mode, the iOS flag and a Trusted Web Activity each say yes; a plain tab says no', () => {
+  test('display-mode and the iOS flag say yes; a plain tab, even one opened from another Android app, says no', () => {
     expect(isInstalledLaunch({ displayModeStandalone: true })).toBe(true);
     expect(isInstalledLaunch({ navigatorStandalone: true })).toBe(true);
-    expect(isInstalledLaunch({ referrer: 'android-app://site.theblueprint' })).toBe(true);
+    expect(isInstalledLaunch({ referrer: 'android-app://com.google.android.googlequicksearchbox' })).toBe(false);   // another app opened a normal tab
     expect(isInstalledLaunch({})).toBe(false);
     expect(isInstalledLaunch({ displayModeStandalone: false, navigatorStandalone: false, referrer: 'https://theblueprint.site/' })).toBe(false);
     expect(isInstalledLaunch({ navigatorStandalone: 'true' })).toBe(false);   // only a real boolean counts
@@ -244,5 +244,14 @@ describe('what installing must never change', () => {
     expect(html).toMatch(/import\('\.\.\/src\/installPrompt\.js'\)\.then\(/);
     expect(html).not.toMatch(/^import\s*[{*\w][^\n]*installPrompt/m);
     expect(html).toMatch(/\.catch\(e=>console\.warn\('home screen guidance unavailable:'/);
+  });
+  test('Chrome\'s early install prompt is kept by the app\'s one classic script, and the module script wires without deciding', () => {
+    // The page keeps one classic script (the app) and one module script (wiring only): tests/syntax.test.js enforces both.
+    const html = read('app/index.html');
+    const classic = [...html.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type\s*=\s*["']module["'])[^>]*>([\s\S]*?)<\/script>/g)];
+    expect(classic).toHaveLength(1);
+    expect(classic[0][1]).toMatch(/window\.addEventListener\('beforeinstallprompt',function\(e\)\{e\.preventDefault\(\);window\.__bpInstallPrompt=e;\}\);/);
+    const wiring = html.match(/import\('\.\.\/src\/installPrompt\.js'\)[\s\S]*?\.catch\(/)[0];
+    expect(wiring).not.toMatch(/\b(if|for|while|switch)\s*\(/);          // the "is a member signed in" decision lives in maybeInvite
   });
 });

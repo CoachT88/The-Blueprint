@@ -91,11 +91,12 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   const installedLaunch = () => isInstalledLaunch({
     displayModeStandalone: ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some((m) => mm(`(display-mode: ${m})`)),
     navigatorStandalone: nav.standalone === true,
-    referrer: doc.referrer,
   });
 
   const keyFor = (uid) => INSTALL_STATE_PREFIX + uid;
   const load = (uid) => { try { return readInstallState(win.localStorage.getItem(keyFor(uid))); } catch (e) { return readInstallState(null); } };
+  // Chrome only offers its install prompt when the app is not installed, so an offer outranks an old "installed" note (it was uninstalled).
+  const current = (uid) => { const s = load(uid); return deferred && s.installedAt ? { ...s, installedAt: null } : s; };
   const save = (uid, s) => { try { win.localStorage.setItem(keyFor(uid), JSON.stringify(s)); } catch (e) { /* private mode: the card just comes back */ } };
 
   // The browser may offer its install prompt before this file has loaded, so the page
@@ -226,7 +227,7 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
     if (!uid) return;
     if (installedLaunch()) { save(uid, withInstalled(load(uid), now())); refreshEntry(); return; }
     const eligible = () => shouldInvite({
-      device: device(), installedLaunch: false, state: load(uid), memberReady: true, now: now(),
+      device: device(), installedLaunch: false, state: current(uid), memberReady: true, now: now(),
       urlClean: !urlCarriesCredential(win.location.search, win.location.hash),
     });
     if (!eligible()) return;
@@ -245,11 +246,11 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
     const row = doc.getElementById('account-install-row');
     if (!row) return;
     const uid = getUserId();
-    const installed = uid ? !!load(uid).installedAt : false;
+    const installed = uid ? !!current(uid).installedAt : false;
     row.classList.toggle('hidden', !entryAvailable({ installedLaunch: installedLaunch() }) || installed);
   }
 
-  win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; win.__bpInstallPrompt = e; nativeDeclined = false; });
+  win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; win.__bpInstallPrompt = e; nativeDeclined = false; refreshEntry(); });
   win.addEventListener('appinstalled', markInstalled);
   const open = doc.getElementById('account-install-open');
   if (open) open.addEventListener('click', openGuide);
