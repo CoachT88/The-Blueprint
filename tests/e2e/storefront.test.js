@@ -1,5 +1,8 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { startServer, launchOptions } from './harness.js';
 
 /**
@@ -15,6 +18,8 @@ const SIZES = [[320, 640], [360, 740], [390, 844], [390, 664], [430, 932], [768,
    after them, and the test still holds it above the screenshots. */
 const FIRST_SCREEN = new Set(['360x740', '390x844', '390x664', '430x932', '768x1024', '1024x900', '1440x900']);
 const BA = 'https://bedroomathlete.theblueprint.site/';
+/* The committed switch, so this suite describes the site as it is: with the Complete Coaching Team on, the home page sells it. */
+const TEAM_ON = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tools/storefront/products.json'), 'utf8')).completeTeam.enabled === true;
 
 let srv, browser;
 beforeAll(async () => { srv = await startServer(); browser = await chromium.launch(launchOptions()); }, 90_000);
@@ -131,8 +136,8 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
                 expect(m.cols[1].price).toBe('$99One-time payment No subscription Future updates included');
                 for (const c of m.cols) expect(c.priceLineTops[1], `${c.title}: the price lines should stack`).toBeGreaterThan(c.priceLineTops[0]);
                 expect(m.cols.map((c) => c.btn)).toEqual(['Start reading free', 'Explore your training program']);
-                /* Every purchase button goes to one of the two products, each column repeating its own. */
-                expect(m.buys).toEqual([BA, BA, '/blueprint/', '/blueprint/']);
+                /* Every purchase button goes to one of the two products, each column repeating its own, and, while the offer is on, one to /team/. */
+                expect(m.buys).toEqual(TEAM_ON ? [BA, BA, '/blueprint/', '/blueprint/', '/team/'] : [BA, BA, '/blueprint/', '/blueprint/']);
                 expect(m.cols.map((c) => [c.lastHref, c.imgs])).toEqual([[BA, [true, true]], ['/blueprint/', [true, true]]]);
                 /* Inside a column: card, narrative, screenshots, then the closing button, top to bottom, all within the column. */
                 for (const c of m.cols) {
@@ -495,5 +500,75 @@ describe('The Long Game is gone', () => {
                 expect(await page.evaluate(() => document.documentElement.textContent), p).not.toMatch(/long game/i);
             } finally { await page.close(); }
         }
+    }, 60_000);
+});
+
+/* The Complete Coaching Team, while its switch is on: the offer on "/" and the checkout page at /team/, driven the same way.
+   Switched off, neither exists (the unit tests pin that), so there is nothing here to drive. */
+describe.skipIf(!TEAM_ON)('the Complete Coaching Team: the offer on / and the checkout page at /team/', () => {
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: the offer's button leads to /team/, and /team/ offers the $109 checkout, with no sideways scroll, full touch targets and no third-party request`, async () => {
+            const home = await open('/', w, h);
+            try {
+                const offer = await home.evaluate(() => {
+                    const s = document.getElementById('complete-team'), a = s && s.querySelector('a.pbtn'), r = a && a.getBoundingClientRect();
+                    return s && a ? { href: a.getAttribute('href'), text: a.textContent.trim(), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), innerW: innerWidth, scrollW: document.documentElement.scrollWidth } : null;
+                });
+                expect(offer, 'the offer section or its button is missing').not.toBeNull();
+                expect([offer.href, offer.text]).toEqual(['/team/', 'Get the Complete Coaching Team, $109']);
+                expect(offer.h).toBeGreaterThanOrEqual(44);
+                expect(offer.left >= 0 && offer.right <= offer.innerW, 'the offer button is cut off').toBe(true);
+                expect(offer.scrollW).toBeLessThanOrEqual(offer.innerW);
+                expect(home.foreign).toEqual([]);
+            } finally { await home.close(); }
+
+            const page = await open('/team/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const targets = await page.evaluate(touchTargets);
+                const m = await page.evaluate(() => {
+                    const b = document.getElementById('buy-onsite'), r = b.getBoundingClientRect();
+                    return {
+                        h1: document.querySelectorAll('h1').length, hidden: b.hidden, text: b.textContent.trim(), bh: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right),
+                        errorHidden: document.getElementById('checkout-error').hidden, mountHidden: document.getElementById('checkout-mount').hidden,
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth,
+                    };
+                });
+                expect(m.h1).toBe(1);
+                expect([m.hidden, m.text]).toEqual([false, 'Get the Complete Coaching Team, $109']);
+                expect(m.bh).toBeGreaterThanOrEqual(44);
+                expect(m.left >= 0 && m.right <= m.innerW, 'the checkout button is cut off').toBe(true);
+                expect(m.errorHidden, 'the checkout error shows before anything was tried').toBe(true);
+                expect(m.scrollW).toBeLessThanOrEqual(m.innerW);
+                for (const t of targets) expect(t.h >= 44 && t.w >= 44, `"${t.what}" is ${t.w}x${t.h}, under 44px`).toBe(true);
+                /* Stripe is contacted only when the button is pressed: loading the page makes no third-party request. */
+                expect(page.foreign, 'a third-party request was made before the button was pressed').toEqual([]);
+                expect(page.errors).toEqual([]);
+                expect(page.notFound).toEqual([]);
+            } finally { await page.close(); }
+        }, 90_000);
+    }
+
+    test('from the home page the offer opens /team/', async () => {
+        const page = await open('/', 390, 844);
+        try {
+            await page.click('#complete-team a.pbtn');
+            await page.waitForURL((u) => u.pathname === '/team/', { timeout: 15_000 });
+            expect(await page.locator('#buy-onsite').count()).toBe(1);
+        } finally { await page.close(); }
+    }, 60_000);
+
+    test('if the checkout cannot open, the buyer is told, nobody is charged and the button offers another try', async () => {
+        const page = await open('/team/', 390, 844);
+        try {
+            /* Both answered here: the bundle endpoint is closed, and Stripe's script is never fetched. */
+            await page.route('**/api/create-team-checkout-session', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Checkout is unavailable right now."}' }));
+            await page.route('https://js.stripe.com/**', (r) => r.abort());
+            await page.click('#buy-onsite');
+            await page.waitForFunction(() => !document.getElementById('checkout-error').hidden, null, { timeout: 15_000 });
+            expect(await page.locator('#checkout-error').innerText()).toMatch(/you have not been charged/i);
+            expect(await page.locator('#buy-onsite').innerText()).toBe('Try again, $109');
+            expect(await page.locator('#checkout-mount').isHidden()).toBe(true);
+        } finally { await page.close(); }
     }, 60_000);
 });
