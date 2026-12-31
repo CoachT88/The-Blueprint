@@ -1963,6 +1963,138 @@ describe('two products on one Stripe account', () => {
             'sessionBoughtOurPrice(env, s.id, { strict: true })'].sort());
     });
 
+    /* A REFUND OR DISPUTE RACING ITS OWN COMPLETION. The refund looks for the
+       purchase and finds nothing; the completion then inserts it as paid; the
+       refund's own insert hits the unique index. The competing completion is
+       the real handler, run at exactly that moment. holdMember stops it
+       between its purchase insert and its members upsert until released. */
+    const racing = (w, { holdMember = false } = {}) => {
+        const modelled = globalThis.fetch;
+        const race = { ran: 0, completion: null, release: () => {} };
+        const held = new Promise((resolve) => { race.release = resolve; });
+        globalThis.fetch = async (url, opts = {}) => {
+            const { pathname } = new URL(String(url));
+            const row = opts.method === 'POST' && pathname === '/rest/v1/purchases'
+                ? JSON.parse(opts.body)[0] : null;
+            if (row && row.status !== 'paid' && race.ran++ === 0) {
+                let inserted;
+                const atMember = new Promise((resolve) => { inserted = resolve; });
+                race.reachedMember = inserted;
+                race.completion = deliver('checkout.session.completed', bpCompletion());
+                await (holdMember ? atMember : race.completion);
+                expect(refsIn(w.db), 'the race was not set up').toEqual(['pi_bp:paid']);
+            }
+            if (holdMember && opts.method === 'POST' && pathname === '/rest/v1/members') {
+                race.reachedMember();
+                await held;
+            }
+            return modelled(url, opts);
+        };
+        race.restore = () => { globalThis.fetch = modelled; w.restore(); };
+        return race;
+    };
+    const RACES = [
+        ['refund', 'charge.refunded', () => bpRefund(), 'refunded'],
+        ['dispute', 'charge.dispute.created', () => bpDispute(), 'disputed'],
+    ];
+
+    test.each(RACES)('A %s RACING ITS OWN COMPLETION STILL ENDS ACCESS, AND A REPLAY CHANGES NOTHING', async (_name, type, object, status) => {
+        const w = world(); const race = racing(w);
+        try {
+            expect((await deliver(type, object(), { id: 'evt_raced' })).status).toBe(200);
+            expect((await race.completion).status).toBe(200);
+            expect(race.ran).toBe(1);
+            expect(refsIn(w.db), 'THE LEDGER STILL SAYS PAID').toEqual([`pi_bp:${status}`]);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0].revoked_at, 'THE BUYER KEPT ACCESS').not.toBe(null);
+
+            /* The same event again, the same fact under a new event id, and
+               the completion again. */
+            await deliver(type, object(), { id: 'evt_raced' });
+            await deliver(type, object());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+        } finally { race.restore(); }
+    });
+
+    test.each(RACES)('a %s that lands before the racing completion has written the member is retried, then ends access', async (_name, type, object, status) => {
+        const w = world(); const race = racing(w, { holdMember: true });
+        try {
+            /* There is nothing to revoke yet and the completion is about to
+               grant, so this must not be marked done. */
+            const first = await deliver(type, object(), { id: 'evt_raced_early' });
+            expect(w.db.members).toEqual([]);
+            race.release();
+            expect((await race.completion).status).toBe(200);
+            expect(w.db.members).toHaveLength(1);
+            expect(first.status, 'the event was finished with a grant still in flight').toBe(500);
+            expect(w.db.events.get('evt_raced_early').status).toBe('processing');
+
+            expect((await deliver(type, object(), { id: 'evt_raced_early' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+            expect(w.db.events.get('evt_raced_early').status).toBe('done');
+        } finally { race.release(); race.restore(); }
+    });
+
+    test('a conflict with a row that has no address yet is still just noted, not retried', async () => {
+        /* Not a race with a completion: an early dispute, then an early refund
+           that carries no address either. */
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            const res = await deliver('charge.refunded', { ...bpRefund(), billing_details: null });
+            expect(res.status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect(w.rpcCalls).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A DISPUTE THAT ARRIVED BEFORE ITS COMPLETION AND IS THEN WON GIVES THE BUYER ACCESS', async () => {
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(w.db.members, 'an open dispute granted access').toEqual([]);
+            expect((await deliver('charge.dispute.closed', bpDispute('won'), { id: 'evt_won' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(w.db.members, 'THE DISPUTE WAS WON AND THE BUYER HAS NO MEMBERS ROW')
+                .toEqual([{ email: SHARED, user_id: null, revoked_at: null, pre_ledger: false }]);
+
+            await deliver('charge.dispute.closed', bpDispute('won'), { id: 'evt_won' });
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(w.db.members).toEqual([{ email: SHARED, user_id: null, revoked_at: null, pre_ledger: false }]);
+        } finally { w.restore(); }
+    });
+
+    test('and one that is then lost still grants nothing', async () => {
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect((await deliver('charge.dispute.closed', bpDispute('lost'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A DISPUTE WON WITH NO USABLE ADDRESS INVENTS NO MEMBER AND ASKS FOR REVIEW', async () => {
+        for (const email of [null, 'not-an-address']) {
+            const w = world({ purchases: [{ provider_ref: 'pi_bp', email, status: 'disputed' }] });
+            const errors = []; const realError = console.error;
+            console.error = (...a) => errors.push(a.join(' '));
+            try {
+                expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+                expect(w.db.members).toEqual([]);
+                expect(errors.join('\n')).toMatch(/dispute won for pi_bp.*needs review/);
+            } finally { console.error = realError; w.restore(); }
+        }
+    });
+
     test('paymentIntentBoughtOurPrice refuses to guess on an answer it cannot read', async () => {
         const real = globalThis.fetch;
         const answer = (data) => { globalThis.fetch = async () => new Response(JSON.stringify(data), { status: 200 }); };

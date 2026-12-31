@@ -436,6 +436,29 @@ async function describeRevocation(env, email, cause) {
 }
 
 /**
+ * A refund or dispute whose own insert found the row already there.
+ *
+ * Its first update matched nothing, so the row appeared in between. If the
+ * completion wrote it, the row says 'paid' and the buyer is being given
+ * access, so the resolution and the revocation are run again now that there
+ * is something to match. Returns the outcome, or null when the row carries no
+ * address yet: that is an earlier out-of-order event, already noted.
+ *
+ * Finding no member here means the completion has recorded the purchase and
+ * has not written the member yet. Finishing would let it grant access after
+ * this event is done, so it throws and Stripe's retry revokes.
+ */
+async function resolveRacedCompletion(env, ref, status, cause) {
+  const email = await resolvePurchase(env, ref, status);
+  if (!email) return null;
+  const outcome = await describeRevocation(env, email, cause);
+  if (outcome === `${cause}, no entitlement found`) {
+    throw new Error(`${cause} raced its completion before the member was written`);
+  }
+  return outcome;
+}
+
+/**
  * CONFIRM THE SESSION ACTUALLY BOUGHT THE CONFIGURED PRICE.
  *
  * The amount check alone is a proxy for product identity, and a weak one:
@@ -815,6 +838,9 @@ export async function onRequestPost({ request, env }) {
             amountCents: obj.amount ?? null,
             currency: String(obj.currency || '').toLowerCase() || null,
           });
+          const raced = noted ? null
+            : await resolveRacedCompletion(env, ref, 'refunded', 'refund');
+          if (raced) return finish(raced);
           console.error('Stripe: refund arrived before its completion;'
             + ` recorded against ${ref} so the completion cannot grant access`
             + ` (newRow=${noted})`);
@@ -838,6 +864,9 @@ export async function onRequestPost({ request, env }) {
             amountCents: obj.amount ?? null,
             currency: String(obj.currency || '').toLowerCase() || null,
           });
+          const raced = noted ? null
+            : await resolveRacedCompletion(env, ref, 'disputed', 'dispute');
+          if (raced) return finish(raced);
           console.error('Stripe: dispute arrived before its completion;'
             + ` recorded against ${ref} so the completion cannot grant access`
             + ` (newRow=${noted})`);
@@ -862,7 +891,14 @@ export async function onRequestPost({ request, env }) {
           return finish('dispute win for another product, nothing changed');
         }
         const email = await resolvePurchase(env, ref, 'paid');
-        if (!email) return finish('dispute win matched nothing');
+        if (!isPlausibleEmail(email)) {
+          console.error(`Stripe: dispute won for ${ref} but the ledger has no usable address, needs review`);
+          return finish('dispute win matched nothing');
+        }
+        /* A dispute that arrived before its completion had that completion
+           refused, so no member was ever written and restore_if_paid would
+           have nothing to restore. A no-op when the row exists. */
+        await upsertMember(env, email);
         /* Clears revoked_at and leaves user_id null on purpose, so the member
            re-attaches through claim_membership(). One attach path. */
         const restored = await rpc(env, 'restore_if_paid', { p_email: email });
