@@ -77,3 +77,4 @@ wrangler.jsonc
 vercel.json
 .assetsignore
 .gitignore
+wrangler.staging.jsonc

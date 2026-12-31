@@ -1,6 +1,9 @@
 {
+  // DRILL ONLY, NEVER MERGE. This branch exists to run the Complete Coaching Team test-mode drill on a Worker that is NOT
+  // production. There is deliberately no wrangler.jsonc here, so a plain `wrangler deploy` fails instead of reaching production.
+  // Deploy with: npx wrangler deploy -c wrangler.staging.jsonc
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "the-blueprint",
+  "name": "the-blueprint-staging",
   "keep_vars": true,
   "vars": {
     "STRIPE_PRICE_CENTS": "9900"
