@@ -2827,13 +2827,13 @@ describe('two products on one Stripe account', () => {
         currency: 'usd', billing_details: { email: SHARED }, ...over });
     const teamDispute = (status) => ({ id: 'dp_team', payment_intent: 'pi_team', charge: 'ch_team', amount: 10900,
         currency: 'usd', ...(status ? { status } : {}) });
-    const hasAccess = (w) => w.db.members.some(m => m.revoked_at === null);
+    const bundleHasAccess = (w) => w.db.members.some(m => m.revoked_at === null);
 
     test('A BUNDLE PURCHASE GRANTS THE BLUEPRINT AND RECORDS WHICH PRODUCT IT WAS', async () => {
         const w = world();
         try {
             expect((await team('checkout.session.completed', teamCompletion())).status).toBe(200);
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
             expect(w.db.purchases).toHaveLength(1);
             expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', email: SHARED, status: 'paid',
                 amount_cents: 10900, currency: 'usd', product: 'complete-team' });
@@ -2850,7 +2850,7 @@ describe('two products on one Stripe account', () => {
             expect((await team('checkout.session.completed', teamCompletion(), { id: 'evt_team_2' })).status).toBe(200);
             expect(w.db.purchases).toHaveLength(1);
             expect(w.db.members).toHaveLength(1);
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
         } finally { w.restore(); }
     });
 
@@ -2860,11 +2860,11 @@ describe('two products on one Stripe account', () => {
         const w = world({ productColumn: false });
         try {
             expect((await team('checkout.session.completed', teamCompletion())).status).toBe(200);
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
             expect(w.db.purchases[0]).toMatchObject({ provider_ref: 'pi_team', status: 'paid' });
             expect(w.db.purchases[0]).not.toHaveProperty('product');
             expect((await team('charge.refunded', teamRefund())).status).toBe(200);
-            expect(hasAccess(w)).toBe(false);
+            expect(bundleHasAccess(w)).toBe(false);
         } finally { w.restore(); }
     });
 
@@ -2943,7 +2943,7 @@ describe('two products on one Stripe account', () => {
             await deliver('checkout.session.completed', { ...bpCompletion(), amount_subtotal: 10900 }, { env });
             expect(w.db.members, 'one Price was given two amounts').toEqual([]);
             await deliver('checkout.session.completed', bpCompletion(), { env });
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
         } finally { w.restore(); }
     });
 
@@ -2951,9 +2951,9 @@ describe('two products on one Stripe account', () => {
         const w = world();
         try {
             await team('checkout.session.completed', teamCompletion());
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
             expect((await team('charge.refunded', teamRefund())).status).toBe(200);
-            expect(hasAccess(w), 'A REFUNDED BUNDLE KEPT THE BLUEPRINT').toBe(false);
+            expect(bundleHasAccess(w), 'A REFUNDED BUNDLE KEPT THE BLUEPRINT').toBe(false);
             expect(refsIn(w.db)).toEqual(['pi_team:refunded']);
         } finally { w.restore(); }
     });
@@ -2963,7 +2963,7 @@ describe('two products on one Stripe account', () => {
         try {
             await team('checkout.session.completed', teamCompletion());
             expect((await team('charge.refunded', teamRefund({ amount_refunded: 2900 }))).status).toBe(200);
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
             expect(refsIn(w.db)).toEqual(['pi_team:paid']);
         } finally { w.restore(); }
     });
@@ -2999,12 +2999,12 @@ describe('two products on one Stripe account', () => {
             members: [{ email: SHARED, user_id: 'u1' }] });
         try {
             expect((await team('charge.dispute.created', teamDispute())).status).toBe(200);
-            expect(hasAccess(w)).toBe(false);
+            expect(bundleHasAccess(w)).toBe(false);
             expect((await team('charge.dispute.closed', teamDispute('lost'))).status).toBe(200);
-            expect(hasAccess(w)).toBe(false);
+            expect(bundleHasAccess(w)).toBe(false);
             expect((await team('charge.dispute.closed', teamDispute('won'))).status).toBe(200);
             expect(refsIn(w.db)).toEqual(['pi_team:paid']);
-            expect(hasAccess(w), 'A WON BUNDLE DISPUTE DID NOT RESTORE ACCESS').toBe(true);
+            expect(bundleHasAccess(w), 'A WON BUNDLE DISPUTE DID NOT RESTORE ACCESS').toBe(true);
         } finally { w.restore(); }
     });
 
@@ -3015,7 +3015,7 @@ describe('two products on one Stripe account', () => {
                 await team('checkout.session.completed', bpCompletion());
                 await team('checkout.session.completed', teamCompletion());
                 expect((await team('charge.refunded', refund())).status).toBe(200);
-                expect(hasAccess(w), `lost access with ${left} standing`).toBe(true);
+                expect(bundleHasAccess(w), `lost access with ${left} standing`).toBe(true);
                 expect(refsIn(w.db)).toContain(left);
             } finally { w.restore(); }
         }
@@ -3028,7 +3028,7 @@ describe('two products on one Stripe account', () => {
                 { provider_ref: 'pi_team', email: SHARED, amount_cents: 10900, currency: 'usd', status: 'paid', product: 'complete-team' }] });
             try {
                 await team('charge.refunded', teamRefund());
-                expect(hasAccess(w), String(product)).toBe(true);
+                expect(bundleHasAccess(w), String(product)).toBe(true);
             } finally { w.restore(); }
         }
         /* And the SQL itself: the label column is additive, and no access rule reads it. */
@@ -3045,9 +3045,9 @@ describe('two products on one Stripe account', () => {
         try {
             await team('checkout.session.completed', bpCompletion());
             await team('charge.refunded', bpRefund());
-            expect(hasAccess(w)).toBe(false);
+            expect(bundleHasAccess(w)).toBe(false);
             await team('checkout.session.completed', teamCompletion());
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
         } finally { w.restore(); }
     });
 
@@ -3083,7 +3083,7 @@ describe('two products on one Stripe account', () => {
        A bundle cannot be checked in that state. Answering 200 would tell
        Stripe a paid customer had been dealt with; 500 keeps the event. */
     const UNPRICED = [undefined, '', 'abc', '0', '-1'].map(v => ({ ...ENV_TEAM, STRIPE_TEAM_PRICE_CENTS: v }));
-    const logged = async (work) => {
+    const loggedErrors = async (work) => {
         const lines = [], real = console.error;
         console.error = (...a) => { lines.push(a.join(' ')); };
         try { await work(); } finally { console.error = real; }
@@ -3095,14 +3095,14 @@ describe('two products on one Stripe account', () => {
             const why = `STRIPE_TEAM_PRICE_CENTS=${env.STRIPE_TEAM_PRICE_CENTS}`;
             const w = world(); const id = `evt_unpriced_${++seq}`;
             try {
-                const log = await logged(async () => {
+                const log = await loggedErrors(async () => {
                     expect((await team('checkout.session.completed', teamCompletion(), { env, id })).status, `${why}: A PAID BUNDLE WAS SWALLOWED`).toBe(500);
                 });
                 expect(log).toContain('STRIPE_TEAM_PRICE_CENTS is not configured');
                 expect(w.db.events.get(id).status, why).not.toBe('done');
                 expect([w.db.members, w.db.purchases], why).toEqual([[], []]);
                 expect((await team('checkout.session.completed', teamCompletion(), { id })).status, why).toBe(200);
-                expect(hasAccess(w), `${why}: the resend did not grant`).toBe(true);
+                expect(bundleHasAccess(w), `${why}: the resend did not grant`).toBe(true);
                 expect(refsIn(w.db)).toEqual(['pi_team:paid']);
             } finally { w.restore(); }
         }
@@ -3121,7 +3121,7 @@ describe('two products on one Stripe account', () => {
         for (const [type, object, status] of [['charge.refunded', teamRefund(), 'refunded'], ['charge.dispute.created', teamDispute(), 'disputed']]) {
             const w = world(); const id = `evt_unpriced_${++seq}`;
             try {
-                const log = await logged(async () => {
+                const log = await loggedErrors(async () => {
                     expect((await team(type, object, { env: UNPRICED[0], id })).status, type).toBe(500);
                 });
                 expect(log).toContain('STRIPE_TEAM_PRICE_CENTS is not configured');
@@ -3141,7 +3141,7 @@ describe('two products on one Stripe account', () => {
             expect((await team('charge.dispute.closed', teamDispute('won'), { env: UNPRICED[0], id: 'evt_won' })).status).toBe(500);
             expect(refsIn(w.db)).toEqual(['pi_team:disputed']);
             expect((await team('charge.dispute.closed', teamDispute('won'), { id: 'evt_won' })).status).toBe(200);
-            expect(hasAccess(w)).toBe(true);
+            expect(bundleHasAccess(w)).toBe(true);
         } finally { w.restore(); }
     });
 
@@ -3151,7 +3151,7 @@ describe('two products on one Stripe account', () => {
             try {
                 await team('checkout.session.completed', teamCompletion());
                 expect((await team(type, object, { env: UNPRICED[0] })).status, type).toBe(200);
-                expect(hasAccess(w), type).toBe(false);
+                expect(bundleHasAccess(w), type).toBe(false);
             } finally { w.restore(); }
         }
     });
