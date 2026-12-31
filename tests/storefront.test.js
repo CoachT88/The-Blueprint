@@ -27,6 +27,10 @@ const data = JSON.parse(read('tools/storefront/products.json'));
 const reviewsFile = JSON.parse(read('tools/storefront/reviews.json'));
 const style = (src) => [...src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
 const SHOP_PAGES = ['index.html', 'blueprint/index.html'];
+/* The committed switch. Everything below that pins the storefront reads it, so the suite describes the site as it is: with the
+   Complete Coaching Team on, /team/ exists and the home page sells it; off, none of that is anywhere. */
+const TEAM_ON = data.completeTeam.enabled === true;
+const OFF = { ...data, completeTeam: { ...data.completeTeam, enabled: false } };
 const BA_URL = 'https://bedroomathlete.theblueprint.site/';
 const ba = data.products.find((p) => p.slug === 'bedroom-athlete');
 const bp = data.products.find((p) => p.slug === 'blueprint');
@@ -145,7 +149,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y
 describe('the committed pages are exactly what the catalogue says', () => {
     test('index.html and the marked blocks of /blueprint/ match the generator', () => {
         const { files } = buildAll();
-        expect([...files.keys()]).toEqual(['index.html', 'blueprint/index.html']);
+        expect([...files.keys()]).toEqual(TEAM_ON ? ['index.html', 'blueprint/index.html', 'team/index.html'] : ['index.html', 'blueprint/index.html']);
         for (const [rel, text] of files) expect(read(rel), `${rel} has drifted: run node tools/build-storefront.mjs`).toBe(text);
     });
     test('the catalogue is Bedroom Athlete then The Blueprint, at their prices, and the storefront lists nothing else', () => {
@@ -171,7 +175,7 @@ describe('the storefront page', () => {
         const inOrder = [
             'Coach Tee · Sexual health & performance', 'Harder erections. Lasting longer. Better sex.',
             "Finishing too quickly, struggling to stay hard, or worried about premature ejaculation or erectile dysfunction? Before you try another quick fix, let's talk about how athletes prepare.",
-            'Meet your coaching team', 'Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription',
+            'Meet your coaching team', TEAM_ON ? 'Bedroom Athlete $29 · The Blueprint $99 · Both together $109 · One-time payments, no subscription' : 'Bedroom Athlete $29 · The Blueprint $99 · One-time payments, no subscription',
             ...OPENING, 'What separates an athlete from someone who just plays the game?', ...STORY, ...QUESTIONS, BRIDGE,
             ...FOUNDER_STORY,
             'Your identity shapes your habits. Your habits shape your preparation. Your preparation influences your performance.', 'Coach Tee',
@@ -278,19 +282,19 @@ describe('the storefront page', () => {
         expect(block, 'the rule must not exist when the columns stack').toMatch(/^@media \(min-width:960px\)\{/);
         expect(block, 'the rule sits inside that block, not after it').not.toMatch(/\n\}/);
     });
-    test('every purchase button goes to one of two places: Bedroom Athlete on its own site, or /blueprint/', () => {
+    test('every purchase button goes where the catalogue says: Bedroom Athlete on its own site, /blueprint/, and /team/ only while the offer is on', () => {
         /* The storefront exception to the site's two-button rule, and its limit. The cards, the narratives and the decision
-           help may repeat a product's destination; none may add a third. The bundle is not on sale, so nothing here sells it. */
+           help may repeat a product's destination; none may add another. /team/ is the third and only while completeTeam.enabled is true. */
         const hrefs = purchaseHrefs(root);
-        expect(hrefs).toEqual([BA_URL, BA_URL, '/blueprint/', '/blueprint/']);
-        expect(new Set(hrefs).size).toBeLessThanOrEqual(2);
+        expect(hrefs).toEqual(TEAM_ON ? [BA_URL, BA_URL, '/blueprint/', '/blueprint/', '/team/'] : [BA_URL, BA_URL, '/blueprint/', '/blueprint/']);
+        expect(new Set(hrefs).size).toBeLessThanOrEqual(TEAM_ON ? 3 : 2);
         const [first, second] = cards(root);
         expect(first.html).toContain(`<a class="pbtn" href="${BA_URL}" aria-label="Start reading free: Bedroom Athlete">Start reading free</a>`);
         expect(second.html).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore your training program: The Blueprint">Explore your training program</a>');
         expect(column(root, 'bedroom-athlete').body).toContain(`<a class="pbtn" href="${BA_URL}" aria-label="Start reading free: Bedroom Athlete">`);
         expect(column(root, 'blueprint').body).toContain('<a class="pbtn" href="/blueprint/" aria-label="Explore your training program: The Blueprint">');
         const which = root.slice(root.indexOf('id="which"'), root.indexOf('class="closing"'));
-        expect([...which.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual([BA_URL, '/blueprint/']);
+        expect([...which.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(TEAM_ON ? [BA_URL, '/blueprint/', '#complete-team'] : [BA_URL, '/blueprint/']);
         expect(which).not.toContain('class="pbtn"');
     });
     test('both products: one-time payment, no subscription, future updates included; Bedroom Athlete adds its free preview', () => {
@@ -381,55 +385,66 @@ describe('the storefront page', () => {
     });
 });
 
-describe('what is not on sale yet', () => {
-    /* The Complete Coaching Team is built and off. Bedroom Athlete cannot deliver its half yet, so a bundle checkout today
-       would take $109 and deliver one product. Its name and price stay off every served file until completeTeam.enabled is
-       turned on; only its source, the catalogue and the generator, may name it.
-       No "lifetime" promise: access is one payment, no subscription, updates included. */
+describe('what is not on sale, and what must never be promised', () => {
+    /* While completeTeam.enabled is false the Complete Coaching Team's name and price stay off every served file: only its
+       source, the catalogue and the generator, may name it. While it is true, only the home page, /team/ and the sitemap may,
+       and /blueprint/, the return page and the card generator still must not.
+       No "lifetime" promise, ever: access is one payment, no subscription, updates included. */
     const PUBLIC = ['index.html', 'blueprint/index.html', 'welcome/index.html', 'sitemap.xml', 'tools/og-card.mjs'];
-    const leaks = (t) => [
+    const MAY_NAME_THE_OFFER = ['index.html', 'sitemap.xml'];
+    const all = (t) => [
         [/complete coaching team|complete bedroom athlete system|\bbundle\b/i, 'the bundle'],
         [/\$109\b|\$128\b|save \$19/i, 'the bundle price'],
         [/\blifetime\b/i, 'a lifetime promise'],
     ].filter(([re]) => re.test(t)).map(([, what]) => what);
-    test('no public file names the bundle, its price, or a lifetime promise', () => {
-        for (const f of PUBLIC) expect(leaks(read(f)), f).toEqual([]);
+    const lifetimeOnly = (t) => all(t).filter((w) => w === 'a lifetime promise');
+    const leaks = (f, t) => (TEAM_ON && MAY_NAME_THE_OFFER.includes(f) ? lifetimeOnly(t) : all(t));
+    test('no public file names the bundle or its price unless the offer is on and the file is one that sells it; none promises lifetime access', () => {
+        for (const f of PUBLIC) expect(leaks(f, read(f)), f).toEqual([]);
+        if (TEAM_ON) expect(lifetimeOnly(read('team/index.html')), 'team/index.html').toEqual([]);
+        else expect(existsSync(path.join(ROOT, 'team')), 'a /team/ page exists while the offer is off').toBe(false);
     });
     test('and the source promises no lifetime access either', () => {
-        for (const f of ['tools/storefront/products.json', 'tools/build-storefront.mjs']) expect(leaks(read(f)), f).not.toContain('a lifetime promise');
+        for (const f of ['tools/storefront/products.json', 'tools/build-storefront.mjs']) expect(all(read(f)), f).not.toContain('a lifetime promise');
     });
     test('and the check would catch each of them', () => {
-        for (const t of ['The Complete Coaching Team', 'only $109', 'Lifetime access']) expect(leaks(t), t).not.toEqual([]);
-        expect(leaks('Meet your coaching team. Bedroom Athlete $29, The Blueprint $99.')).toEqual([]);
+        for (const t of ['The Complete Coaching Team', 'only $109', 'Lifetime access']) expect(all(t), t).not.toEqual([]);
+        expect(all('Meet your coaching team. Bedroom Athlete $29, The Blueprint $99.')).toEqual([]);
+        expect(leaks('blueprint/index.html', 'The Complete Coaching Team, $109')).not.toEqual([]);
+        expect(leaks('index.html', 'Lifetime access')).not.toEqual([]);
     });
 });
 
-describe('the Complete Coaching Team, off', () => {
-    test('THE OFFER IS OFF, and only exactly true would turn it on', () => {
-        expect(data.completeTeam.enabled).toBe(false);
+describe('the Complete Coaching Team: the switch, and the way back', () => {
+    test('THE SWITCH IS ON, and only exactly true turns it on', () => {
+        expect(data.completeTeam.enabled).toBe(true);
         for (const enabled of [undefined, null, 'true', 1, 'yes']) {
             expect(bundleOf({ ...data, completeTeam: { ...data.completeTeam, enabled } }), String(enabled)).toBeNull();
         }
     });
-    test('off, the build is what it is with no such offer: same files, same bytes, no /team/ page or sitemap entry', () => {
+    test('on, the committed site has the offer: /team/ exists, is a store page and is in the sitemap', () => {
+        expect(existsSync(path.join(ROOT, 'team/index.html'))).toBe(true);
+        expect(storePages()).toEqual(['index.html', 'blueprint/index.html', 'team/index.html']);
+        expect(read('sitemap.xml')).toContain('<loc>https://theblueprint.site/team/</loc>');
+        expect(read('sitemap.xml')).toBe(sitemap());
+    });
+    test('THE WAY BACK: switched off, the build is the build with no such offer: same files, same bytes, no /team/ page or sitemap entry', () => {
         const { completeTeam, ...without } = data;
-        const off = buildAll(data).files, none = buildAll(without).files;
+        const off = buildAll(OFF).files, none = buildAll(without).files;
         expect([...off.keys()]).toEqual(['index.html', 'blueprint/index.html']);
         for (const [rel, text] of none) expect(off.get(rel), rel).toBe(text);
-        expect(existsSync(path.join(ROOT, 'team'))).toBe(false);
-        expect(storePages()).toEqual(['index.html', 'blueprint/index.html']);
-        expect(sitemap()).toBe(sitemap(without));
-        expect(read('sitemap.xml')).not.toContain('/team/');
+        expect(sitemap(OFF)).toBe(sitemap(without));
+        expect(sitemap(OFF)).not.toContain('/team/');
     });
-    test('THE DARK LAUNCH CHANGED NOTHING: the pages are byte for byte those of main at 16ccd66', () => {
+    test('THE WAY BACK RESTORES THE PRE-OFFER PAGES BYTE FOR BYTE: those of main at 16ccd66', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
-           files updates its hash here; turning the offer on deletes this test. */
+           files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
             'index.html': '03fba32e45764ab71c5fe16bf0f24d06ce2a642e906326bc13be12176818537b',
             'blueprint/index.html': '5d2e7fd8525280e586afbd17d0936e74f1c440e3b92cb837733437cf303d8720',
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
-        const built = new Map([...buildAll().files, ['sitemap.xml', sitemap()]]);
+        const built = new Map([...buildAll(OFF).files, ['sitemap.xml', sitemap(OFF)]]);
         for (const [rel, sha] of Object.entries(main)) {
             expect(createHash('sha256').update(built.get(rel)).digest('hex'), rel).toBe(sha);
         }
