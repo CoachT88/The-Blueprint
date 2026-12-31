@@ -369,9 +369,28 @@ async function findSoleAuthUser(env, email) {
   }
 }
 
-/** Mark a purchase refunded or disputed. Returns the email, or null. */
+/**
+ * Move a purchase to refunded, disputed, or back to paid.
+ *
+ * A FULL REFUND IS FINAL FOR ITS PAYMENT. Only a refund may write over any
+ * status; a dispute, or a dispute won, moves a row only from paid or
+ * disputed. Without that a dispute overwrote 'refunded', and winning it then
+ * wrote 'paid' and gave a refunded buyer the app back. The rule is a filter
+ * on the update itself, so nothing can change the row between a check and
+ * the write. Each filter also admits the status it writes, because a retry
+ * of an event that failed halfway finds the row already moved.
+ *
+ *   email     the address on the row that was moved, or null
+ *   refunded  true when the row was left alone because it is refunded
+ *
+ * A filtered update that matched nothing cannot say why, so the row is read
+ * on that path only. Any other row that read finds was written a moment ago
+ * and is reported as no match: a dispute's own insert then conflicts and
+ * settles it, and a win logs it for review.
+ */
 async function resolvePurchase(env, ref, status) {
-  const q = `provider=eq.stripe&provider_ref=eq.${encodeURIComponent(ref)}`;
+  const q = `provider=eq.stripe&provider_ref=eq.${encodeURIComponent(ref)}`
+    + (status === 'refunded' ? '' : '&status=in.(paid,disputed)');
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/purchases?${q}`, {
     method: 'PATCH',
     headers: sbHeaders(env, { Prefer: 'return=representation' }),
@@ -379,7 +398,15 @@ async function resolvePurchase(env, ref, status) {
   });
   if (!res.ok) throw new Error(`purchases update failed: ${res.status}`);
   const rows = await res.json().catch(() => []);
-  return Array.isArray(rows) && rows.length ? rows[0].email : null;
+  if (Array.isArray(rows) && rows.length) return { email: rows[0].email, refunded: false };
+  if (status === 'refunded') return { email: null, refunded: false };
+
+  const existing = await findPurchase(env, ref);
+  const refunded = Boolean(existing) && existing.status === 'refunded';
+  if (refunded) {
+    console.log(`Stripe: ${ref} is already fully refunded, so it was not marked ${status}`);
+  }
+  return { email: null, refunded };
 }
 
 const rpc = async (env, fn, args) => {
@@ -433,6 +460,31 @@ async function describeRevocation(env, email, cause) {
      Throwing puts the event back in the retry path rather than logging a
      shrug and marking it done. */
   throw new Error(`revoke_if_unpaid returned an unknown verdict: ${verdict}`);
+}
+
+/**
+ * A refund or dispute whose own insert found the row already there.
+ *
+ * Its first update matched nothing, so the row appeared in between. If the
+ * completion wrote it, the row says 'paid' and the buyer is being given
+ * access, so the resolution and the revocation are run again now that there
+ * is something to match. Returns the outcome, or null when the row carries no
+ * address yet: that is an earlier out-of-order event, already noted. A row
+ * that turns out to be refunded is left alone.
+ *
+ * Finding no member here means the completion has recorded the purchase and
+ * has not written the member yet. Finishing would let it grant access after
+ * this event is done, so it throws and Stripe's retry revokes.
+ */
+async function resolveRacedCompletion(env, ref, status, cause) {
+  const { email, refunded } = await resolvePurchase(env, ref, status);
+  if (refunded) return `${cause} on a refunded purchase, nothing changed`;
+  if (!email) return null;
+  const outcome = await describeRevocation(env, email, cause);
+  if (outcome === `${cause}, no entitlement found`) {
+    throw new Error(`${cause} raced its completion before the member was written`);
+  }
+  return outcome;
 }
 
 /**
@@ -797,7 +849,7 @@ export async function onRequestPost({ request, env }) {
           console.error('Stripe: refund carried no payment_intent, needs review');
           return finish('refund without a reference');
         }
-        const email = await resolvePurchase(env, ref, 'refunded');
+        const { email } = await resolvePurchase(env, ref, 'refunded');
         if (!email) {
           /* Either another product's refund or an out-of-order Blueprint
              one. Only the second may be recorded. */
@@ -815,6 +867,9 @@ export async function onRequestPost({ request, env }) {
             amountCents: obj.amount ?? null,
             currency: String(obj.currency || '').toLowerCase() || null,
           });
+          const raced = noted ? null
+            : await resolveRacedCompletion(env, ref, 'refunded', 'refund');
+          if (raced) return finish(raced);
           console.error('Stripe: refund arrived before its completion;'
             + ` recorded against ${ref} so the completion cannot grant access`
             + ` (newRow=${noted})`);
@@ -826,7 +881,8 @@ export async function onRequestPost({ request, env }) {
       case 'charge.dispute.created': {
         const ref = typeof obj.payment_intent === 'string' ? obj.payment_intent : null;
         if (!ref) return finish('dispute without a reference');
-        const email = await resolvePurchase(env, ref, 'disputed');
+        const { email, refunded } = await resolvePurchase(env, ref, 'disputed');
+        if (refunded) return finish('dispute on a refunded purchase, nothing changed');
         if (!email) {
           const ours = await paymentIntentBoughtOurPrice(env, ref);
           if (!ours.ok) {
@@ -838,6 +894,9 @@ export async function onRequestPost({ request, env }) {
             amountCents: obj.amount ?? null,
             currency: String(obj.currency || '').toLowerCase() || null,
           });
+          const raced = noted ? null
+            : await resolveRacedCompletion(env, ref, 'disputed', 'dispute');
+          if (raced) return finish(raced);
           console.error('Stripe: dispute arrived before its completion;'
             + ` recorded against ${ref} so the completion cannot grant access`
             + ` (newRow=${noted})`);
@@ -861,8 +920,16 @@ export async function onRequestPost({ request, env }) {
           console.error(`Stripe: dispute win for ${ref} is not this product (${ours.why}); nothing changed`);
           return finish('dispute win for another product, nothing changed');
         }
-        const email = await resolvePurchase(env, ref, 'paid');
-        if (!email) return finish('dispute win matched nothing');
+        const { email, refunded } = await resolvePurchase(env, ref, 'paid');
+        if (refunded) return finish('dispute win on a refunded purchase, nothing changed');
+        if (!isPlausibleEmail(email)) {
+          console.error(`Stripe: dispute won for ${ref} but the ledger has no usable address, needs review`);
+          return finish('dispute win matched nothing');
+        }
+        /* A dispute that arrived before its completion had that completion
+           refused, so no member was ever written and restore_if_paid would
+           have nothing to restore. A no-op when the row exists. */
+        await upsertMember(env, email);
         /* Clears revoked_at and leaves user_id null on purpose, so the member
            re-attaches through claim_membership(). One attach path. */
         const restored = await rpc(env, 'restore_if_paid', { p_email: email });

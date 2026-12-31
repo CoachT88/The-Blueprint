@@ -1548,6 +1548,32 @@ describe('two products on one Stripe account', () => {
     const SESSIONS = {
         cs_bp: { payment_intent: 'pi_bp', price: 'price_blueprint' },
         cs_ba: { payment_intent: 'pi_ba', price: 'price_ba_inline' },
+        /* A second, independent Blueprint purchase. */
+        cs_bp2: { payment_intent: 'pi_bp2', price: 'price_blueprint' },
+    };
+
+    /* PostgREST's row filters, for the operators the handler uses. Every
+       query parameter that is not `select` is a filter and all of them must
+       hold. Anything not modelled throws: a filter the fake ignored would let
+       a guard in the query pass its tests without existing. As in SQL, NULL
+       matches neither eq nor in. */
+    const COLUMNS = {
+        purchases: ['id', 'provider', 'provider_ref', 'email', 'amount_cents', 'currency', 'status', 'created_at', 'resolved_at'],
+        members: ['email', 'user_id', 'claimed_at', 'revoked_at', 'pre_ledger'],
+    };
+    const matching = (table, rows, params) => {
+        const tests = [...params].filter(([k]) => k !== 'select').map(([col, expr]) => {
+            if (!COLUMNS[table].includes(col)) throw new Error(`fake PostgREST: unknown column ${table}.${col}`);
+            const present = (r) => r[col] !== null && r[col] !== undefined;
+            if (expr === 'is.null') return (r) => !present(r);
+            const eq = expr.match(/^eq\.(.*)$/s);
+            if (eq) return (r) => present(r) && String(r[col]) === eq[1];
+            const list = expr.match(/^in\.\(([\w-]+(?:,[\w-]+)*)\)$/);
+            if (list) return (r) => present(r) && list[1].split(',').includes(String(r[col]));
+            throw new Error(`fake PostgREST: unmodelled filter ${col}=${expr}`);
+        });
+        if (!tests.length) throw new Error(`fake PostgREST: unfiltered request on ${table}`);
+        return rows.filter(r => tests.every(t => t(r)));
     };
 
     function world({ purchases = [], members = [] } = {}) {
@@ -1625,9 +1651,7 @@ describe('two products on one Stripe account', () => {
                     db.purchases.push({ id: nextId++, ...r });
                     return json(201, []);
                 }
-                const rows = q.id
-                    ? db.purchases.filter(x => String(x.id) === eq('id'))
-                    : db.purchases.filter(x => x.provider === eq('provider') && x.provider_ref === eq('provider_ref'));
+                const rows = matching('purchases', db.purchases, u.searchParams);
                 if (method === 'GET') return json(200, rows.map(r => ({ ...r })));
                 if (method === 'PATCH') {
                     for (const r of rows) Object.assign(r, body);
@@ -1644,9 +1668,7 @@ describe('two products on one Stripe account', () => {
                     return json(201, []);
                 }
                 if (method === 'PATCH') {
-                    for (const m of db.members) {
-                        if (norm(m.email) === norm(eq('email')) && m.user_id === null && m.revoked_at === null) Object.assign(m, body);
-                    }
+                    for (const m of matching('members', db.members, u.searchParams)) Object.assign(m, body);
                     return json(204);
                 }
             }
@@ -1961,6 +1983,416 @@ describe('two products on one Stripe account', () => {
             .filter(c => !c.includes('sessionId')).sort();
         expect(calls).toEqual(['sessionBoughtOurPrice(env, obj.id)',
             'sessionBoughtOurPrice(env, s.id, { strict: true })'].sort());
+    });
+
+    /* A REFUND OR DISPUTE RACING ITS OWN COMPLETION. The refund looks for the
+       purchase and finds nothing; the completion then inserts it as paid; the
+       refund's own insert hits the unique index. The competing completion is
+       the real handler, run at exactly that moment. holdMember stops it
+       between its purchase insert and its members upsert until released. */
+    const racing = (w, { holdMember = false } = {}) => {
+        const modelled = globalThis.fetch;
+        const race = { ran: 0, completion: null, release: () => {} };
+        const held = new Promise((resolve) => { race.release = resolve; });
+        globalThis.fetch = async (url, opts = {}) => {
+            const { pathname } = new URL(String(url));
+            const row = opts.method === 'POST' && pathname === '/rest/v1/purchases'
+                ? JSON.parse(opts.body)[0] : null;
+            if (row && row.status !== 'paid' && race.ran++ === 0) {
+                let inserted;
+                const atMember = new Promise((resolve) => { inserted = resolve; });
+                race.reachedMember = inserted;
+                race.completion = deliver('checkout.session.completed', bpCompletion());
+                await (holdMember ? atMember : race.completion);
+                expect(refsIn(w.db), 'the race was not set up').toEqual(['pi_bp:paid']);
+            }
+            if (holdMember && opts.method === 'POST' && pathname === '/rest/v1/members') {
+                race.reachedMember();
+                await held;
+            }
+            return modelled(url, opts);
+        };
+        race.restore = () => { globalThis.fetch = modelled; w.restore(); };
+        return race;
+    };
+    const RACES = [
+        ['refund', 'charge.refunded', () => bpRefund(), 'refunded'],
+        ['dispute', 'charge.dispute.created', () => bpDispute(), 'disputed'],
+    ];
+
+    test.each(RACES)('A %s RACING ITS OWN COMPLETION STILL ENDS ACCESS, AND A REPLAY CHANGES NOTHING', async (_name, type, object, status) => {
+        const w = world(); const race = racing(w);
+        try {
+            expect((await deliver(type, object(), { id: 'evt_raced' })).status).toBe(200);
+            expect((await race.completion).status).toBe(200);
+            expect(race.ran).toBe(1);
+            expect(refsIn(w.db), 'THE LEDGER STILL SAYS PAID').toEqual([`pi_bp:${status}`]);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0].revoked_at, 'THE BUYER KEPT ACCESS').not.toBe(null);
+
+            /* The same event again, the same fact under a new event id, and
+               the completion again. */
+            await deliver(type, object(), { id: 'evt_raced' });
+            await deliver(type, object());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(w.db.members).toHaveLength(1);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+        } finally { race.restore(); }
+    });
+
+    test.each(RACES)('a %s that lands before the racing completion has written the member is retried, then ends access', async (_name, type, object, status) => {
+        const w = world(); const race = racing(w, { holdMember: true });
+        try {
+            /* There is nothing to revoke yet and the completion is about to
+               grant, so this must not be marked done. */
+            const first = await deliver(type, object(), { id: 'evt_raced_early' });
+            expect(w.db.members).toEqual([]);
+            race.release();
+            expect((await race.completion).status).toBe(200);
+            expect(w.db.members).toHaveLength(1);
+            expect(first.status, 'the event was finished with a grant still in flight').toBe(500);
+            expect(w.db.events.get('evt_raced_early').status).toBe('processing');
+
+            expect((await deliver(type, object(), { id: 'evt_raced_early' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(w.db.members[0].revoked_at).not.toBe(null);
+            expect(w.db.events.get('evt_raced_early').status).toBe('done');
+        } finally { race.release(); race.restore(); }
+    });
+
+    test('a conflict with a row that has no address yet is still just noted, not retried', async () => {
+        /* Not a race with a completion: an early dispute, then an early refund
+           that carries no address either. */
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            const res = await deliver('charge.refunded', { ...bpRefund(), billing_details: null });
+            expect(res.status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect(w.rpcCalls).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A DISPUTE THAT ARRIVED BEFORE ITS COMPLETION AND IS THEN WON GIVES THE BUYER ACCESS', async () => {
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(w.db.members, 'an open dispute granted access').toEqual([]);
+            expect((await deliver('charge.dispute.closed', bpDispute('won'), { id: 'evt_won' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(w.db.members, 'THE DISPUTE WAS WON AND THE BUYER HAS NO MEMBERS ROW')
+                .toEqual([{ email: SHARED, user_id: null, revoked_at: null, pre_ledger: false }]);
+
+            await deliver('charge.dispute.closed', bpDispute('won'), { id: 'evt_won' });
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            await deliver('checkout.session.completed', bpCompletion());
+            expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+            expect(w.db.members).toEqual([{ email: SHARED, user_id: null, revoked_at: null, pre_ledger: false }]);
+        } finally { w.restore(); }
+    });
+
+    test('and one that is then lost still grants nothing', async () => {
+        const w = world();
+        try {
+            await deliver('charge.dispute.created', bpDispute());
+            await deliver('checkout.session.completed', bpCompletion());
+            expect((await deliver('charge.dispute.closed', bpDispute('lost'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+            expect(w.db.members).toEqual([]);
+        } finally { w.restore(); }
+    });
+
+    test('A DISPUTE WON WITH NO USABLE ADDRESS INVENTS NO MEMBER AND ASKS FOR REVIEW', async () => {
+        for (const email of [null, 'not-an-address']) {
+            const w = world({ purchases: [{ provider_ref: 'pi_bp', email, status: 'disputed' }] });
+            const errors = []; const realError = console.error;
+            console.error = (...a) => errors.push(a.join(' '));
+            try {
+                expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+                expect(w.db.members).toEqual([]);
+                expect(errors.join('\n')).toMatch(/dispute won for pi_bp.*needs review/);
+            } finally { console.error = realError; w.restore(); }
+        }
+    });
+
+    test('THE FAKE DATABASE APPLIES EVERY FILTER, AND REFUSES ONE IT DOES NOT MODEL', async () => {
+        const w = world({ purchases: [
+            { provider_ref: 'pi_a', email: null, status: 'paid' },
+            { provider_ref: 'pi_b', email: SHARED, status: 'refunded' },
+            { provider_ref: 'pi_c', email: SHARED, status: 'disputed' },
+        ] });
+        const at = (query) => `https://stub.supabase.co/rest/v1/purchases?${query}`;
+        const refs = async (query) => (await (await fetch(at(query))).json()).map(r => r.provider_ref);
+        try {
+            expect(await refs('provider=eq.stripe&status=eq.paid')).toEqual(['pi_a']);
+            expect(await refs('provider=eq.stripe&status=in.(paid,disputed)&select=id')).toEqual(['pi_a', 'pi_c']);
+            expect(await refs('provider_ref=eq.pi_b&status=in.(paid,disputed)')).toEqual([]);
+            expect(await refs('email=is.null')).toEqual(['pi_a']);
+            expect(await refs('email=in.(null)')).toEqual([]);
+            /* A PATCH is filtered on the values before it, and answers with
+               the rows after it. */
+            const patched = await (await fetch(at('provider=eq.stripe&status=eq.disputed'), { method: 'PATCH',
+                headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'paid' }) })).json();
+            expect(patched.map(r => `${r.provider_ref}:${r.status}`)).toEqual(['pi_c:paid']);
+            for (const bad of ['status=neq.refunded', 'status=not.eq.refunded', 'status=paid', 'status=in.paid',
+                'status=in.()', 'status=IN.(paid)', 'or=(status.eq.paid)', 'state=eq.paid', 'select=id']) {
+                await expect(fetch(at(bad)), `silently accepted ${bad}`).rejects.toThrow(/fake PostgREST/);
+            }
+        } finally { w.restore(); }
+    });
+
+    /* A FULL REFUND IS FINAL FOR ITS PAYMENT. A later dispute, won or not,
+       must not move the row, or a win hands the app back to a buyer who has
+       their money. */
+    const bp2Completion = () => paidSession({ id: 'cs_bp2', payment_intent: 'pi_bp2',
+        customer_details: { email: SHARED } });
+    const bpPartial = () => ({ ...bpRefund(), amount_refunded: 1000 });
+    const hasAccess = (db) => db.members.some(m => m.email === SHARED && m.revoked_at === null);
+    const logged = async (work) => {
+        const lines = []; const real = { log: console.log, error: console.error };
+        console.log = console.error = (...a) => lines.push(a.join(' '));
+        try { await work(); } finally { Object.assign(console, real); }
+        return lines.join('\n');
+    };
+
+    test('REFUNDED, THEN DISPUTED, THEN WON: STILL REFUNDED, STILL NO ACCESS', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.refunded', bpRefund());
+            const before = w.stripe.calls.length;
+            const said = await logged(async () => {
+                expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);
+            });
+            expect(refsIn(w.db), 'A DISPUTE OVERWROTE A FULL REFUND').toEqual(['pi_bp:refunded']);
+            expect(said).toMatch(/pi_bp is already fully refunded/);
+            expect(said, 'a recorded purchase was called an early dispute').not.toMatch(/before its completion/);
+            expect(w.stripe.calls.slice(before), 'a recorded purchase now depends on Stripe').toEqual([]);
+            expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            expect(hasAccess(w.db), 'A REFUNDED BUYER REGAINED ACCESS').toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test('A WIN ON A REFUNDED ROW CHANGES NOTHING, WITH OR WITHOUT AN ADDRESS', async () => {
+        for (const email of [SHARED, null]) {
+            const w = world({ purchases: [{ provider_ref: 'pi_bp', email, status: 'refunded' }] });
+            try {
+                const said = await logged(async () => {
+                    expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);
+                    expect((await deliver('charge.dispute.closed', bpDispute('won'))).status).toBe(200);
+                });
+                expect(refsIn(w.db), 'THE REFUND WAS OVERWRITTEN').toEqual(['pi_bp:refunded']);
+                expect(w.db.members).toEqual([]);
+                expect(w.rpcCalls).toEqual([]);
+                expect(said).not.toMatch(/before its completion|needs review/);
+            } finally { w.restore(); }
+        }
+    });
+
+    test('DISPUTED, THEN FULLY REFUNDED, ENDS REFUNDED, AND WINNING THE DISPUTE CHANGES NOTHING', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.dispute.created', bpDispute());
+            await deliver('charge.refunded', bpRefund());
+            expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+            await deliver('charge.dispute.closed', bpDispute('won'));
+            expect(refsIn(w.db), 'A WIN OVERWROTE A FULL REFUND').toEqual(['pi_bp:refunded']);
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test.each([['won', 'paid', true], ['lost', 'disputed', false]])(
+        'a partial refund keeps access, and a dispute after it that is %s ends %s', async (outcome, status, access) => {
+            const w = world();
+            try {
+                await deliver('checkout.session.completed', bpCompletion());
+                await deliver('charge.refunded', bpPartial());
+                expect(refsIn(w.db)).toEqual(['pi_bp:paid']);
+                expect(hasAccess(w.db)).toBe(true);
+                await deliver('charge.dispute.created', bpDispute());
+                expect(refsIn(w.db)).toEqual(['pi_bp:disputed']);
+                expect(hasAccess(w.db)).toBe(false);
+                await deliver('charge.dispute.closed', bpDispute(outcome));
+                expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+                expect(hasAccess(w.db)).toBe(access);
+            } finally { w.restore(); }
+        });
+
+    test('A REFUNDED PURCHASE BESIDE A SECOND PAID ONE: ACCESS STAYS, AND ONLY THE SECOND IS PAID', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('checkout.session.completed', bp2Completion());
+            for (const step of [['charge.refunded', bpRefund()], ['charge.dispute.created', bpDispute()],
+                ['charge.dispute.closed', bpDispute('won')]]) {
+                await deliver(...step);
+                expect(refsIn(w.db), `after ${step[0]}`).toEqual(['pi_bp2:paid', 'pi_bp:refunded']);
+                expect(hasAccess(w.db)).toBe(true);
+            }
+            /* Were the first row still counted as paid, this would not revoke. */
+            await deliver('charge.refunded', { ...bpRefund(), payment_intent: 'pi_bp2' });
+            expect(hasAccess(w.db)).toBe(false);
+        } finally { w.restore(); }
+    });
+
+    test('REFUNDED THEN REPURCHASED REGAINS ACCESS, AND A DISPUTE ON THE OLD PAYMENT DOES NOT TOUCH IT', async () => {
+        const w = world();
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            await deliver('charge.refunded', bpRefund());
+            expect(hasAccess(w.db)).toBe(false);
+            await deliver('checkout.session.completed', bp2Completion());
+            expect(hasAccess(w.db)).toBe(true);
+            await deliver('charge.dispute.created', bpDispute());
+            expect(refsIn(w.db)).toEqual(['pi_bp2:paid', 'pi_bp:refunded']);
+            expect(hasAccess(w.db)).toBe(true);
+        } finally { w.restore(); }
+    });
+
+    test.each([
+        ['refund', 'revoke_if_unpaid', [], 'charge.refunded', () => bpRefund(), 'refunded', false],
+        ['dispute', 'revoke_if_unpaid', [], 'charge.dispute.created', () => bpDispute(), 'disputed', false],
+        ['dispute win', 'restore_if_paid', [['charge.dispute.created', () => bpDispute()]],
+            'charge.dispute.closed', () => bpDispute('won'), 'paid', true],
+    ])('a %s that failed after moving the row still finishes the job when retried', async (_n, rpc, before, type, object, status, access) => {
+        /* The row is already in its target status on the retry. A guard that
+           refused it would leave access in the wrong state for good. */
+        const w = world();
+        const modelled = globalThis.fetch; let fail = false;
+        globalThis.fetch = async (url, opts) => {
+            if (fail && String(url).endsWith(`/rpc/${rpc}`)) { fail = false; return new Response('{}', { status: 500 }); }
+            return modelled(url, opts);
+        };
+        try {
+            await deliver('checkout.session.completed', bpCompletion());
+            for (const [t, o] of before) await deliver(t, o());
+            fail = true;
+            expect((await deliver(type, object(), { id: 'evt_half' })).status).toBe(500);
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(hasAccess(w.db)).toBe(!access);
+            expect((await deliver(type, object(), { id: 'evt_half' })).status).toBe(200);
+            expect(refsIn(w.db)).toEqual([`pi_bp:${status}`]);
+            expect(hasAccess(w.db)).toBe(access);
+        } finally { globalThis.fetch = modelled; w.restore(); }
+    });
+
+    test.each(['between the update and the read', 'just before the insert'])(
+        'a refund that lands inside a dispute with no row yet (%s) is not overwritten', async (when) => {
+            const w = world(); const modelled = globalThis.fetch; let ran = 0;
+            globalThis.fetch = async (url, opts = {}) => {
+                const u = new URL(String(url));
+                const now = u.pathname === '/rest/v1/purchases' && (when.startsWith('between')
+                    ? (opts.method || 'GET') === 'GET' : opts.method === 'POST');
+                if (now && ran++ === 0) {
+                    w.db.purchases.push({ id: 90, provider: 'stripe', provider_ref: 'pi_bp', email: SHARED, status: 'refunded' });
+                }
+                return modelled(url, opts);
+            };
+            try {
+                const said = await logged(async () => {
+                    expect((await deliver('charge.dispute.created', bpDispute())).status).toBe(200);
+                });
+                expect(ran).toBeGreaterThan(0);
+                expect(refsIn(w.db)).toEqual(['pi_bp:refunded']);
+                expect(said).not.toMatch(/before its completion/);
+            } finally { globalThis.fetch = modelled; w.restore(); }
+        });
+
+    /* THE ORACLE. What Stripe finally holds for each payment is worked out
+       from what happened in the real world, with no reference to the handler:
+       a full refund is a refund whatever a dispute later does; otherwise an
+       open or lost dispute has taken the money; otherwise it is paid. The
+       real handler is then given the matching signed events in different
+       delivery orders and must finish on the same answer. */
+    const HAPPENED = {
+        completed: { type: 'checkout.session.completed', object: bpCompletion },
+        partial: { type: 'charge.refunded', object: bpPartial },
+        refund: { type: 'charge.refunded', object: bpRefund },
+        dispute: { type: 'charge.dispute.created', object: bpDispute },
+        won: { type: 'charge.dispute.closed', object: () => bpDispute('won') },
+        lost: { type: 'charge.dispute.closed', object: () => bpDispute('lost') },
+        completed2: { type: 'checkout.session.completed', object: bp2Completion, ref: 'pi_bp2' },
+    };
+    const oracle = (history) => {
+        const payments = {};
+        for (const what of history) {
+            const p = (payments[HAPPENED[what].ref || 'pi_bp'] ||= { refunded: false, dispute: null });
+            if (what === 'refund') p.refunded = true;
+            if (what === 'dispute') p.dispute = 'open';
+            if (what === 'won' || what === 'lost') p.dispute = what;
+        }
+        const ledger = Object.entries(payments).map(([ref, p]) => [ref,
+            p.refunded ? 'refunded' : (p.dispute === 'open' || p.dispute === 'lost') ? 'disputed' : 'paid']);
+        return { ledger: ledger.map(l => l.join(':')).sort(), access: ledger.some(([, status]) => status === 'paid') };
+    };
+    const actual = (db) => ({ ledger: refsIn(db), access: hasAccess(db) });
+    const HISTORIES = [
+        ['completed'],
+        ['completed', 'partial'],
+        ['completed', 'partial', 'refund'],
+        ['completed', 'refund'],
+        ['completed', 'dispute'],
+        ['completed', 'dispute', 'won'],
+        ['completed', 'dispute', 'lost'],
+        ['completed', 'dispute', 'refund'],
+        ['completed', 'dispute', 'refund', 'won'],
+        ['completed', 'dispute', 'refund', 'lost'],
+        ['completed', 'refund', 'dispute', 'won'],
+        ['completed', 'refund', 'dispute', 'lost'],
+        ['completed', 'partial', 'dispute', 'won'],
+        ['completed', 'partial', 'dispute', 'lost'],
+        ['completed', 'refund', 'completed2'],
+    ];
+    /* The completion at its own position, then at every later one. */
+    const orders = (history) => history.map((_, i) => {
+        const rest = history.slice(1);
+        return [...rest.slice(0, i), 'completed', ...rest.slice(i)];
+    });
+    /* once; every event run twice in a row with the first run's "done" lost,
+       so the work really repeats; the whole sequence sent again afterwards. */
+    const REPLAYS = ['once', 'each twice', 'all again'];
+    const SECOND = { alone: (o) => o, 'second purchase first': (o) => ['completed2', ...o],
+        'second purchase last': (o) => [...o, 'completed2'] };
+    const CASES = HISTORIES.flatMap(history => orders(history).flatMap((order, late) =>
+        Object.entries(SECOND)
+            .filter(([second]) => second === 'alone' || !history.includes('completed2'))
+            .flatMap(([second, add]) => REPLAYS.map(replay => ({
+                name: `${add(order).join(' > ')} (${replay})`, order: add(order), replay, causal: late === 0 })))))
+        /* A repurchase and a second purchase delivered last are one case. */
+        .filter((c, i, all) => all.findIndex(d => d.name === c.name) === i);
+
+    test('the oracle suite covers what it says it covers', () => {
+        expect(HISTORIES).toHaveLength(15);
+        expect(CASES).toHaveLength(390);
+    });
+
+    test.each(CASES.map(c => [c.name, c]))('ENDS WHERE STRIPE DOES: %s', async (_name, { order, replay, causal }) => {
+        const w = world(); const run = `evt_o_${++seq}`;
+        const send = async (what, i) => {
+            const id = `${run}_${i}`;
+            expect((await deliver(HAPPENED[what].type, HAPPENED[what].object(), { id })).status, what).toBe(200);
+            return id;
+        };
+        try {
+            for (const [i, what] of order.entries()) {
+                const id = await send(what, i);
+                if (replay === 'each twice') {
+                    const after = actual(w.db);
+                    w.db.events.get(id).status = 'processing';
+                    await send(what, i);
+                    expect(actual(w.db), `repeating ${what} changed something`).toEqual(after);
+                }
+                /* In the order it happened, every step is right, not just the last. */
+                if (causal) expect(actual(w.db), `after ${what}`).toEqual(oracle(order.slice(0, i + 1)));
+            }
+            if (replay === 'all again') for (const [i, what] of order.entries()) await send(what, i);
+            expect(actual(w.db)).toEqual(oracle(order));
+            expect(w.db.members.length).toBeLessThanOrEqual(1);
+        } finally { w.restore(); }
     });
 
     test('paymentIntentBoughtOurPrice refuses to guess on an answer it cannot read', async () => {
