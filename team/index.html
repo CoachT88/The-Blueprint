@@ -362,8 +362,13 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             var el = document.createElement('script');
             el.src = SRC;
             el.async = true;
-            el.onload = function () { window.Stripe ? resolve(window.Stripe) : reject(new Error('no Stripe')); };
-            el.onerror = function () { reject(new Error('stripe.js blocked')); };
+            function giveUp(message) {
+                loading = null;
+                if (el.parentNode) el.parentNode.removeChild(el);
+                reject(new Error(message));
+            }
+            el.onload = function () { window.Stripe ? resolve(window.Stripe) : giveUp('no Stripe'); };
+            el.onerror = function () { giveUp('stripe.js blocked'); };
             document.head.appendChild(el);
         });
         return loading;

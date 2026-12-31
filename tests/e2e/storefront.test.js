@@ -603,3 +603,41 @@ describe.skipIf(!TEAM_ON)('the Complete Coaching Team: the offer on / and the ch
         } finally { await page.close(); }
     }, 60_000);
 });
+
+describe('a Stripe script that failed to load is tried again on the next press, on both checkout pages', () => {
+    /* The shipped Stripe script is replaced by a stand-in that records what the page hands it, so nothing is paid and no
+       third party is reached. The checkout endpoints are answered here too: the live ones are never called. */
+    const STAND_IN = `window.Stripe = function (key) { window.__key = key; return { initEmbeddedCheckout: function (o) { window.__secret = o.clientSecret; return Promise.resolve({ mount: function (sel) { window.__mounted = sel; } }); } }; };`;
+    const CASES = [
+        ['/blueprint/', '**/api/create-checkout-session'],
+        ['/team/', '**/api/create-team-checkout-session'],
+    ];
+    const FAILURES = [
+        ['the script is blocked', (r) => r.abort(), /Stripe payment script could not load/],
+        ['the script arrives but does not define Stripe', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: '/* nothing */' }), /Stripe payment script did not initialize/],
+    ];
+    for (const [pathname, endpoint] of CASES) {
+        for (const [why, fail, message] of FAILURES) {
+            test(`${pathname}: ${why} once, then the next press loads it again and opens the form`, async () => {
+                const page = await open(pathname, 390, 844);
+                try {
+                    let scriptRequests = 0, posts = 0;
+                    await page.route(endpoint, async (r) => { posts++; await r.fulfill({ status: 200, contentType: 'application/json', body: '{"clientSecret":"cs_test_a_secret_b"}' }); });
+                    await page.route('https://js.stripe.com/**', async (r) => { scriptRequests++; await (scriptRequests === 1 ? fail(r) : r.fulfill({ status: 200, contentType: 'application/javascript', body: STAND_IN })); });
+                    await page.click('#buy-onsite');
+                    await page.waitForFunction(() => !document.getElementById('checkout-error').hidden, null, { timeout: 15_000 });
+                    expect(await page.locator('#checkout-diagnostic').innerText()).toMatch(message);
+                    expect(await page.locator('#buy-onsite').isEnabled()).toBe(true);
+                    await page.click('#buy-onsite');
+                    await page.waitForFunction(() => window.__mounted === '#checkout-mount', null, { timeout: 15_000 });
+                    const out = await page.evaluate(() => ({ key: window.__key, secret: window.__secret, mountShown: !document.getElementById('checkout-mount').hidden, buttonHidden: document.getElementById('buy-onsite').hidden, scripts: document.querySelectorAll('script[src*="js.stripe.com"]').length }));
+                    expect(out).toMatchObject({ secret: 'cs_test_a_secret_b', mountShown: true, buttonHidden: true, scripts: 1 });
+                    expect(out.key).toMatch(/^pk_live_/);
+                    expect(scriptRequests, 'the script was not asked for again').toBe(2);
+                    /* The press is the only thing that asks for a session: one request per press, none added by the retry. */
+                    expect(posts).toBe(2);
+                } finally { await page.close(); }
+            }, 60_000);
+        }
+    }
+});

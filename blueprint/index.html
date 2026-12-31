@@ -1076,8 +1076,15 @@ figure.shot figcaption{margin-top:14px;font-size:15px;line-height:1.45}
             var el = document.createElement('script');
             el.src = SRC;
             el.async = true;
-            el.onload = function () { window.Stripe ? resolve(window.Stripe) : reject(new Error('no Stripe')); };
-            el.onerror = function () { reject(new Error('stripe.js blocked')); };
+            /* A script that failed to load is forgotten, so the next press starts a fresh load instead of
+               replaying the failure until the page is reloaded. */
+            function giveUp(message) {
+                loading = null;
+                if (el.parentNode) el.parentNode.removeChild(el);
+                reject(new Error(message));
+            }
+            el.onload = function () { window.Stripe ? resolve(window.Stripe) : giveUp('no Stripe'); };
+            el.onerror = function () { giveUp('stripe.js blocked'); };
             document.head.appendChild(el);
         });
         return loading;
