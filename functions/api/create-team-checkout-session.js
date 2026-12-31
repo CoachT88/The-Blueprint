@@ -19,7 +19,7 @@
 //                              Stripe webhook endpoint. See partnerCanFulfil
 
 import {
-  json, identifyBuyer, fulfilmentConfig, webhookEndpointEnabled,
+  json, identifyBuyer, fulfilmentConfig, webhookEndpointEnabled, listWebhookEndpoints,
   priceMatchesConfig, openCardOnlySession,
 } from './create-checkout-session.js';
 
@@ -54,6 +54,9 @@ function partnerWebhookUrl(env) {
 const PARTNER_OK_MS = 60 * 1000;
 let partnerOk = { url: null, until: 0 };
 
+/** Runs `fn` the first time it is called and gives every later call the same promise. */
+const once = (fn) => { let p; return () => (p ??= fn()); };
+
 /**
  * CAN BEDROOM ATHLETE DELIVER ITS HALF?
  *
@@ -63,22 +66,13 @@ let partnerOk = { url: null, until: 0 };
  * and receives one. So Stripe must hold an ENABLED endpoint at exactly the
  * configured URL that receives every event in PARTNER_EVENTS.
  */
-async function partnerCanFulfil(env, url) {
+async function partnerCanFulfil(env, url, listing = () => listWebhookEndpoints(env)) {
   if (partnerOk.url === url && Date.now() < partnerOk.until) return { ok: true };
-  let endpoints;
-  try {
-    const res = await fetch('https://api.stripe.com/v1/webhook_endpoints?limit=100', {
-      headers: {
-        Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
-        ...(env.STRIPE_API_VERSION ? { 'Stripe-Version': env.STRIPE_API_VERSION } : {}),
-      },
-    });
-    if (!res.ok) return { ok: false, why: `Stripe answered ${res.status} when listing webhook endpoints for the partner check` };
-    endpoints = (await res.json()).data;
-  } catch (e) {
-    return { ok: false, why: `could not read Stripe's webhook endpoints for the partner check (${e.message})` };
-  }
-  if (!Array.isArray(endpoints)) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list for the partner check' };
+  const got = await listing();
+  if (got.failed === 'network') return { ok: false, why: `could not read Stripe's webhook endpoints for the partner check (${got.message})` };
+  if (got.failed === 'status') return { ok: false, why: `Stripe answered ${got.status} when listing webhook endpoints for the partner check` };
+  if (got.failed) return { ok: false, why: 'Stripe returned an unreadable webhook endpoint list for the partner check' };
+  const endpoints = got.endpoints;
 
   const here = endpoints.filter(ep => ep && ep.url === url);
   if (!here.length) return { ok: false, why: 'Stripe has no webhook endpoint at COMPLETE_TEAM_PARTNER_WEBHOOK_URL' };
@@ -112,23 +106,25 @@ export async function onRequestPost({ request, env }) {
 
   const config = fulfilmentConfig(env);
   if (!config.ok) return unavailable(config.why);
-  const endpoint = await webhookEndpointEnabled(env, request);
-  if (!endpoint.ok) return unavailable(endpoint.why);
-  const partner = await partnerCanFulfil(env, partnerUrl);
-  if (!partner.ok) return unavailable(partner.why);
 
-  /* The standalone's own pre-flight, pointed at this Price. */
-  let price;
-  try {
-    price = await priceMatchesConfig({
+  /* THE READS THAT DECIDE WHETHER TO OPEN ARE INDEPENDENT, SO THEY RUN TOGETHER: this Worker's webhook endpoint, Bedroom
+     Athlete's, the Price, and who the buyer is. Both endpoint checks read the same list from Stripe, so it is read once and
+     only if one of them has no remembered pass. Nothing is created until every one has answered, and the answers are judged
+     in the order they always were, so the refusal that is logged is the same. The buyer lookup only prefills the form. */
+  const listing = once(() => listWebhookEndpoints(env));
+  const [endpoint, partner, priced, { uid, email }] = await Promise.all([
+    webhookEndpointEnabled(env, request, listing),
+    partnerCanFulfil(env, partnerUrl, listing),
+    /* The standalone's own pre-flight, pointed at this Price. */
+    priceMatchesConfig({
       ...env, STRIPE_PRICE_ID: env.STRIPE_TEAM_PRICE_ID, STRIPE_PRICE_CENTS: env.STRIPE_TEAM_PRICE_CENTS,
-    });
-  } catch (e) {
-    return unavailable(`could not reach Stripe to check the Price (${e.message})`);
-  }
-  if (!price.ok) return unavailable(price.why.replace('STRIPE_PRICE_CENTS', 'STRIPE_TEAM_PRICE_CENTS'));
-
-  const { uid, email } = await identifyBuyer(request, env);
+    }).then((price) => ({ price }), (error) => ({ error })),
+    identifyBuyer(request, env),
+  ]);
+  if (!endpoint.ok) return unavailable(endpoint.why);
+  if (!partner.ok) return unavailable(partner.why);
+  if (priced.error) return unavailable(`could not reach Stripe to check the Price (${priced.error.message})`);
+  if (!priced.price.ok) return unavailable(priced.price.why.replace('STRIPE_PRICE_CENTS', 'STRIPE_TEAM_PRICE_CENTS'));
 
   /* No promotion-code field: Bedroom Athlete's codes live on the same Stripe
      account and are not meant for this. */

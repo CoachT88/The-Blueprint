@@ -510,6 +510,21 @@ describe('the Complete Coaching Team, as it will read once it is on', () => {
         const page = read('blueprint/index.html');
         expect(() => teamCheckoutScript(page.replace("fetch('/api/create-checkout-session'", "fetch('/api/other'"), bundleOf(on))).toThrow(/exactly one/);
     });
+    test('THE PRESS IS ANSWERED IN THE CLICK ITSELF: the busy line is shown before the request or Stripe\'s script is started, and cleared however the attempt ends', () => {
+        const script = teamPage.match(/<script>([\s\S]*?)<\/script>/)[1];
+        const click = script.slice(script.indexOf("onsite.addEventListener('click'"));
+        const busyOn = click.indexOf('busyEl.hidden = false');
+        expect(busyOn, 'the click handler never shows the busy line').toBeGreaterThan(-1);
+        expect(busyOn, 'the busy line is shown after the request is started').toBeLessThan(click.indexOf('Promise.all('));
+        expect(busyOn).toBeLessThan(click.indexOf('fetch('));
+        expect(busyOn).toBeLessThan(click.indexOf('loadStripe()'));
+        /* Off when the form mounts, and off when the attempt fails. */
+        expect(script.match(/busyEl\.hidden = true/g), 'the busy line is not cleared on both exits').toHaveLength(2);
+        expect(teamPage).toMatch(/<p class="bundle-note" id="checkout-loading" role="status" hidden>/);
+        expect(teamPage).toMatch(/@media \(prefers-reduced-motion:reduce\)\{#checkout-loading::before\{animation:none/);
+        /* Only the team page carries it: the home page and /blueprint/ are byte-for-byte what they were. */
+        for (const other of [files.get('index.html'), read('blueprint/index.html')]) expect(other).not.toContain('checkout-loading');
+    });
 });
 
 describe('the people in the story: two coaches by surname only, in context; the athletes never named', () => {

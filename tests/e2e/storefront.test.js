@@ -558,6 +558,37 @@ describe.skipIf(!TEAM_ON)('the Complete Coaching Team: the offer on / and the ch
         } finally { await page.close(); }
     }, 60_000);
 
+    test('pressing the button answers at once, before the server does, and the answer is withdrawn when the attempt ends', async () => {
+        const page = await open('/team/', 390, 844);
+        try {
+            let release; const held = new Promise((r) => { release = r; });
+            let answer = () => held;
+            await page.route('**/api/create-team-checkout-session', async (r) => {
+                await answer();
+                await r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Checkout is unavailable right now."}' });
+            });
+            /* Stripe's script is left hanging: the answer under test is the page's own, not Stripe's. */
+            await page.route('https://js.stripe.com/**', () => {});
+            const state = () => page.evaluate(() => {
+                const busy = document.getElementById('checkout-loading'), b = document.getElementById('buy-onsite'), err = document.getElementById('checkout-error');
+                return { busyShown: !busy.hidden && busy.getClientRects().length > 0, role: busy.getAttribute('role'), text: busy.textContent.trim(), button: b.textContent.trim(), disabled: b.disabled, errorHidden: err.hidden };
+            });
+            expect((await state()).busyShown, 'the busy line shows before the button is pressed').toBe(false);
+            await page.click('#buy-onsite');
+            /* The server has not answered (its response is held) and Stripe's script has not arrived: this is the page's own answer. */
+            expect(await state()).toEqual({ busyShown: true, role: 'status', text: 'Opening your secure checkout\u2026', button: 'Opening\u2026', disabled: true, errorHidden: true });
+            release();
+            await page.waitForFunction(() => !document.getElementById('checkout-error').hidden, null, { timeout: 15_000 });
+            const failed = await state();
+            expect([failed.busyShown, failed.button, failed.disabled]).toEqual([false, 'Try again, $109', false]);
+            /* Trying again clears the old error at once and shows the busy line again. */
+            answer = () => new Promise(() => {});
+            await page.click('#buy-onsite');
+            expect(await state()).toMatchObject({ busyShown: true, errorHidden: true, button: 'Opening\u2026' });
+            expect(page.foreign.filter((u) => !/js\.stripe\.com/.test(u)), 'a third-party request other than Stripe\'s script').toEqual([]);
+        } finally { await page.close(); }
+    }, 60_000);
+
     test('if the checkout cannot open, the buyer is told, nobody is charged and the button offers another try', async () => {
         const page = await open('/team/', 390, 844);
         try {

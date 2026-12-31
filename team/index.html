@@ -166,6 +166,10 @@ button.pbtn:disabled{cursor:default;opacity:.7}
 button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 [hidden]{display:none!important}
 #checkout-mount{min-height:320px;margin-top:24px}
+#checkout-loading{display:flex;align-items:center;gap:10px;color:var(--fg)}
+#checkout-loading::before{content:"";flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ck-spin .8s linear infinite}
+@keyframes ck-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#checkout-loading::before{animation:none;border-right-color:currentColor;opacity:.55}}
 /* STORE-SHARED-CSS:START */
 .st{position:relative;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .st-in{max-width:var(--wide);margin:0 auto;padding:10px var(--pad);min-height:64px;display:flex;align-items:center;gap:12px 22px}
@@ -270,6 +274,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             <button class="pbtn" id="buy-onsite" type="button" hidden></button>
             <p class="bundle-note" id="buy-note-onsite" hidden>Pay here with Apple&nbsp;Pay, Google&nbsp;Pay or a card. Card charges generally appear as COACH TEE on statements; banks may format the name differently.</p>
             <noscript><p class="bundle-note">Checkout needs JavaScript. If you would rather not enable it, email <a href="mailto:Therealcoachtee@gmail.com?subject=The%20Complete%20Coaching%20Team">Therealcoachtee@gmail.com</a> and a real person will set you up.</p></noscript>
+            <p class="bundle-note" id="checkout-loading" role="status" hidden>Opening your secure checkout&hellip;</p>
             <p class="bundle-note" id="checkout-error" role="alert" hidden>Checkout could not start, and you have not been charged. <strong id="checkout-diagnostic"></strong> Try again, or email <a href="mailto:Therealcoachtee@gmail.com?subject=The%20Complete%20Coaching%20Team%20checkout">Therealcoachtee@gmail.com</a> and a real person will take your order by hand. Include the message above if there is one.</p>
             <ol class="bundle-steps" aria-label="How it unlocks">
               <li>Check out once.</li>
@@ -314,6 +319,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
     var noteOnsite = document.getElementById('buy-note-onsite');
     var mount = document.getElementById('checkout-mount');
     var errEl = document.getElementById('checkout-error');
+    var busyEl = document.getElementById('checkout-loading');
     if (!onsite) return;
     if (!enabled) {
         if (errEl) {
@@ -346,6 +352,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             onsite.hidden = false;
         }
         if (mount) mount.hidden = true;
+        if (busyEl) busyEl.hidden = true;
     }
     var loading = null;
     function loadStripe() {
@@ -378,6 +385,8 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
         opened = true;
         onsite.disabled = true;
         onsite.textContent = 'Opening\u2026';
+        if (errEl) errEl.hidden = true;
+        if (busyEl) busyEl.hidden = false;
         var headers = { 'Content-Type': 'application/json' };
         var token = bearer();
         if (token) headers.Authorization = 'Bearer ' + token;
@@ -390,6 +399,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
             if (!data || !data.clientSecret) throw new Error('no client secret');
             return Stripe(PUBLISHABLE).initEmbeddedCheckout({ clientSecret: data.clientSecret })
                 .then(function (checkout) {
+                    if (busyEl) busyEl.hidden = true;
                     onsite.hidden = true;
                     mount.hidden = false;
                     checkout.mount('#checkout-mount');
