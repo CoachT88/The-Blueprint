@@ -17,6 +17,8 @@ import { openApp, authSignIn } from './harness.js';
  */
 const UA = {
   iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  // What iOS sends from a Home Screen app: no Safari/ token, so on its own it looks like another app's browser.
+  iphoneIcon: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
   instagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.9.82 (iPhone14,5; iOS 18_5)',
   chrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36',
   samsung: 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
@@ -34,6 +36,7 @@ const iosStandalone = () => {
 };
 
 const CARD_WAIT = 9_000;
+const IPHONE_STEPS = ['Open the product in Safari', 'Tap Share', 'Select Add to Home Screen', 'Turn on Open as Web App if you see it, then tap Add'];
 const key = (id) => `bp_install_v1_${id}`;
 const state = (page, id) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key(id));
 const cardShown = (page) => page.locator('.bpi-card').count().then((n) => n > 0);
@@ -234,7 +237,8 @@ describe('Android Chrome with the browser install prompt', () => {
     expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
     await app.page.click('#account-btn');
     await app.page.waitForSelector('#account-modal:not(.hidden)');
-    expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+    expect(await app.page.locator('#account-install-row').isVisible()).toBe(true);      // the entry is permanent
+    expect(await app.page.locator('#account-install-note').innerText()).toBe('Open The Blueprint in one tap');
   });
 });
 
@@ -327,7 +331,7 @@ describe('Android Chrome installed from the browser menu instead', () => {
   beforeAll(async () => { app = await openApp({ userAgent: UA.chrome }); }, 120_000);
   afterAll(async () => { await app?.close(); });
 
-  test('appinstalled ends the invitation and hides the Account entry', async () => {
+  test('appinstalled ends the invitation, and the Account entry stays', async () => {
     await signInExisting(app);
     await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
     await app.page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
@@ -335,7 +339,7 @@ describe('Android Chrome installed from the browser menu instead', () => {
     expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
     await app.page.click('#account-btn');
     await app.page.waitForSelector('#account-modal:not(.hidden)');
-    expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+    expect(await app.page.locator('#account-install-row').isVisible()).toBe(true);
   }, 60_000);
 });
 
@@ -386,9 +390,11 @@ describe('somewhere that cannot add to the Home Screen', () => {
 
 describe('inside the installed app', () => {
   test.each([
-    ['Android or desktop (display-mode: standalone)', UA.chrome, standaloneMedia],
-    ['iPhone (navigator.standalone)', UA.iphone, iosStandalone],
-  ])('%s: no card, no Account entry, and it is remembered as installed', async (_n, ua, script) => {
+    ['Android or desktop (display-mode: standalone)', UA.chrome, standaloneMedia,
+      ['Open the product in Chrome', 'Tap the ⋮ menu, then Install app', 'Tap Install']],
+    ['iPhone (navigator.standalone)', UA.iphone, iosStandalone, IPHONE_STEPS],
+    ['iPhone Home Screen app (no Safari token in the user agent)', UA.iphoneIcon, iosStandalone, IPHONE_STEPS],
+  ])('%s: no automatic card, the Account entry says it is added, and the steps are still one tap away', async (_n, ua, script, steps) => {
     const app = await openApp({ userAgent: ua, initScripts: [script] });
     try {
       await offerNativePrompt(app.page);
@@ -398,8 +404,19 @@ describe('inside the installed app', () => {
       expect((await state(app.page, 'EX1')).installedAt).toBeGreaterThan(0);
       await app.page.click('#account-btn');
       await app.page.waitForSelector('#account-modal:not(.hidden)');
-      expect(await app.page.locator('#account-install-row').isHidden()).toBe(true);
+      expect(await app.page.locator('#account-install-row').isVisible()).toBe(true);
+      expect(await app.page.locator('#account-install-note').innerText()).toBe('Already added to your Home Screen');
+      expect(await app.page.locator('#account-install-open').textContent()).toBe('View steps');   // shown in capitals by the style
+      expect(await app.page.locator('.bpi-sheet').count()).toBe(0);                    // nothing opens by itself
+      await app.page.click('#account-install-open');
+      await app.page.waitForSelector('.bpi-sheet');
+      expect(await app.page.locator('#bpi-h').innerText()).toBe('Already on your Home Screen');
+      expect(await app.page.locator('.bpi-lead').innerText()).toMatch(/^You opened The Blueprint from your Home Screen\./);
+      expect(await stepTexts(app.page)).toEqual(steps);
+      expect(await app.page.locator('.bpi-done').innerText()).toBe('Got it');          // not the browser's own install button
+      await app.page.keyboard.press('Escape');
       expect(await app.page.locator('.bpi-sheet').count()).toBe(0);
+      expect(await cardShown(app.page)).toBe(false);
     } finally { await app.close(); }
   }, 90_000);
 });

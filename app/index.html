@@ -2802,11 +2802,11 @@
             <button id="account-notif-open" class="text-[10px] font-black text-slate-300 uppercase tracking-widest bg-slate-800 px-3 py-1.5 rounded-xl">Open</button>
         </div>
 
-        <!-- Home Screen. Shown by src/installPrompt.js for a member in a browser tab, never inside the installed app. -->
+        <!-- Home Screen. Shown by src/installPrompt.js to every member, in a browser tab or inside the installed app. -->
         <div id="account-install-row" class="account-row hidden flex items-center justify-between gap-3">
             <div class="min-w-0">
                 <p class="text-[11px] font-bold text-slate-300">Home Screen</p>
-                <p class="text-[12px] u-text-2 mt-0.5">Open The Blueprint in one tap</p>
+                <p id="account-install-note" class="text-[12px] u-text-2 mt-0.5">Open The Blueprint in one tap</p>
             </div>
             <button id="account-install-open" type="button" class="text-[10px] font-black text-slate-300 uppercase tracking-widest bg-slate-800 px-3 py-1.5 rounded-xl flex-shrink-0">Add</button>
         </div>
