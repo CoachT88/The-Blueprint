@@ -66,12 +66,68 @@
       ],
       "routeLabel": "The First 90 roadmap",
       "marker": "YOU ARE HERE · DAY 1",
+      "skip": "Skip to the offers",
       "phases": [
-        { "days": "Days 1–30", "title": "Establish Your Foundation", "text": "Adjust to new habits, develop awareness and learn the fundamentals. This may be the most challenging phase.", "checkpoint": "Day 30" },
-        { "days": "Days 31–60", "title": "Find Your Rhythm", "text": "Become more consistent and comfortable with intentional preparation.", "checkpoint": "Day 60" },
-        { "days": "Days 61–90", "title": "Build Your Game", "text": "Recognize your personal progress, refine your habits and develop greater independence.", "checkpoint": "Day 90" },
-        { "days": "Beyond Day 90", "title": "Stay Game Ready", "text": "Continue developing and maintaining what you've worked toward." }
+        {
+          "days": "Days 1–30", "title": "Establish Your Foundation", "checkpoint": "Day 30",
+          "text": "Build the discipline to stay consistent, even on days you don't feel motivated.",
+          "lead": "The first 30 days may be the toughest. You're learning to manage your time, make training a priority and stay consistent, even on days when you don't feel motivated. You're not just developing your sexual abilities. You're developing the discipline to maintain them.",
+          "signs": [
+            { "tag": "body", "text": "Better hip mobility, and possibly more comfortable movement during sex." },
+            { "tag": "body", "text": "Noticing less unnecessary pelvic tension." },
+            { "tag": "both", "text": "Greater awareness of your breathing and arousal." },
+            { "tag": "both", "text": "An easier time relaxing your body and calming your mind." },
+            { "tag": "mind", "text": "Training gradually becoming a natural part of your day." }
+          ],
+          "close": "The goal of your first 30 days is progress, not perfection."
+        },
+        {
+          "days": "Days 31–60", "title": "Find Your Rhythm", "checkpoint": "Day 60",
+          "text": "Learn how your body responds to different habits.",
+          "lead": "Your preparation is becoming more familiar. You're learning how your body responds to different habits, how to manage physical tension and how to recognize rising arousal before it becomes difficult to control.",
+          "signs": [
+            { "tag": "body", "text": "Firmer or more consistent erections, for some men." },
+            { "tag": "body", "text": "Better breathing and physical coordination during sex." },
+            { "tag": "both", "text": "Greater awareness of when you're approaching the point of no return." },
+            { "tag": "both", "text": "An improved ability to slow down, relax and regain control." },
+            { "tag": "mind", "text": "More consistency in your daily training habits." }
+          ]
+        },
+        {
+          "days": "Days 61–90", "title": "Build Your Game", "checkpoint": "Day 90",
+          "text": "See how your preparation is carrying over into the bedroom.",
+          "lead": "Now it's time to evaluate how your mental and physical preparation is carrying over into the bedroom. You're developing a better understanding of your body, what works for you and how to prepare yourself with intention.",
+          "signs": [
+            { "tag": "body", "text": "Improved stamina and freedom of movement." },
+            { "tag": "both", "text": "Greater ejaculatory control, which may help some men last longer." },
+            { "tag": "mind", "text": "More confidence in your erections." },
+            { "tag": "mind", "text": "Less performance anxiety and a greater ability to stay present." },
+            { "tag": "both", "text": "A better understanding of when your body needs training, relaxation or recovery." }
+          ]
+        },
+        {
+          "days": "Beyond Day 90", "title": "Stay Game Ready",
+          "text": "Training Camp is the beginning, not the finish line.",
+          "lead": "Training Camp is the beginning, not the finish line. Continue practicing the principles, developing your sexual abilities and maintaining the habits that support your performance.",
+          "close": "The Bedroom Athlete mentality is a lifestyle."
+        }
       ],
+      "detailLabel": "Inside each phase",
+      "signsLabel": "Possible signs of progress to look for",
+      "tags": {
+        "mind": "Mindset",
+        "body": "Physical",
+        "both": "Both"
+      },
+      "key": [
+        { "tag": "mind", "text": "Bedroom Athlete, your mindset coach." },
+        { "tag": "body", "text": "The Blueprint, your physical training coach." },
+        { "tag": "both", "text": "Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.", "textOff": "Mind and body together. Each coach covers their own side." }
+      ],
+      "note": {
+        "label": "A note on progress",
+        "text": "Individual progress varies. These are possible signs to look for, not promises or deadlines, and they can show up sooner, later or not at all. Persistent sexual-health concerns, such as ongoing erection or ejaculation difficulty, pain or pelvic symptoms, deserve evaluation by a healthcare professional."
+      },
       "teamLabel": "Your coaching team",
       "team": [
         { "product": "bedroom-athlete", "role": "Your mindset coach" },

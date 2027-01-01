@@ -453,6 +453,46 @@ const CAMP_CSS = `
 .camp-evolve{max-width:62ch;margin:clamp(28px,4vw,40px) 0 0;padding:4px 0 4px clamp(18px,3vw,26px);border-left:4px solid var(--marker)}
 .camp-evolve p{margin:10px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.6;color:var(--fg-2)}
 .camp-evolve p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
+.camp-skip{margin:clamp(14px,2vw,18px) 0 0}
+.camp-skip a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg-2);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.camp-skip a:hover{color:var(--fg)}
+.camp-detail{margin:clamp(40px,6vw,60px) 0 0}
+.camp-sub{font-size:clamp(26px,3.4vw,36px);line-height:1.05}
+.camp-key{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.camp-key li{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:1.45;color:var(--fg-2)}
+.camp-key .tag{flex:none;min-width:84px}
+.phases{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.phase{display:flex;flex-direction:column;padding:clamp(22px,3.4vw,30px);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--chalk);border-radius:var(--r-card)}
+.p-days{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.ph4 .p-days{color:var(--marker)}
+.phase h4{margin:6px 0 0;font-family:var(--display);font-weight:800;font-size:clamp(28px,3.2vw,34px);line-height:1.02;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+.p-lead{margin:16px 0 0;font-size:17px;line-height:1.65;color:var(--fg)}
+.p-signs{margin:24px 0 0;padding-top:20px;border-top:1px solid var(--line);font-family:var(--display);font-weight:700;font-size:15px;line-height:1.25;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.signs{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px}
+.signs li{--tc:var(--fg-2);display:grid;gap:4px;padding:2px 0 2px 16px;border-left:3px solid var(--tc)}
+.signs li.mind{--tc:var(--mindset-text)}
+.signs li.body{--tc:var(--training-text)}
+.signs li.both{--tc:var(--fg)}
+.tag{display:inline-block;font-family:var(--display);font-weight:800;font-size:14px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--tc,var(--fg))}
+.camp-key .tag{color:var(--tc)}
+.camp-key li:nth-child(1){--tc:var(--mindset-text)}
+.camp-key li:nth-child(2){--tc:var(--training-text)}
+.camp-key li:nth-child(3){--tc:var(--fg)}
+.s-t{font-size:17px;line-height:1.5;color:var(--fg)}
+.p-close{margin:auto 0 0;padding-top:24px;font-family:var(--display);font-weight:700;font-size:clamp(21px,2.3vw,25px);line-height:1.2;color:var(--fg);text-wrap:balance}
+.ph4 .p-lead{margin-bottom:22px}
+.p-run{display:none}
+.camp-note{margin:clamp(20px,3vw,28px) 0 0;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r-card);max-width:76ch}
+.camp-note-h{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.camp-note p:last-child{margin:8px 0 0;font-size:16px;line-height:1.6;color:var(--fg-2)}
+@media (min-width:600px){
+  .signs li{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline}
+}
+@media (min-width:860px){.camp-key{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.camp-key li{flex-direction:column;gap:4px}}
+@media (min-width:1000px){.phases{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .ph4 .p-close{margin:0;padding-top:0}
+  .p-run{display:block;position:relative;flex:1 1 56px;min-height:56px;margin:24px 0 0 9px;align-self:flex-start;border-left:3px dashed var(--chalk)}
+  .p-run::after{content:"";position:absolute;left:-10px;bottom:-2px;width:14px;height:14px;border-right:3px solid var(--chalk);border-bottom:3px solid var(--chalk);transform:rotate(45deg)}}
 @media (min-width:860px){.camp-team.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:1080px){.camp-team.n3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:960px){
@@ -477,17 +517,30 @@ const CAMP_CSS = `
 
 /** The roadmap, the three offers' roles, and the word on updates. Its words are brand.trainingCamp. */
 export function trainingCampHtml(camp, products, team) {
-  for (const k of ['heading', 'opening', 'routeLabel', 'marker', 'phases', 'teamLabel', 'team', 'evolve']) if (!camp[k]) throw new Error(`brand.trainingCamp.${k} is missing`);
+  for (const k of ['heading', 'opening', 'routeLabel', 'marker', 'skip', 'phases', 'detailLabel', 'signsLabel', 'tags', 'key', 'note', 'teamLabel', 'team', 'evolve']) if (!camp[k]) throw new Error(`brand.trainingCamp.${k} is missing`);
   const last = camp.phases.length - 1;
   camp.phases.forEach((ph, i) => {
-    for (const k of ['days', 'title', 'text']) if (!ph[k]) throw new Error(`trainingCamp phase ${i + 1}: ${k} is missing`);
+    for (const k of ['days', 'title', 'text', 'lead']) if (!ph[k]) throw new Error(`trainingCamp phase ${i + 1}: ${k} is missing`);
     if ((i < last) !== Boolean(ph.checkpoint)) throw new Error('trainingCamp: every phase but the last ends at a checkpoint, and the last one has none, so the route runs on');
+    for (const sg of ph.signs || []) if (!sg.text || !camp.tags[sg.tag]) throw new Error(`trainingCamp phase ${i + 1}: every sign needs words and a known tag (${Object.keys(camp.tags).join(', ')})`);
   });
+  for (const k of camp.key) if (!k.text || !camp.tags[k.tag]) throw new Error('trainingCamp: every key entry needs words and a known tag');
+  const tag = (t) => `<span class="tag ${escAttr(t)}">${esc(camp.tags[t])}</span>`;
   const stops = camp.phases.map((ph, i) => `        <li class="stop s${i + 1}">
 ${i === 0 ? `          <p class="mark"><span class="mark-dot" aria-hidden="true"></span><span class="mark-t">${esc(camp.marker)}</span></p>\n` : ''}          <p class="days">${esc(ph.days)}</p>
           <h3>${esc(ph.title)}</h3>
           <p class="what">${esc(ph.text)}</p>${ph.checkpoint ? `\n          <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>${esc(ph.checkpoint)}</span></p>` : ''}
         </li>`).join('\n');
+  const cards = camp.phases.map((ph, i) => `          <li class="phase ph${i + 1}">
+            <p class="p-days">${esc(ph.days)}</p>
+            <h4>${esc(ph.title)}</h4>
+            <p class="p-lead">${esc(ph.lead)}</p>${ph.signs ? `
+            <p class="p-signs" id="signs-${i + 1}">${esc(camp.signsLabel)}</p>
+            <ul class="signs" aria-labelledby="signs-${i + 1}">
+${ph.signs.map((sg) => `              <li class="${escAttr(sg.tag)}">${tag(sg.tag)}<span class="s-t">${esc(sg.text)}</span></li>`).join('\n')}
+            </ul>` : ''}${ph.close ? `\n            <p class="p-close">${esc(ph.close)}</p>` : ''}${i === last ? '\n            <span class="p-run" aria-hidden="true"></span>' : ''}
+          </li>`).join('\n');
+  const key = camp.key.map((k) => `            <li>${tag(k.tag)}<span>${esc(team || !k.textOff ? k.text : k.textOff)}</span></li>`).join('\n');
   const items = camp.team.filter((t) => !t.bundle || team).map((t) => {
     if (t.bundle) {
       return `          <li class="both">
@@ -510,9 +563,23 @@ ${i === 0 ? `          <p class="mark"><span class="mark-dot" aria-hidden="true"
         <div class="camp-open">
 ${paras(camp.opening, '          ')}
         </div>
+        <p class="camp-skip"><a href="#team-h"><span aria-hidden="true">↓</span> ${esc(camp.skip)}</a></p>
         <ol class="field" aria-label="${escAttr(camp.routeLabel)}">
 ${stops}
         </ol>
+        <div class="camp-detail">
+          <h3 class="camp-sub" id="camp-detail-h">${esc(camp.detailLabel)}</h3>
+          <ul class="camp-key" aria-label="What the tags mean">
+${key}
+          </ul>
+          <ol class="phases" aria-labelledby="camp-detail-h">
+${cards}
+          </ol>
+          <div class="camp-note">
+            <p class="camp-note-h">${esc(camp.note.label)}</p>
+            <p>${esc(camp.note.text)}</p>
+          </div>
+        </div>
         <p class="camp-kicker" id="camp-team-h">${esc(camp.teamLabel)}</p>
         <ul class="camp-team n${items.length}" aria-labelledby="camp-team-h">
 ${items.join('\n')}

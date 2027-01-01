@@ -441,7 +441,7 @@ describe('the Complete Coaching Team: the switch, and the way back', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
            files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
-            'index.html': 'd2809ae0a3a889683efd99f2581054009715b1e66464585263996a4165d6ffe5',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, on the page whether or not the $109 offer is on
+            'index.html': 'bbf3068912dd4b508a229fdb3dbd1eebb396bfe78c0d8145a75eb55f32bf7b70',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, with each phase's signs of progress, on the page whether or not the $109 offer is on
             'blueprint/index.html': '633d1e06e0f2a6f65878ce1424b4282d21a09d6c777e4a73a8dc17a53d8d3538',   // moved on purpose twice: the checkout script forgets a failed Stripe load (retry fix); then the same ACCESS_NOTE beside the buy button
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
@@ -905,18 +905,60 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
     const on = buildAll({ ...data, completeTeam: { ...data.completeTeam, enabled: true } }).files;
     const off = buildAll(OFF).files;
     const campOf = (src) => src.match(/<section class="camp" id="training-camp"[\s\S]*?<\/section>/)[0];
+    const stripOf = (c) => c.match(/<ul class="camp-team[\s\S]*?<\/ul>/)[0];
 
-    test("says the approved words: the title, the opening, each phase, the beyond, and the note on updates", () => {
+    /* What each sign says, and which coach prepares it. Physical signs are The Blueprint's; the book is the mindset coach;
+       "Both" are the ones the two coaches cover together. A physical outcome is never tagged as the book's alone. */
+    const SIGNS = [
+        ['Better hip mobility, and possibly more comfortable movement during sex.', 'body'],
+        ['Noticing less unnecessary pelvic tension.', 'body'],
+        ['Greater awareness of your breathing and arousal.', 'both'],
+        ['An easier time relaxing your body and calming your mind.', 'both'],
+        ['Training gradually becoming a natural part of your day.', 'mind'],
+        ['Firmer or more consistent erections, for some men.', 'body'],
+        ['Better breathing and physical coordination during sex.', 'body'],
+        ["Greater awareness of when you're approaching the point of no return.", 'both'],
+        ['An improved ability to slow down, relax and regain control.', 'both'],
+        ['More consistency in your daily training habits.', 'mind'],
+        ['Improved stamina and freedom of movement.', 'body'],
+        ['Greater ejaculatory control, which may help some men last longer.', 'both'],
+        ['More confidence in your erections.', 'mind'],
+        ['Less performance anxiety and a greater ability to stay present.', 'mind'],
+        ['A better understanding of when your body needs training, relaxation or recovery.', 'both'],
+    ];
+    const cardOf = (n) => camp.match(new RegExp(`<li class="phase ph${n}">[\\s\\S]*?</li>\\s*(?=<li class="phase|</ol>)`))[0];
+
+    test('says the approved words in order: title, opening, route, key, each phase and its signs, the note, the roles, updates', () => {
         expect(camp).toContain('<h2 id="camp-h">The First 90: Bedroom Athlete Training Camp</h2>');
         const inOrder = [
             'Welcome to Day 1 of Training Camp.',
             "You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.",
             'Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose.',
+            'Skip to the offers',
             'YOU ARE HERE · DAY 1',
-            'Days 1–30', 'Establish Your Foundation', 'Adjust to new habits, develop awareness and learn the fundamentals. This may be the most challenging phase.', 'Day 30',
-            'Days 31–60', 'Find Your Rhythm', 'Become more consistent and comfortable with intentional preparation.', 'Day 60',
-            'Days 61–90', 'Build Your Game', 'Recognize your personal progress, refine your habits and develop greater independence.', 'Day 90',
-            'Beyond Day 90', 'Stay Game Ready', "Continue developing and maintaining what you've worked toward.",
+            'Days 1–30', 'Establish Your Foundation', "Build the discipline to stay consistent, even on days you don't feel motivated.", 'Day 30',
+            'Days 31–60', 'Find Your Rhythm', 'Learn how your body responds to different habits.', 'Day 60',
+            'Days 61–90', 'Build Your Game', 'See how your preparation is carrying over into the bedroom.', 'Day 90',
+            'Beyond Day 90', 'Stay Game Ready', 'Training Camp is the beginning, not the finish line.',
+            'Inside each phase',
+            'Mindset', 'Bedroom Athlete, your mindset coach.', 'Physical', 'The Blueprint, your physical training coach.',
+            'Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.',
+            'Days 1–30', 'Establish Your Foundation',
+            "The first 30 days may be the toughest. You're learning to manage your time, make training a priority and stay consistent, even on days when you don't feel motivated. You're not just developing your sexual abilities. You're developing the discipline to maintain them.",
+            'Possible signs of progress to look for', ...SIGNS.slice(0, 5).map((x) => x[0]),
+            'The goal of your first 30 days is progress, not perfection.',
+            'Days 31–60', 'Find Your Rhythm',
+            "Your preparation is becoming more familiar. You're learning how your body responds to different habits, how to manage physical tension and how to recognize rising arousal before it becomes difficult to control.",
+            'Possible signs of progress to look for', ...SIGNS.slice(5, 10).map((x) => x[0]),
+            'Days 61–90', 'Build Your Game',
+            "Now it's time to evaluate how your mental and physical preparation is carrying over into the bedroom. You're developing a better understanding of your body, what works for you and how to prepare yourself with intention.",
+            'Possible signs of progress to look for', ...SIGNS.slice(10).map((x) => x[0]),
+            'Beyond Day 90', 'Stay Game Ready',
+            "Training Camp is the beginning, not the finish line. Continue practicing the principles, developing your sexual abilities and maintaining the habits that support your performance.",
+            'The Bedroom Athlete mentality is a lifestyle.',
+            'A note on progress',
+            'Individual progress varies. These are possible signs to look for, not promises or deadlines, and they can show up sooner, later or not at all. Persistent sexual-health concerns, such as ongoing erection or ejaculation difficulty, pain or pelvic symptoms, deserve evaluation by a healthcare professional.',
+            'Your coaching team',
             "Your training doesn't stand still, and neither do we.",
             "As your coach, I'm continually looking for ways to improve how you learn, train and understand your progress. Your one-time purchase includes future updates.",
         ];
@@ -934,9 +976,17 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         expect([...order].sort((a, b) => a - b)).toEqual(order);
         expect(home.indexOf('id="training-camp"')).toBeGreaterThan(home.indexOf('id="team"'));
         expect(home.indexOf('id="training-camp"')).toBeLessThan(home.indexOf('id="team-h"'));
+        /* Inside the section: the route, then the phase cards, then the note, then the roles, then the word on updates. */
+        const inside = ['class="field"', 'class="camp-detail"', 'class="phases"', 'class="camp-note"', 'class="camp-team', 'class="camp-evolve"'].map((t) => camp.indexOf(t));
+        expect(inside.every((i) => i > 0), JSON.stringify(inside)).toBe(true);
+        expect([...inside].sort((a, b) => a - b)).toEqual(inside);
         for (const page of ['blueprint/index.html', 'team/index.html']) {
-            if (existsSync(path.join(ROOT, page))) expect(read(page), page).not.toMatch(/training-camp|The First 90|class="field"/);
+            if (existsSync(path.join(ROOT, page))) expect(read(page), page).not.toMatch(/training-camp|The First 90|class="field"|class="phases"/);
         }
+    });
+    test('the skip link goes to the offers, a buyer who is ready is never made to read the roadmap first', () => {
+        expect(camp).toContain('<a href="#team-h"><span aria-hidden="true">↓</span> Skip to the offers</a>');
+        expect(home).toContain('id="team-h"');
     });
     test('the marker is on Day 1 for every visitor: one marker, no date, no countdown, nothing stored, no script', () => {
         expect(camp.match(/class="mark-dot"/g)).toHaveLength(1);
@@ -953,10 +1003,42 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         expect(stops.map((x) => (x.html.match(/class="ck-t">(?:<span class="ck-w">Checkpoint · <\/span>)?([^<]+)</) || [])[1])).toEqual(['Day 30', 'Day 60', 'Day 90', undefined]);
         expect(stops[3].html).toContain('Beyond Day 90');
         expect(home).toMatch(/\.s4::after\{[^}]*border-right:3px solid var\(--chalk\)/);
-        expect(campText).not.toMatch(/\b(finish|graduat|complete the program|expires?|ends?)\b/i);
+        /* "not the finish line" is the owner's line and says the opposite; any other talk of an ending would be wrong. */
+        expect(campText.replace(/not the finish line/gi, '')).not.toMatch(/\b(finish|graduat|complete the program|expires?|ends?)\b/i);
+        expect(cardOf(4)).toContain('class="p-run" aria-hidden="true"');   // the fourth card carries the route on, too
+    });
+    test('each sign is tagged by the coach who prepares it: the body signs are The Blueprint\'s, the mindset ones the book\'s, and no physical sign is the book\'s alone', () => {
+        const found = [...camp.matchAll(/<li class="(mind|body|both)"><span class="tag \1">(Mindset|Physical|Both)<\/span><span class="s-t">([^<]+)<\/span><\/li>/g)]
+            .map((m) => [m[3].replace(/&#39;|&apos;/g, "'"), m[1], m[2]]);
+        expect(found.map((f) => [f[0], f[1]])).toEqual(SIGNS);
+        expect(found.map((f) => f[2])).toEqual(SIGNS.map(([, t]) => ({ mind: 'Mindset', body: 'Physical', both: 'Both' })[t]));   // the word is on the page, not just a colour
+        const mindOnly = SIGNS.filter(([, t]) => t === 'mind').map(([x]) => x).join(' ');
+        expect(mindOnly).not.toMatch(/hip|pelvic|erection firm|firmer|stamina|coordination|movement|ejaculat/i);
+        expect(cardOf(1).match(/class="signs"/g)).toHaveLength(1);
+        expect(cardOf(4)).not.toMatch(/class="signs"|class="tag/);
+        /* The key says who each tag is, and the third never names the bundle when the offer is off. */
+        expect(camp).toMatch(/class="camp-key"[\s\S]*?Bedroom Athlete, your mindset coach\.[\s\S]*?The Blueprint, your physical training coach\.[\s\S]*?the Complete Coaching Team brings both together/);
+        const offKey = campOf(off.get('index.html')).match(/<ul class="camp-key"[\s\S]*?<\/ul>/)[0];
+        expect(visible(`<body>${offKey}</body>`)).toContain('Mind and body together. Each coach covers their own side.');
+        expect(visible(`<body>${offKey}</body>`)).not.toMatch(/Complete|\$109/);
+    });
+    test('the signs are possible indicators, not outcomes or deadlines: hedged where the research is thin, with the note on variation and professional evaluation', () => {
+        expect(campText.match(/Possible signs of progress to look for/g)).toHaveLength(3);
+        /* Erections and ejaculation are the two claims with the thinnest, most mixed evidence: each carries its hedge at the point of the claim. */
+        expect(campText).toContain('Firmer or more consistent erections, for some men.');
+        expect(campText).toContain('Greater ejaculatory control, which may help some men last longer.');
+        /* Nothing is fixed to a date, a count or a result, and nothing claims the programme itself has been tested. */
+        expect(campText).not.toMatch(/\b(?:(?:within|after|by day|in just|in only)\s+\d+|\d+\s*(?:weeks?|months?)|clinically|proven|proves?|guarantee[sd]?|cures?d?|treats?|treatment|diagnos\w*|restores?d?|permanent\w*|will)\b/i);
+        expect(campText).not.toMatch(/\b(always|everyone|every man|all men|never fail)\b/i);
+        const note = campText.slice(campText.indexOf('A note on progress'));
+        expect(note).toContain('Individual progress varies.');
+        expect(note).toContain('not promises or deadlines');
+        expect(note).toContain('sooner, later or not at all');
+        expect(note).toContain('deserve evaluation by a healthcare professional');
     });
     test('each product supports the journey in the words given: the mindset coach, the physical training coach, both coaches; prices and the saving are the catalogue\'s', () => {
-        const items = [...camp.matchAll(/<li class="(mindset|training|both)">([\s\S]*?)<\/li>/g)].map((m) => ({ kind: m[1], text: visible(`<body>${m[2]}</body>`).trim(), href: (m[2].match(/href="([^"]+)"/) || [])[1] }));
+        const itemsOf = (c) => [...stripOf(c).matchAll(/<li class="(mindset|training|both)">([\s\S]*?)<\/li>/g)].map((m) => ({ kind: m[1], text: visible(`<body>${m[2]}</body>`).trim(), href: (m[2].match(/href="([^"]+)"/) || [])[1] }));
+        const items = itemsOf(camp);
         expect(items.map((i) => i.kind)).toEqual(TEAM_ON ? ['mindset', 'training', 'both'] : ['mindset', 'training']);
         expect(items[0]).toMatchObject({ href: '#bedroom-athlete' });
         expect(items[0].text).toContain(`Bedroom Athlete ${ba.price} Your mindset coach`);
@@ -965,7 +1047,7 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         expect([ba.price, bp.price]).toEqual(['$29', '$99']);
         const t = bundleOf({ ...data, completeTeam: { ...data.completeTeam, enabled: true } });
         expect([t.price, t.saving]).toEqual(['$109', '$19']);
-        const onItems = [...campOf(on.get('index.html')).matchAll(/<li class="(mindset|training|both)">([\s\S]*?)<\/li>/g)].map((m) => ({ kind: m[1], text: visible(`<body>${m[2]}</body>`).trim(), href: (m[2].match(/href="([^"]+)"/) || [])[1] }));
+        const onItems = itemsOf(campOf(on.get('index.html')));
         expect(onItems.map((i) => i.kind)).toEqual(['mindset', 'training', 'both']);
         expect(onItems[2].href).toBe('#complete-team');
         expect(onItems[2].text).toContain('The Complete Coaching Team $109 Both coaches working toward the same philosophy You save $19 over buying them separately');
@@ -973,9 +1055,9 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
     });
     test('with the Complete Coaching Team switched off the roadmap names only the two products, and nothing about a bundle', () => {
         const c = campOf(off.get('index.html'));
-        expect([...c.matchAll(/<li class="(mindset|training|both)">/g)].map((m) => m[1])).toEqual(['mindset', 'training']);
+        expect([...stripOf(c).matchAll(/<li class="(mindset|training|both)">/g)].map((m) => m[1])).toEqual(['mindset', 'training']);
         expect(c).toContain('class="camp-team n2"');
-        expect(visible(`<body>${c}</body>`)).not.toMatch(/Complete|\$109|both coaches|You save/i);
+        expect(visible(`<body>${c}</body>`)).not.toMatch(/Complete|\$109|both coaches|You save|brings both together/i);
     });
     test('purchase buttons, prices and the no-download note are exactly where they were: the roadmap adds links to the offers, not a way to buy', () => {
         expect(camp).not.toMatch(/class="pbtn"|stripe|checkout|<a [^>]*href="(?!#)/i);
@@ -984,18 +1066,21 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         expect(home.split(ACCESS_NOTE).length - 1).toBe(4 + (TEAM_ON ? 1 : 0));
         expect(home.match(/class="pbtn"/g)).toHaveLength(4 + (TEAM_ON ? 1 : 0));
         expect(visible(home)).toContain('Bedroom Athlete $29 · The Blueprint $99');
+        expect(camp).not.toMatch(/\$(?!29\b|99\b|109\b|19\b)\d/);   // the only prices on the roadmap are the catalogue's
     });
-    test('no guaranteed outcome, no figure without a source, no em dash', () => {
-        expect(campText).not.toMatch(/\u2014|guarantee|proven|cure|permanent|lifetime|most popular|%|will (get|become|last)|results? in/i);
+    test('no figure without a source, no em dash', () => {
+        expect(campText).not.toMatch(/\u2014|most popular|%/i);
         expect(campText).not.toMatch(/\b\d+ (out of|in) \d+\b/);
-        expect(campText).toContain('This may be the most challenging phase.');
     });
-    test('accessible without sight or script: one named region, a heading tree, one ordered list of phases, decoration hidden', () => {
+    test('accessible without sight or script: one named region, a heading tree, ordered lists, labelled signs, decoration hidden', () => {
         expect(camp).toMatch(/^<section class="camp" id="training-camp" aria-labelledby="camp-h">/);
         expect(camp.match(/<h2\b/g)).toHaveLength(1);
-        expect(camp.match(/<h3\b/g)).toHaveLength(4);
+        expect(camp.match(/<h3\b/g)).toHaveLength(5);   // four stops on the route and "Inside each phase"
+        expect(camp.match(/<h4\b/g)).toHaveLength(4);   // the four phase cards
         expect(camp).toContain('<ol class="field" aria-label="The First 90 roadmap">');
-        expect(camp.match(/<ol\b/g)).toHaveLength(1);
+        expect(camp).toContain('<ol class="phases" aria-labelledby="camp-detail-h">');
+        expect(camp.match(/<ol\b/g)).toHaveLength(2);
+        for (const n of [1, 2, 3]) expect(camp).toContain(`<ul class="signs" aria-labelledby="signs-${n}">`);
         expect(camp).toContain('<span class="mark-dot" aria-hidden="true"></span>');
         expect(camp).toContain('<ul class="camp-team n' + (TEAM_ON ? '3' : '2') + '" aria-labelledby="camp-team-h">');
         expect(camp).toContain('<span class="ck-w">Checkpoint · </span>');   // the word is there for a screen reader, though the desktop map shows only "Day 30"
@@ -1005,25 +1090,38 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         const lum = (hex) => { const [r, g, b] = hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
         const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
         expect(ratio('F97316', '0B0E14')).toBeGreaterThanOrEqual(4.5);   // orange on the page: "BEYOND DAY 90"
+        expect(ratio('F97316', '141923')).toBeGreaterThanOrEqual(4.5);   // the same label on the fourth card
         expect(ratio('0B0E14', 'F97316')).toBeGreaterThanOrEqual(4.5);   // the marker's label
-        expect(ratio('F5F7FA', '141923')).toBeGreaterThanOrEqual(4.5);   // the phase words
-        expect(ratio('94A3B8', '141923')).toBeGreaterThanOrEqual(4.5);   // the phase descriptions
+        expect(ratio('F5F7FA', '141923')).toBeGreaterThanOrEqual(4.5);   // the phase words, the "Both" tag
+        expect(ratio('94A3B8', '141923')).toBeGreaterThanOrEqual(4.5);   // the route descriptions, the progress heading
+        expect(ratio('94A3B8', '0B0E14')).toBeGreaterThanOrEqual(4.5);   // the key and the note, on the page
+        expect(ratio('F87171', '141923')).toBeGreaterThanOrEqual(4.5);   // the "Mindset" tag on a card
+        expect(ratio('60A5FA', '141923')).toBeGreaterThanOrEqual(4.5);   // the "Physical" tag on a card
+        expect(ratio('F87171', '0B0E14')).toBeGreaterThanOrEqual(4.5);   // the same two in the key
+        expect(ratio('60A5FA', '0B0E14')).toBeGreaterThanOrEqual(4.5);
+        for (const [name, hex] of [['mindset-text', 'F87171'], ['training-text', '60A5FA']]) expect(home, name).toContain(`--${name}:#${hex}`);
         /* The route (#F5F7FA at .62 over the field) must reach 3:1 as a graphic. */
         const blend = Math.round(0.62 * 0xF5 + 0.38 * 0x14).toString(16).padStart(2, '0') + Math.round(0.62 * 0xF7 + 0.38 * 0x19).toString(16).padStart(2, '0') + Math.round(0.62 * 0xFA + 0.38 * 0x23).toString(16).padStart(2, '0');
         expect(ratio(blend, '141923')).toBeGreaterThanOrEqual(3);
         expect(home.match(/#F97316|249,115,22/gi).length).toBeGreaterThan(0);
         for (const page of ['blueprint/index.html']) expect(read(page)).not.toMatch(/#F97316/i);
     });
-    test('it is light: no image, no script, no request, and under 6 KB gzipped on a page that was 44 KB before', () => {
-        const without = renderStorefront({ ...data, brand: { ...data.brand, trainingCamp: { ...data.brand.trainingCamp, heading: 'x', opening: ['x'], phases: [{ days: 'a', title: 'b', text: 'c' }], team: [], evolve: ['x'] } } });
+    test('it is light: no image, no script, no request; the words the owner asked for add under 9 KB gzipped to a page that was 44 KB before', () => {
+        const c = data.brand.trainingCamp;
+        const without = renderStorefront({ ...data, brand: { ...data.brand, trainingCamp: { ...c, heading: 'x', opening: ['x'], phases: [{ days: 'a', title: 'b', text: 'c', lead: 'd' }], key: [{ tag: 'mind', text: 'x' }], team: [], evolve: ['x'] } } });
         const added = gzipSync(home).length - gzipSync(without).length;
-        expect(added).toBeLessThan(6 * 1024);
+        expect(added).toBeLessThan(9 * 1024);
         expect(camp).not.toMatch(/https?:\/\//);
     });
-    test('the generator refuses a roadmap that would end the route or lose a checkpoint', () => {
+    test('the generator refuses a roadmap that would end the route, lose a checkpoint, leave a sign untagged or a phase without words', () => {
         const c = data.brand.trainingCamp;
-        expect(() => trainingCampHtml({ ...c, phases: c.phases.map((p, i) => (i === 3 ? { ...p, checkpoint: 'Day 120' } : p)) }, data.products, null)).toThrow(/route runs on/);
-        expect(() => trainingCampHtml({ ...c, phases: c.phases.map((p, i) => (i === 1 ? { days: p.days, title: p.title, text: p.text } : p)) }, data.products, null)).toThrow(/route runs on/);
-        expect(() => trainingCampHtml({ ...c, marker: '' }, data.products, null)).toThrow(/marker is missing/);
+        const build = (over) => trainingCampHtml({ ...c, ...over }, data.products, null);
+        expect(() => build({ phases: c.phases.map((p, i) => (i === 3 ? { ...p, checkpoint: 'Day 120' } : p)) })).toThrow(/route runs on/);
+        expect(() => build({ phases: c.phases.map((p, i) => (i === 1 ? { ...p, checkpoint: undefined } : p)) })).toThrow(/route runs on/);
+        expect(() => build({ marker: '' })).toThrow(/marker is missing/);
+        expect(() => build({ note: undefined })).toThrow(/note is missing/);
+        expect(() => build({ phases: c.phases.map((p, i) => (i === 0 ? { ...p, lead: '' } : p)) })).toThrow(/phase 1: lead is missing/);
+        expect(() => build({ phases: c.phases.map((p, i) => (i === 0 ? { ...p, signs: [{ tag: 'guaranteed', text: 'x' }] } : p)) })).toThrow(/known tag/);
+        expect(() => build({ key: [{ tag: 'nobody', text: 'x' }] })).toThrow(/known tag/);
     });
 });

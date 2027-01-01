@@ -261,6 +261,46 @@ p{text-wrap:pretty}
 .camp-evolve{max-width:62ch;margin:clamp(28px,4vw,40px) 0 0;padding:4px 0 4px clamp(18px,3vw,26px);border-left:4px solid var(--marker)}
 .camp-evolve p{margin:10px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.6;color:var(--fg-2)}
 .camp-evolve p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
+.camp-skip{margin:clamp(14px,2vw,18px) 0 0}
+.camp-skip a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg-2);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.camp-skip a:hover{color:var(--fg)}
+.camp-detail{margin:clamp(40px,6vw,60px) 0 0}
+.camp-sub{font-size:clamp(26px,3.4vw,36px);line-height:1.05}
+.camp-key{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.camp-key li{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:1.45;color:var(--fg-2)}
+.camp-key .tag{flex:none;min-width:84px}
+.phases{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.phase{display:flex;flex-direction:column;padding:clamp(22px,3.4vw,30px);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--chalk);border-radius:var(--r-card)}
+.p-days{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.ph4 .p-days{color:var(--marker)}
+.phase h4{margin:6px 0 0;font-family:var(--display);font-weight:800;font-size:clamp(28px,3.2vw,34px);line-height:1.02;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+.p-lead{margin:16px 0 0;font-size:17px;line-height:1.65;color:var(--fg)}
+.p-signs{margin:24px 0 0;padding-top:20px;border-top:1px solid var(--line);font-family:var(--display);font-weight:700;font-size:15px;line-height:1.25;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.signs{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px}
+.signs li{--tc:var(--fg-2);display:grid;gap:4px;padding:2px 0 2px 16px;border-left:3px solid var(--tc)}
+.signs li.mind{--tc:var(--mindset-text)}
+.signs li.body{--tc:var(--training-text)}
+.signs li.both{--tc:var(--fg)}
+.tag{display:inline-block;font-family:var(--display);font-weight:800;font-size:14px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--tc,var(--fg))}
+.camp-key .tag{color:var(--tc)}
+.camp-key li:nth-child(1){--tc:var(--mindset-text)}
+.camp-key li:nth-child(2){--tc:var(--training-text)}
+.camp-key li:nth-child(3){--tc:var(--fg)}
+.s-t{font-size:17px;line-height:1.5;color:var(--fg)}
+.p-close{margin:auto 0 0;padding-top:24px;font-family:var(--display);font-weight:700;font-size:clamp(21px,2.3vw,25px);line-height:1.2;color:var(--fg);text-wrap:balance}
+.ph4 .p-lead{margin-bottom:22px}
+.p-run{display:none}
+.camp-note{margin:clamp(20px,3vw,28px) 0 0;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r-card);max-width:76ch}
+.camp-note-h{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.camp-note p:last-child{margin:8px 0 0;font-size:16px;line-height:1.6;color:var(--fg-2)}
+@media (min-width:600px){
+  .signs li{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline}
+}
+@media (min-width:860px){.camp-key{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.camp-key li{flex-direction:column;gap:4px}}
+@media (min-width:1000px){.phases{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .ph4 .p-close{margin:0;padding-top:0}
+  .p-run{display:block;position:relative;flex:1 1 56px;min-height:56px;margin:24px 0 0 9px;align-self:flex-start;border-left:3px dashed var(--chalk)}
+  .p-run::after{content:"";position:absolute;left:-10px;bottom:-2px;width:14px;height:14px;border-right:3px solid var(--chalk);border-bottom:3px solid var(--chalk);transform:rotate(45deg)}}
 @media (min-width:860px){.camp-team.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:1080px){.camp-team.n3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:960px){
@@ -463,32 +503,94 @@ p{text-wrap:pretty}
           <p>You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.</p>
           <p>Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose.</p>
         </div>
+        <p class="camp-skip"><a href="#team-h"><span aria-hidden="true">↓</span> Skip to the offers</a></p>
         <ol class="field" aria-label="The First 90 roadmap">
         <li class="stop s1">
           <p class="mark"><span class="mark-dot" aria-hidden="true"></span><span class="mark-t">YOU ARE HERE · DAY 1</span></p>
           <p class="days">Days 1–30</p>
           <h3>Establish Your Foundation</h3>
-          <p class="what">Adjust to new habits, develop awareness and learn the fundamentals. This may be the most challenging phase.</p>
+          <p class="what">Build the discipline to stay consistent, even on days you don't feel motivated.</p>
           <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 30</span></p>
         </li>
         <li class="stop s2">
           <p class="days">Days 31–60</p>
           <h3>Find Your Rhythm</h3>
-          <p class="what">Become more consistent and comfortable with intentional preparation.</p>
+          <p class="what">Learn how your body responds to different habits.</p>
           <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 60</span></p>
         </li>
         <li class="stop s3">
           <p class="days">Days 61–90</p>
           <h3>Build Your Game</h3>
-          <p class="what">Recognize your personal progress, refine your habits and develop greater independence.</p>
+          <p class="what">See how your preparation is carrying over into the bedroom.</p>
           <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 90</span></p>
         </li>
         <li class="stop s4">
           <p class="days">Beyond Day 90</p>
           <h3>Stay Game Ready</h3>
-          <p class="what">Continue developing and maintaining what you've worked toward.</p>
+          <p class="what">Training Camp is the beginning, not the finish line.</p>
         </li>
         </ol>
+        <div class="camp-detail">
+          <h3 class="camp-sub" id="camp-detail-h">Inside each phase</h3>
+          <ul class="camp-key" aria-label="What the tags mean">
+            <li><span class="tag mind">Mindset</span><span>Bedroom Athlete, your mindset coach.</span></li>
+            <li><span class="tag body">Physical</span><span>The Blueprint, your physical training coach.</span></li>
+            <li><span class="tag both">Both</span><span>Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.</span></li>
+          </ul>
+          <ol class="phases" aria-labelledby="camp-detail-h">
+          <li class="phase ph1">
+            <p class="p-days">Days 1–30</p>
+            <h4>Establish Your Foundation</h4>
+            <p class="p-lead">The first 30 days may be the toughest. You're learning to manage your time, make training a priority and stay consistent, even on days when you don't feel motivated. You're not just developing your sexual abilities. You're developing the discipline to maintain them.</p>
+            <p class="p-signs" id="signs-1">Possible signs of progress to look for</p>
+            <ul class="signs" aria-labelledby="signs-1">
+              <li class="body"><span class="tag body">Physical</span><span class="s-t">Better hip mobility, and possibly more comfortable movement during sex.</span></li>
+              <li class="body"><span class="tag body">Physical</span><span class="s-t">Noticing less unnecessary pelvic tension.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">Greater awareness of your breathing and arousal.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">An easier time relaxing your body and calming your mind.</span></li>
+              <li class="mind"><span class="tag mind">Mindset</span><span class="s-t">Training gradually becoming a natural part of your day.</span></li>
+            </ul>
+            <p class="p-close">The goal of your first 30 days is progress, not perfection.</p>
+          </li>
+          <li class="phase ph2">
+            <p class="p-days">Days 31–60</p>
+            <h4>Find Your Rhythm</h4>
+            <p class="p-lead">Your preparation is becoming more familiar. You're learning how your body responds to different habits, how to manage physical tension and how to recognize rising arousal before it becomes difficult to control.</p>
+            <p class="p-signs" id="signs-2">Possible signs of progress to look for</p>
+            <ul class="signs" aria-labelledby="signs-2">
+              <li class="body"><span class="tag body">Physical</span><span class="s-t">Firmer or more consistent erections, for some men.</span></li>
+              <li class="body"><span class="tag body">Physical</span><span class="s-t">Better breathing and physical coordination during sex.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">Greater awareness of when you're approaching the point of no return.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">An improved ability to slow down, relax and regain control.</span></li>
+              <li class="mind"><span class="tag mind">Mindset</span><span class="s-t">More consistency in your daily training habits.</span></li>
+            </ul>
+          </li>
+          <li class="phase ph3">
+            <p class="p-days">Days 61–90</p>
+            <h4>Build Your Game</h4>
+            <p class="p-lead">Now it's time to evaluate how your mental and physical preparation is carrying over into the bedroom. You're developing a better understanding of your body, what works for you and how to prepare yourself with intention.</p>
+            <p class="p-signs" id="signs-3">Possible signs of progress to look for</p>
+            <ul class="signs" aria-labelledby="signs-3">
+              <li class="body"><span class="tag body">Physical</span><span class="s-t">Improved stamina and freedom of movement.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">Greater ejaculatory control, which may help some men last longer.</span></li>
+              <li class="mind"><span class="tag mind">Mindset</span><span class="s-t">More confidence in your erections.</span></li>
+              <li class="mind"><span class="tag mind">Mindset</span><span class="s-t">Less performance anxiety and a greater ability to stay present.</span></li>
+              <li class="both"><span class="tag both">Both</span><span class="s-t">A better understanding of when your body needs training, relaxation or recovery.</span></li>
+            </ul>
+          </li>
+          <li class="phase ph4">
+            <p class="p-days">Beyond Day 90</p>
+            <h4>Stay Game Ready</h4>
+            <p class="p-lead">Training Camp is the beginning, not the finish line. Continue practicing the principles, developing your sexual abilities and maintaining the habits that support your performance.</p>
+            <p class="p-close">The Bedroom Athlete mentality is a lifestyle.</p>
+            <span class="p-run" aria-hidden="true"></span>
+          </li>
+          </ol>
+          <div class="camp-note">
+            <p class="camp-note-h">A note on progress</p>
+            <p>Individual progress varies. These are possible signs to look for, not promises or deadlines, and they can show up sooner, later or not at all. Persistent sexual-health concerns, such as ongoing erection or ejaculation difficulty, pain or pelvic symptoms, deserve evaluation by a healthcare professional.</p>
+          </div>
+        </div>
         <p class="camp-kicker" id="camp-team-h">Your coaching team</p>
         <ul class="camp-team n3" aria-labelledby="camp-team-h">
           <li class="mindset">

@@ -313,6 +313,84 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
         expect(sent).toEqual([]);
     });
 
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: the four phase cards have room: ${w >= 1000 ? 'two by two' : 'one above the next'}, text never shrunk to fit, every sign beside or under its tag, nothing spills`, async () => {
+            const page = await open('/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const m = await page.evaluate(() => {
+                    const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + scrollX, y: b.y + scrollY, w: b.width, h: b.height, r: b.right + scrollX, b: b.bottom + scrollY }; };
+                    const cards = [...document.querySelectorAll('.phase')].map((c) => ({ ...r(c), spill: c.scrollWidth - c.clientWidth, kids: [...c.querySelectorAll('.p-days, h4, .p-lead, .p-signs, .s-t, .tag, .p-close')].map((e) => ({ t: e.textContent.trim().slice(0, 28), ...r(e) })) }));
+                    const signs = [...document.querySelectorAll('.signs li')].map((li) => ({ tag: r(li.querySelector('.tag')), text: r(li.querySelector('.s-t')), tagText: li.querySelector('.tag').textContent }));
+                    const px = (sel) => [...document.querySelectorAll(sel)].map((e) => parseFloat(getComputedStyle(e).fontSize));
+                    const run = document.querySelector('.p-run');
+                    const note = document.querySelector('.camp-note');
+                    return {
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth, cards, signs,
+                        fonts: { lead: px('.p-lead'), sign: px('.s-t'), tag: px('.tag'), note: px('.camp-note p:last-child'), key: px('.camp-key li span:last-child') },
+                        runShown: getComputedStyle(run).display !== 'none', note: { ...r(note), shown: note.getClientRects().length > 0 },
+                        key: [...document.querySelectorAll('.camp-key li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
+                        detail: r(document.querySelector('.camp-detail')), field: r(document.querySelector('.field')), strip: r(document.querySelector('.camp-team')),
+                        tags: [...document.querySelectorAll('.signs .tag')].map((t) => t.innerText.trim()),
+                    };
+                });
+                expect(m.scrollW, 'sideways scroll').toBeLessThanOrEqual(m.innerW);
+                expect(m.cards).toHaveLength(4);
+                /* layout: two by two from 1000px, otherwise stacked; equal widths, in reading order, and the cards follow the route and precede the roles */
+                if (w >= 1000) {
+                    expect(Math.round(m.cards[0].y)).toBe(Math.round(m.cards[1].y));
+                    expect(Math.round(m.cards[2].y)).toBe(Math.round(m.cards[3].y));
+                    expect(m.cards[2].y).toBeGreaterThan(m.cards[0].b);
+                    expect(Math.round(m.cards[0].w)).toBe(Math.round(m.cards[1].w));
+                    expect(m.cards[1].x).toBeGreaterThan(m.cards[0].r - 1);
+                    expect(m.cards[0].w, 'room for the words').toBeGreaterThanOrEqual(440);
+                } else {
+                    expect(new Set(m.cards.map((c) => Math.round(c.x))).size, 'one column').toBe(1);
+                    expect(m.cards.every((c, i) => i === 0 || c.y >= m.cards[i - 1].b - 1)).toBe(true);
+                }
+                expect(m.cards[0].y).toBeGreaterThan(m.field.b);
+                expect(m.cards[3].b).toBeLessThanOrEqual(m.note.y + 1);
+                expect(m.note.b).toBeLessThanOrEqual(m.strip.y);
+                /* nothing is cut off or spills out of its card */
+                for (const c of m.cards) {
+                    expect(c.spill, 'card overflows sideways').toBeLessThanOrEqual(1);
+                    for (const k of c.kids) {
+                        expect(k.x, k.t).toBeGreaterThanOrEqual(c.x - 0.5); expect(k.r, k.t).toBeLessThanOrEqual(c.r + 0.5);
+                        expect(k.y, k.t).toBeGreaterThanOrEqual(c.y - 0.5); expect(k.b, k.t).toBeLessThanOrEqual(c.b + 0.5);
+                    }
+                }
+                /* the owner asked for room, not smaller type: the body words stay at 16px or more, on a 320px phone too */
+                for (const f of [...m.fonts.lead, ...m.fonts.sign, ...m.fonts.note, ...m.fonts.key]) expect(f).toBeGreaterThanOrEqual(15);
+                for (const f of [...m.fonts.lead, ...m.fonts.sign]) expect(f).toBeGreaterThanOrEqual(16.5);
+                for (const f of m.fonts.tag) expect(f).toBeGreaterThanOrEqual(13.5);
+                /* each sign: its tag beside its words from 600px, above them on a narrower phone, never overlapping */
+                expect(m.signs).toHaveLength(15);
+                for (const sg of m.signs) {
+                    if (w >= 600) { expect(sg.text.x, sg.tagText).toBeGreaterThanOrEqual(sg.tag.r); expect(Math.abs(sg.text.y - sg.tag.y), `${sg.tagText} baseline-aligned`).toBeLessThan(12); }
+                    else expect(sg.text.y, sg.tagText).toBeGreaterThanOrEqual(sg.tag.b - 1);
+                }
+                expect(m.tags.filter((t) => /^(Mindset|Physical|Both)$/i.test(t))).toHaveLength(15);   // the coach is in words, not only in colour
+                expect(m.runShown, 'the route runs on down the fourth card on desktop only').toBe(w >= 1000);
+                expect(m.note.shown).toBe(true);
+                expect(m.note.r).toBeLessThanOrEqual(m.innerW);
+                expect(m.key).toHaveLength(3);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    test('"Skip to the offers" lands on the offers heading, and every phase card and sign is reachable by reading order alone (no hidden or scripted content)', async () => {
+        const page = await open('/', 390, 844);
+        try {
+            await page.click('.camp-skip a');
+            await page.waitForFunction(() => { const b = document.getElementById('team-h').getBoundingClientRect(); return b.top < innerHeight * 0.6 && b.bottom > 0; }, null, { timeout: 5000 });
+            expect(new URL(page.url()).hash).toBe('#team-h');
+            const hidden = await page.evaluate(() => [...document.querySelectorAll('#training-camp .phase, #training-camp .phase *')].filter((e) => !e.closest('.p-run') && (getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden')).length);
+            expect(hidden, 'hidden content inside the cards').toBe(0);
+            expect(await page.locator('.phase .s-t').count()).toBe(15);
+            expect(page.foreign, 'a third-party request').toEqual([]);
+        } finally { await page.close(); }
+    });
+
     test('the offers are one tap from the roadmap: each role links to its own offer, and each offer is there', async () => {
         const page = await open('/', 390, 844);
         try {
