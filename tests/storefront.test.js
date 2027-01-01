@@ -441,7 +441,7 @@ describe('the Complete Coaching Team: the switch, and the way back', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
            files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
-            'index.html': 'b03c04099310a5ec5ef2c6d440338986dd3a2acc315908edf2614e3e263f01bc',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, with each phase's signs of progress, on the page whether or not the $109 offer is on
+            'index.html': 'df8d533b4e53860b7f99652db8f91df147ecc11e2275c1adb386d1613e148070',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, with each phase's signs of progress, on the page whether or not the $109 offer is on
             'blueprint/index.html': '633d1e06e0f2a6f65878ce1424b4282d21a09d6c777e4a73a8dc17a53d8d3538',   // moved on purpose twice: the checkout script forgets a failed Stripe load (retry fix); then the same ACCESS_NOTE beside the buy button
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
@@ -931,17 +931,18 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
     test('says the approved words in order: title, opening, route, key, each phase and its signs, the note, the roles, updates', () => {
         expect(camp).toContain('<h2 id="camp-h">The First 90: Bedroom Athlete Training Camp</h2>');
         const inOrder = [
+            'Skip to the offers',
             'Welcome to Day 1 of Training Camp.',
             "You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.",
             'Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose.',
-            'Skip to the offers',
             'YOU ARE HERE · DAY 1',
             'Days 1–30', 'Establish Your Foundation', "Build the discipline to stay consistent, even on days you don't feel motivated.", 'Day 30',
             'Days 31–60', 'Find Your Rhythm', 'Learn how your body responds to different habits.', 'Day 60',
             'Days 61–90', 'Build Your Game', 'See how your preparation is carrying over into the bedroom.', 'Day 90',
             'Beyond Day 90', 'Stay Game Ready', 'Training Camp is the beginning, not the finish line.',
             'Inside each phase',
-            "Signs of progress may appear earlier or later than the phase where they're listed.",
+            "The first 90 days build a foundation for ongoing development and maintenance, not a deadline for achieving results. Signs of progress may appear earlier or later than the phase where they're listed.",
+            'Skip to the offers',
             'Mindset', 'Bedroom Athlete, your mindset coach.', 'Physical', 'The Blueprint, your physical training coach.',
             'Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.',
             'Days 1–30', 'Establish Your Foundation',
@@ -985,9 +986,26 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
             if (existsSync(path.join(ROOT, page))) expect(read(page), page).not.toMatch(/training-camp|The First 90|class="field"|class="phases"/);
         }
     });
-    test('the skip link goes to the offers, a buyer who is ready is never made to read the roadmap first', () => {
-        expect(camp).toContain('<a href="#team-h"><span aria-hidden="true">↓</span> Skip to the offers</a>');
+    test('"Skip to the offers" is there twice, once under the title and once above the long phase cards, and both go to the offers heading', () => {
+        const link = '<p class="camp-skip"><a href="#team-h"><span aria-hidden="true">↓</span> Skip to the offers</a></p>';
+        expect(camp.split(link).length - 1).toBe(2);
+        expect(camp.indexOf(link)).toBeGreaterThan(camp.indexOf('id="camp-h"'));
+        expect(camp.indexOf(link)).toBeLessThan(camp.indexOf('class="camp-open"'));   // before the opening words, so it is on the first screen after the jump
+        const second = camp.indexOf(link, camp.indexOf(link) + 1);
+        expect(second).toBeGreaterThan(camp.indexOf('class="camp-intro"'));
+        expect(second).toBeLessThan(camp.indexOf('class="camp-key"'));
         expect(home).toContain('id="team-h"');
+    });
+    test('the 90 days are a foundation for ongoing development and maintenance, said once in plain words, and never a deadline', () => {
+        expect(campText.match(/build a foundation for ongoing development and maintenance, not a deadline for achieving results/g)).toHaveLength(1);
+        expect(campText).toContain('Training Camp is the beginning, not the finish line.');
+        expect(campText).toContain('Continue practicing the principles, developing your sexual abilities and maintaining the habits that support your performance.');
+        expect(campText.match(/deadlines?/gi), 'every mention of a deadline').toHaveLength(2);
+        expect([...campText.matchAll(/(not a |not promises or )deadlines?/g)], 'and each says there is not one').toHaveLength(2);
+    });
+    test('no research citation is on the public storefront: the references live in the pull request, not on the page', () => {
+        expect(home).not.toMatch(/pubmed|ncbi|\bPMID\b|doi\.org|\bet al\b|\bPMC\d|systematic review|meta-analysis|randomi[sz]ed|\bRCT\b|\bIIEF\b|Dorey|Pastore|Khera|Gerbild|Myers and Smith|Pyke/i);
+        expect(camp).not.toMatch(/<sup|<cite|<blockquote|footnote|\[\d+\]/i);
     });
     test('the marker is on Day 1 for every visitor: one marker, no date, no countdown, nothing stored, no script', () => {
         expect(camp.match(/class="mark-dot"/g)).toHaveLength(1);

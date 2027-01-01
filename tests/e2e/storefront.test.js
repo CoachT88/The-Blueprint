@@ -379,18 +379,32 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
         }, 60_000);
     }
 
-    test('"Skip to the offers" lands on the offers heading, and every phase card and sign is reachable by reading order alone (no hidden or scripted content)', async () => {
-        const page = await open('/', 390, 844);
-        try {
-            await page.click('.camp-skip a');
-            await page.waitForFunction(() => { const b = document.getElementById('team-h').getBoundingClientRect(); return b.top < innerHeight * 0.6 && b.bottom > 0; }, null, { timeout: 5000 });
-            expect(new URL(page.url()).hash).toBe('#team-h');
-            const hidden = await page.evaluate(() => [...document.querySelectorAll('#training-camp .phase, #training-camp .phase *')].filter((e) => !e.closest('.p-run') && (getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden')).length);
-            expect(hidden, 'hidden content inside the cards').toBe(0);
-            expect(await page.locator('.phase .s-t').count()).toBe(15);
-            expect(page.foreign, 'a third-party request').toEqual([]);
-        } finally { await page.close(); }
-    });
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: after the hero's jump the skip link is on the first screen or the next, one tap reaches the offers, and the phase cards have their own skip link`, async () => {
+            const page = await open('/', w, h);
+            try {
+                await page.click('a[href="#team"]');
+                await page.waitForFunction(() => { const b = document.getElementById('team').getBoundingClientRect(); return Math.abs(b.top) < 140; }, null, { timeout: 5000 });
+                const first = await page.evaluate(() => { const b = document.querySelector('.camp-skip a').getBoundingClientRect(); return { top: b.top, h: b.height, vh: innerHeight }; });
+                expect(first.h, 'a tap target').toBeGreaterThanOrEqual(44);
+                expect(first.top, 'the skip link is below the jump').toBeGreaterThan(0);
+                expect(first.top, 'the skip link is within about a screen of where the jump lands (a 320x640 phone is the tightest case, at 1.19)').toBeLessThanOrEqual(first.vh * 1.25);
+                const [a, b] = await page.$$eval('.camp-skip a', (as) => as.map((x) => x.getAttribute('href')));
+                expect([a, b]).toEqual(['#team-h', '#team-h']);
+                for (const i of [0, 1]) {
+                    await page.evaluate(() => document.querySelector('#training-camp').scrollIntoView({ behavior: 'instant' }));
+                    await page.locator('.camp-skip a').nth(i).click();
+                    await page.waitForFunction(() => { const r = document.getElementById('team-h').getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, null, { timeout: 5000 });
+                    expect(new URL(page.url()).hash).toBe('#team-h');
+                }
+                const order = await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top + scrollY; const s2 = document.querySelectorAll('.camp-skip')[1].getBoundingClientRect().top + scrollY; return { h2: y('#camp-h'), s1: y('.camp-skip'), open: y('.camp-open'), intro: y('.camp-intro'), s2, key: y('.camp-key'), cards: y('.phases') }; });
+                expect(order.h2).toBeLessThan(order.s1); expect(order.s1).toBeLessThan(order.open);
+                expect(order.intro).toBeLessThan(order.s2); expect(order.s2).toBeLessThan(order.key);
+                expect(await page.locator('.phase .s-t').count()).toBe(15);
+                expect(page.foreign, 'a third-party request').toEqual([]);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
 
     test('the offers are one tap from the roadmap: each role links to its own offer, and each offer is there', async () => {
         const page = await open('/', 390, 844);

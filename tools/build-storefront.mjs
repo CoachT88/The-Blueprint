@@ -412,7 +412,7 @@ p{text-wrap:pretty}
 const CAMP_CSS = `
 .camp{--marker:#F97316;--chalk:rgba(245,247,250,.62);--yard:rgba(245,247,250,.07);--hash:rgba(245,247,250,.16);margin:clamp(44px,7vw,80px) 0 0;padding:clamp(36px,6vw,64px) 0 clamp(36px,6vw,56px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .team .camp h2{margin:0;font-size:clamp(30px,4.6vw,52px);max-width:20em}
-.camp-open{max-width:62ch;margin-top:clamp(18px,3vw,26px)}
+.camp-open{max-width:62ch;margin-top:clamp(6px,1.4vw,12px)}
 .camp-open p{margin:14px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
 .camp-open p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(25px,3.4vw,38px);line-height:1.1;color:var(--fg);text-wrap:balance}
 .camp-open p:last-child{font-weight:700}
@@ -453,7 +453,7 @@ const CAMP_CSS = `
 .camp-evolve{max-width:62ch;margin:clamp(28px,4vw,40px) 0 0;padding:4px 0 4px clamp(18px,3vw,26px);border-left:4px solid var(--marker)}
 .camp-evolve p{margin:10px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.6;color:var(--fg-2)}
 .camp-evolve p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
-.camp-skip{margin:clamp(14px,2vw,18px) 0 0}
+.camp-skip{margin:clamp(6px,1.2vw,10px) 0 0}
 .camp-skip a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg-2);font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .camp-skip a:hover{color:var(--fg)}
 .camp-detail{margin:clamp(40px,6vw,60px) 0 0}
@@ -526,6 +526,7 @@ export function trainingCampHtml(camp, products, team) {
     for (const sg of ph.signs || []) if (!sg.text || !camp.tags[sg.tag]) throw new Error(`trainingCamp phase ${i + 1}: every sign needs words and a known tag (${Object.keys(camp.tags).join(', ')})`);
   });
   for (const k of camp.key) if (!k.text || !camp.tags[k.tag]) throw new Error('trainingCamp: every key entry needs words and a known tag');
+  const skip = `<p class="camp-skip"><a href="#team-h"><span aria-hidden="true">↓</span> ${esc(camp.skip)}</a></p>`;
   const tag = (t) => `<span class="tag ${escAttr(t)}">${esc(camp.tags[t])}</span>`;
   const stops = camp.phases.map((ph, i) => `        <li class="stop s${i + 1}">
 ${i === 0 ? `          <p class="mark"><span class="mark-dot" aria-hidden="true"></span><span class="mark-t">${esc(camp.marker)}</span></p>\n` : ''}          <p class="days">${esc(ph.days)}</p>
@@ -561,16 +562,17 @@ ${ph.signs.map((sg) => `              <li class="${escAttr(sg.tag)}">${tag(sg.ta
   });
   return `      <section class="camp" id="training-camp" aria-labelledby="camp-h">
         <h2 id="camp-h">${esc(camp.heading)}</h2>
+        ${skip}
         <div class="camp-open">
 ${paras(camp.opening, '          ')}
         </div>
-        <p class="camp-skip"><a href="#team-h"><span aria-hidden="true">↓</span> ${esc(camp.skip)}</a></p>
         <ol class="field" aria-label="${escAttr(camp.routeLabel)}">
 ${stops}
         </ol>
         <div class="camp-detail">
           <h3 class="camp-sub" id="camp-detail-h">${esc(camp.detailLabel)}</h3>
           <p class="camp-intro">${esc(camp.detailIntro)}</p>
+          ${skip}
           <ul class="camp-key" aria-label="What the tags mean">
 ${key}
           </ul>
