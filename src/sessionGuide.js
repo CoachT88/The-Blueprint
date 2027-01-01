@@ -39,6 +39,9 @@ export function guideSetup(ex={}) {
         'Pigeon Pose':'Settle into a comfortable position. Support yourself and keep the stretch gentle.',
         'Kegel Contractions':'Use a gentle lift followed by a full release. Keep your breath flowing.',
         'Pelvic Floor Endurance Hold':'Follow the short lift and release cues. Relax sooner if control fades.',
+        /* The timer counts the whole set down and the member never starts or stops it at the urge. It has no number in it on
+           purpose: a set runs from under a minute to several, by tier, deload and soreness. */
+        'Edging \u2014 Controlled Hold':'Start the timer when you begin the set and leave it running until the set ends. When you feel the urge to finish building, stop stroking, take your hand off completely, and let the urge settle fully before you stroke again. The goal is to practise recognising and managing your arousal, not to go the whole set without stopping.',
     };
     return cues[ex.title]||'Review the technique below before starting. Keep the movement comfortable.';
 }
