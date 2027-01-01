@@ -13095,7 +13095,7 @@ import('../src/trainingCampUi.js').then(m=>{
         // True once a confirmed member is in and their data has loaded: the mount then starts for them at once if they got in before this file arrived.
         isReady:()=>!!currentUser&&_persistedLoaded&&document.getElementById('auth-screen').classList.contains('hidden'),
         // The Home Screen invitation waits behind the welcome (it is a blocking sheet), so hand over when the welcome closes.
-        onWelcomeClosed:()=>{ try{ if(window.BPInstall) window.BPInstall.maybeInvite(); }catch(e){} },
+        onWelcomeClosed:()=>{ try{ window.BPInstall&&window.BPInstall.maybeInvite(); }catch(e){} },
         isIdle:()=>{
             const home=document.getElementById('step-0'),ob=document.getElementById('onboarding-overlay'),tour=document.getElementById('tour-layer');
             return !!home&&home.classList.contains('active-step')

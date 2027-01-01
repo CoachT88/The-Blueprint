@@ -187,7 +187,7 @@ describe('returning members see the same day on every device', () => {
     test('a stale-session device shows NOTHING for the date until the server has answered', async () => {
         const srv = makeServer({ training_camp_start: '2027-01-05' });
         srv.hold = true;
-        const b = makeDevice(srv, { today: '2027-01-20', sessionMeta: {} });
+        const b = makeDevice(srv, { today: '2027-01-20', sessionMeta: {}, neverTimeOut: true });
         const p = b.sync.reconcile('open');
         await settle();
         expect(b.states).toEqual([]);                                              // no Day 1 flashed while we waited
@@ -211,8 +211,8 @@ describe('SIMULTANEOUS first access from two devices', () => {
     test('both read "none" before either writes, same day: both end on one date and the server has one value', async () => {
         const srv = makeServer({ preferred_name: 'Marcus' });
         srv.hold = true;
-        const a = makeDevice(srv, { name: 'A', today: '2027-01-05' });
-        const b = makeDevice(srv, { name: 'B', today: '2027-01-05' });
+        const a = makeDevice(srv, { name: 'A', today: '2027-01-05', neverTimeOut: true });
+        const b = makeDevice(srv, { name: 'B', today: '2027-01-05', neverTimeOut: true });
         const pa = a.sync.reconcile('open'), pb = b.sync.reconcile('open');
         await settle();
         await srv.release('A:read'); await srv.release('B:read');       // both see "none"
@@ -228,8 +228,8 @@ describe('SIMULTANEOUS first access from two devices', () => {
     test('different calendar days (a timezone apart), A writes first: the later date overwrites, A puts its earlier one back, and B converges on the next open', async () => {
         const srv = makeServer();
         srv.hold = true;
-        const a = makeDevice(srv, { name: 'A', today: '2027-01-05' });
-        const b = makeDevice(srv, { name: 'B', today: '2027-01-06' });
+        const a = makeDevice(srv, { name: 'A', today: '2027-01-05', neverTimeOut: true });
+        const b = makeDevice(srv, { name: 'B', today: '2027-01-06', neverTimeOut: true });
         const pa = a.sync.reconcile('open'), pb = b.sync.reconcile('open');
         await settle();
         await srv.release('A:read'); await srv.release('B:read');
@@ -252,8 +252,8 @@ describe('SIMULTANEOUS first access from two devices', () => {
     test('different calendar days, B writes first: A\'s earlier date replaces it at once and B adopts it when it looks', async () => {
         const srv = makeServer();
         srv.hold = true;
-        const a = makeDevice(srv, { name: 'A', today: '2027-01-05' });
-        const b = makeDevice(srv, { name: 'B', today: '2027-01-06' });
+        const a = makeDevice(srv, { name: 'A', today: '2027-01-05', neverTimeOut: true });
+        const b = makeDevice(srv, { name: 'B', today: '2027-01-06', neverTimeOut: true });
         const pa = a.sync.reconcile('open'), pb = b.sync.reconcile('open');
         await settle();
         await srv.release('A:read'); await srv.release('B:read');
@@ -504,7 +504,7 @@ describe('disposal', () => {
     test('after a member leaves, nothing more is published for them', async () => {
         const srv = makeServer();
         srv.hold = true;
-        const a = makeDevice(srv);
+        const a = makeDevice(srv, { neverTimeOut: true });
         const p = a.sync.reconcile('open');
         await settle();
         a.sync.dispose();
