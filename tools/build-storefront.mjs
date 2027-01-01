@@ -279,7 +279,8 @@ const GET_REDIRECT = `<script>
      1 hero          the outcome, the reader's own words for the problem, and a jump straight to the offers
      2 #story        the athletes, the questions he asks himself, Coach Tee's own story
      3 #identity     the identity statement as a pull quote
-     4 #team         the lead-in, then one self-contained column per product: its compact card (role, name, promise,
+     4 #team         the lead-in, then #training-camp (The First 90: the opening, the roadmap, what each offer is for, the word on
+                     updates; see CAMP_CSS), then one self-contained column per product: its compact card (role, name, promise,
                      one line, price, button), its full narrative, its real screenshots, and its price and button again
      5 #which        which one to start with, as plain text links
      6 closing       the closing message; the footer carries the safety line and the note on the athletes named
@@ -398,6 +399,214 @@ p{text-wrap:pretty}
   .card-buy{padding:22px 28px 26px}
   .prod-close .pbtn{max-width:none}
 }`;
+
+/* ── THE FIRST 90: the Training Camp roadmap ─────────────────────────────────────────────────────────────────
+   A training field seen from above, drawn with CSS alone (no image, no script, nothing to download): yard lines, hash
+   marks, a dashed route and one orange player marker. The storefront marker stays on Day 1 for every visitor: no
+   countdown, no stored date and no progress of any kind belongs on a public page. Moving markers are for members, inside
+   the products, in a later release.
+   Reading order is the list order: phase, title, what it is, the checkpoint that closes it. Below 960px the field runs down
+   the page (the route on the left, the words beside it); from 960px it runs across, one column a phase. The route leaves
+   the last phase through an arrow: it is the start of something that goes on, not a programme that ends.
+   Orange is for the marker only. #F97316 on --bg is 6.9 and #0B0E14 on #F97316 is 6.9 (WCAG 2.x). */
+const CAMP_CSS = `
+.camp{--marker:#F97316;--chalk:rgba(245,247,250,.62);--yard:rgba(245,247,250,.07);--hash:rgba(245,247,250,.16);margin:clamp(44px,7vw,80px) 0 0;padding:clamp(36px,6vw,64px) 0 clamp(36px,6vw,56px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.team .camp h2{margin:0;font-size:clamp(30px,4.6vw,52px);max-width:20em}
+.camp-open{max-width:62ch;margin-top:clamp(6px,1.4vw,12px)}
+.camp-open p{margin:14px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
+.camp-open p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(25px,3.4vw,38px);line-height:1.1;color:var(--fg);text-wrap:balance}
+.camp-open p:last-child{font-weight:700}
+.field{list-style:none;margin:clamp(28px,4vw,40px) 0 0;padding:0;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-card);
+  background:linear-gradient(180deg,rgba(245,247,250,.2) 0 3px,transparent 3px),radial-gradient(90% 40% at 0 0,rgba(249,115,22,.10),transparent 70%),var(--surface)}
+.field::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(180deg,var(--yard) 0 2px,transparent 2px 56px),repeating-linear-gradient(180deg,rgba(245,247,250,.02) 0 56px,transparent 56px 112px),repeating-linear-gradient(180deg,var(--hash) 0 1px,transparent 1px 14px) left/12px 100% no-repeat,repeating-linear-gradient(180deg,var(--hash) 0 1px,transparent 1px 14px) right/12px 100% no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,#000 0,#000 72px,rgba(0,0,0,.3) 84px,rgba(0,0,0,.3) calc(100% - 26px),#000 calc(100% - 14px));mask-image:linear-gradient(90deg,#000 0,#000 72px,rgba(0,0,0,.3) 84px,rgba(0,0,0,.3) calc(100% - 26px),#000 calc(100% - 14px))}
+.stop{position:relative;z-index:1;padding:28px 18px 0 76px}
+.stop::before{content:"";position:absolute;left:37px;top:0;bottom:0;border-left:3px dashed var(--chalk)}
+.stop .days{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.stop h3{margin:6px 0 0;font-size:clamp(27px,3.2vw,34px);line-height:1.02}
+.stop .what{margin:10px 0 0;font-size:16px;line-height:1.5;color:var(--fg-2);max-width:40ch}
+.ck{position:relative;display:flex;align-items:center;min-height:62px;margin:0}
+.ck::before{content:"";position:absolute;left:-50px;top:50%;width:22px;height:22px;margin-top:-11px;box-sizing:border-box;border:3px solid var(--chalk);border-radius:50%;background:var(--bg)}
+.ck-w{display:inline}
+.ck-t{font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--fg)}
+.s1{padding-top:88px}
+.s1::before{top:36px}
+.mark{margin:0}
+.mark-dot{position:absolute;left:26px;top:25px;width:22px;height:22px;border-radius:50%;background:var(--marker);border:3px solid #FFE1CC;box-sizing:border-box;box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,.10);animation:camp-ping 2.6s ease-out infinite}
+.mark-t{position:absolute;left:76px;top:22px;display:inline-block;padding:7px 12px 6px;border-radius:999px;background:var(--marker);color:var(--bg);font-family:var(--display);font-weight:800;font-size:15px;line-height:1.1;letter-spacing:.08em;white-space:nowrap}
+.s4{padding-bottom:78px}
+.s4::after{content:"";position:absolute;left:30px;bottom:30px;width:14px;height:14px;border-right:3px solid var(--chalk);border-bottom:3px solid var(--chalk);transform:rotate(45deg)}
+.s4 .days{color:var(--marker)}
+@keyframes camp-ping{0%{box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,.10)}70%{box-shadow:0 0 0 9px rgba(249,115,22,.14),0 0 0 20px rgba(249,115,22,0)}100%{box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,0)}}
+.camp-kicker{margin:clamp(34px,5vw,48px) 0 0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.camp-team{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.camp-team>li{--accent:var(--training);--accent-text:var(--training-text);display:flex;flex-direction:column;gap:4px;padding:16px 18px 6px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:var(--r-card)}
+.camp-team>li.mindset{--accent:var(--mindset);--accent-text:var(--mindset-text)}
+.camp-team>li.both{--accent:var(--fg-2);--accent-text:var(--fg)}
+.camp-team .ct-name{margin:0;font-family:var(--display);font-weight:800;font-size:clamp(22px,2.4vw,27px);line-height:1.1;text-transform:uppercase;color:var(--fg)}
+.camp-team .ct-name span{color:var(--fg-2);font-weight:700}
+.camp-team .ct-role{margin:0;font-size:17px;line-height:1.4;color:var(--fg)}
+.camp-team .ct-save{margin:0;font-size:15px;line-height:1.4;color:var(--fg-2)}
+.camp-team a{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:auto;align-self:flex-start;color:var(--accent-text);font-weight:700;text-decoration:none}
+.camp-team a:hover{text-decoration:underline;text-underline-offset:4px}
+.camp-evolve{max-width:62ch;margin:clamp(28px,4vw,40px) 0 0;padding:4px 0 4px clamp(18px,3vw,26px);border-left:4px solid var(--marker)}
+.camp-evolve p{margin:10px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.6;color:var(--fg-2)}
+.camp-evolve p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
+.camp-skip,.camp-explore{margin:clamp(6px,1.2vw,10px) 0 0}
+.camp-skip a,.camp-explore a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg-2);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.camp-skip a:hover,.camp-explore a:hover{color:var(--fg)}
+.camp-more{--marker:#F97316;--chalk:rgba(245,247,250,.62)}
+.camp-more .camp-sub{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.05;max-width:none}
+.camp-intro{margin:12px 0 0;max-width:62ch;font-size:clamp(17px,1.6vw,19px);line-height:1.55;color:var(--fg)}
+.camp-key{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.camp-key li{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:1.45;color:var(--fg-2)}
+.camp-key .tag{flex:none;min-width:84px}
+.phases{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.phase{display:flex;flex-direction:column;padding:clamp(22px,3.4vw,30px);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--chalk);border-radius:var(--r-card)}
+.p-days{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.ph4 .p-days{color:var(--marker)}
+.phase h3{margin:6px 0 0;font-family:var(--display);font-weight:800;font-size:clamp(28px,3.2vw,34px);line-height:1.02;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);text-wrap:balance}
+.p-lead{margin:16px 0 0;font-size:17px;line-height:1.65;color:var(--fg)}
+.p-signs{margin:24px 0 0;padding-top:20px;border-top:1px solid var(--line);font-family:var(--display);font-weight:700;font-size:15px;line-height:1.25;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.signs{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px}
+.signs li{--tc:var(--fg-2);display:grid;gap:4px;padding:2px 0 2px 16px;border-left:3px solid var(--tc)}
+.signs li.mind{--tc:var(--mindset-text)}
+.signs li.body{--tc:var(--training-text)}
+.signs li.both{--tc:var(--fg)}
+.tag{display:inline-block;font-family:var(--display);font-weight:800;font-size:14px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--tc,var(--fg))}
+.camp-key .tag{color:var(--tc)}
+.camp-key li:nth-child(1){--tc:var(--mindset-text)}
+.camp-key li:nth-child(2){--tc:var(--training-text)}
+.camp-key li:nth-child(3){--tc:var(--fg)}
+.s-t{font-size:17px;line-height:1.5;color:var(--fg)}
+.p-close{margin:auto 0 0;padding-top:24px;font-family:var(--display);font-weight:700;font-size:clamp(21px,2.3vw,25px);line-height:1.2;color:var(--fg);text-wrap:balance}
+.ph4 .p-lead{margin-bottom:22px}
+.p-run{display:none}
+.camp-note{margin:clamp(20px,3vw,28px) 0 0;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r-card);max-width:76ch}
+.camp-note-h{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-2)}
+.camp-note p:last-child{margin:8px 0 0;font-size:16px;line-height:1.6;color:var(--fg-2)}
+@media (min-width:600px){
+  .signs li{grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline}
+}
+@media (min-width:860px){.camp-key{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.camp-key li{flex-direction:column;gap:4px}}
+@media (min-width:1000px){.phases{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .ph4 .p-close{margin:0;padding-top:0}
+  .p-run{display:block;position:relative;flex:1 1 56px;min-height:56px;margin:24px 0 0 9px;align-self:flex-start;border-left:3px dashed var(--chalk)}
+  .p-run::after{content:"";position:absolute;left:-10px;bottom:-2px;width:14px;height:14px;border-right:3px solid var(--chalk);border-bottom:3px solid var(--chalk);transform:rotate(45deg)}}
+@media (min-width:860px){.camp-team.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1080px){.camp-team.n3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:960px){
+  .field{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    background:linear-gradient(90deg,rgba(245,247,250,.2) 0 3px,transparent 3px),radial-gradient(40% 90% at 0 0,rgba(249,115,22,.10),transparent 70%),var(--surface)}
+  .field::before{background:repeating-linear-gradient(90deg,var(--yard) 0 2px,transparent 2px 12.5%),repeating-linear-gradient(90deg,rgba(245,247,250,.02) 0 12.5%,transparent 12.5% 25%),repeating-linear-gradient(90deg,var(--hash) 0 1px,transparent 1px 2.5%) top/100% 12px no-repeat,repeating-linear-gradient(90deg,var(--hash) 0 1px,transparent 1px 2.5%) bottom/100% 12px no-repeat;
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 112px,rgba(0,0,0,.3) 132px,rgba(0,0,0,.3) calc(100% - 22px),#000 calc(100% - 12px));mask-image:linear-gradient(180deg,#000 0,#000 112px,rgba(0,0,0,.3) 132px,rgba(0,0,0,.3) calc(100% - 22px),#000 calc(100% - 12px))}
+  .stop{padding:100px 24px 34px}
+  .stop::before{left:0;right:0;top:63px;bottom:auto;height:0;border-left:0;border-top:3px dashed var(--chalk)}
+  .s1{padding-top:100px}
+  .s1::before{left:39px;top:63px}
+  .ck{position:absolute;z-index:2;top:63px;right:0;width:0;height:0;min-height:0;display:block}
+  .ck::before{left:-11px;top:-11px;margin:0}
+  .ck-t{position:absolute;bottom:21px;left:0;transform:translateX(-50%);white-space:nowrap}
+  .ck-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .mark-dot{left:28px;top:52px}
+  .mark-t{left:22px;top:12px}
+  .mark-t::after{content:"";position:absolute;left:20px;top:100%;border:7px solid transparent;border-top-color:var(--marker);border-bottom:0}
+  .s4{padding-bottom:34px}
+  .s4::after{left:auto;right:18px;bottom:auto;top:56px;width:15px;height:15px;border-bottom:0;border-top:3px solid var(--chalk);border-right:3px solid var(--chalk)}
+}`;
+
+/** The roadmap, the three offers' roles, and the word on updates. Its words are brand.trainingCamp. */
+function checkCamp(camp) {
+  for (const k of ['heading', 'opening', 'routeLabel', 'marker', 'skip', 'explore', 'phases', 'detailLabel', 'detailIntro', 'signsLabel', 'tags', 'key', 'note', 'teamLabel', 'team', 'evolve']) if (!camp[k]) throw new Error(`brand.trainingCamp.${k} is missing`);
+  const last = camp.phases.length - 1;
+  camp.phases.forEach((ph, i) => {
+    for (const k of ['days', 'title', 'text', 'lead']) if (!ph[k]) throw new Error(`trainingCamp phase ${i + 1}: ${k} is missing`);
+    if ((i < last) !== Boolean(ph.checkpoint)) throw new Error('trainingCamp: every phase but the last ends at a checkpoint, and the last one has none, so the route runs on');
+    for (const sg of ph.signs || []) if (!sg.text || !camp.tags[sg.tag]) throw new Error(`trainingCamp phase ${i + 1}: every sign needs words and a known tag (${Object.keys(camp.tags).join(', ')})`);
+  });
+  for (const k of camp.key) if (!k.text || !camp.tags[k.tag]) throw new Error('trainingCamp: every key entry needs words and a known tag');
+}
+
+export function trainingCampHtml(camp, products, team) {
+  checkCamp(camp);
+  const link = (cls, href, words) => `<p class="${cls}"><a href="${href}"><span aria-hidden="true">↓</span> ${esc(words)}</a></p>`;
+  const stops = camp.phases.map((ph, i) => `        <li class="stop s${i + 1}">
+${i === 0 ? `          <p class="mark"><span class="mark-dot" aria-hidden="true"></span><span class="mark-t">${esc(camp.marker)}</span></p>\n` : ''}          <p class="days">${esc(ph.days)}</p>
+          <h3>${esc(ph.title)}</h3>
+          <p class="what">${esc(ph.text)}</p>${ph.checkpoint ? `\n          <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>${esc(ph.checkpoint)}</span></p>` : ''}
+        </li>`).join('\n');
+  const items = camp.team.filter((t) => !t.bundle || team).map((t) => {
+    if (t.bundle) {
+      return `          <li class="both">
+            <p class="ct-name">${esc(team.title)} <span>${esc(team.price)}</span></p>
+            <p class="ct-role">${esc(t.role)}</p>
+            <p class="ct-save">You save ${esc(team.saving)} over buying them separately</p>
+            <a href="#complete-team"><span aria-hidden="true">→</span> ${esc(team.decideLink)}</a>
+          </li>`;
+    }
+    const p = products.find((x) => x.slug === t.product);
+    if (!p) throw new Error(`trainingCamp: unknown product "${t.product}"`);
+    return `          <li class="${escAttr(p.accent)}">
+            <p class="ct-name">${esc(p.title)} <span>${esc(p.price)}</span></p>
+            <p class="ct-role">${esc(t.role)}</p>
+            <a href="#${escAttr(p.slug)}"><span aria-hidden="true">→</span> See ${esc(p.title)}</a>
+          </li>`;
+  });
+  return `      <section class="camp" id="training-camp" aria-labelledby="camp-h">
+        <h2 id="camp-h">${esc(camp.heading)}</h2>
+        ${link('camp-skip', '#team-h', camp.skip)}
+        <div class="camp-open">
+${paras(camp.opening, '          ')}
+        </div>
+        <ol class="field" aria-label="${escAttr(camp.routeLabel)}">
+${stops}
+        </ol>
+        ${link('camp-explore', '#camp-detail-h', camp.explore)}
+        <p class="camp-kicker" id="camp-team-h">${esc(camp.teamLabel)}</p>
+        <ul class="camp-team n${items.length}" aria-labelledby="camp-team-h">
+${items.join('\n')}
+        </ul>
+        <div class="camp-evolve">
+${paras(camp.evolve, '          ')}
+        </div>
+      </section>
+`;
+}
+
+/** The detailed phases. They sit after the offers, so the roadmap above stays short and the purchase buttons stay within reach. */
+export function trainingCampDetailHtml(camp, team) {
+  checkCamp(camp);
+  const last = camp.phases.length - 1;
+  const tag = (t) => `<span class="tag ${escAttr(t)}">${esc(camp.tags[t])}</span>`;
+  const cards = camp.phases.map((ph, i) => `          <li class="phase ph${i + 1}">
+            <p class="p-days">${esc(ph.days)}</p>
+            <h3>${esc(ph.title)}</h3>
+            <p class="p-lead">${esc(ph.lead)}</p>${ph.signs ? `
+            <p class="p-signs" id="signs-${i + 1}">${esc(camp.signsLabel)}</p>
+            <ul class="signs" aria-labelledby="signs-${i + 1}">
+${ph.signs.map((sg) => `              <li class="${escAttr(sg.tag)}">${tag(sg.tag)}<span class="s-t">${esc(sg.text)}</span></li>`).join('\n')}
+            </ul>` : ''}${ph.close ? `\n            <p class="p-close">${esc(ph.close)}</p>` : ''}${i === last ? '\n            <span class="p-run" aria-hidden="true"></span>' : ''}
+          </li>`).join('\n');
+  const key = camp.key.map((k) => `            <li>${tag(k.tag)}<span>${esc(team || !k.textOff ? k.text : k.textOff)}</span></li>`).join('\n');
+  return `
+  <section class="sec camp-more" id="training-camp-detail" aria-labelledby="camp-detail-h">
+    <div class="wrap">
+      <h2 class="camp-sub" id="camp-detail-h">${esc(camp.detailLabel)}</h2>
+      <p class="camp-intro">${esc(camp.detailIntro)}</p>
+      <ul class="camp-key" aria-label="What the tags mean">
+${key}
+      </ul>
+      <ol class="phases" aria-labelledby="camp-detail-h">
+${cards}
+      </ol>
+      <div class="camp-note">
+        <p class="camp-note-h">${esc(camp.note.label)}</p>
+        <p>${esc(camp.note.text)}</p>
+      </div>
+    </div>
+  </section>`;
+}
 
 /* ── both products together ──────────────────────────────────────────────────────────────────────────────────────
    Off by default. With completeTeam.enabled anything but true, bundleOf returns null, every use below adds nothing, and
@@ -641,7 +850,7 @@ ${groups}
 }
 
 const REQUIRED_BRAND = ['meta', 'eyebrow', 'heading', 'intro', 'jump', 'priceNote', 'opening', 'storyHeading', 'story', 'questions', 'bridge', 'letter', 'pullQuote', 'signature',
-  'teamLead', 'teamHeading', 'decideHeading', 'decide', 'closingHeading', 'closing', 'referencesNote', 'contactEmail'];
+  'teamLead', 'trainingCamp', 'teamHeading', 'decideHeading', 'decide', 'closingHeading', 'closing', 'referencesNote', 'contactEmail'];
 const REQUIRED_PRODUCT = ['role', 'tagline', 'blurb', 'price', 'cta', 'narrative', 'closingLines', 'priceTerms', 'media'];
 
 export function renderStorefront(data) {
@@ -700,13 +909,13 @@ ${paras(brand.letter, '        ')}
       <div class="prose">
 ${paras(brand.teamLead, '        ')}
       </div>
-      <h2 id="team-h">${esc(brand.teamHeading)}</h2>
+${trainingCampHtml(brand.trainingCamp, products, team)}      <h2 id="team-h">${esc(brand.teamHeading)}</h2>
 ${productNavHtml(products)}
       <div class="cols">
 ${products.map(productHtml).join('\n')}
       </div>
     </div>
-  </section>${team ? teamOfferHtml(team) : ''}
+  </section>${team ? teamOfferHtml(team) : ''}${trainingCampDetailHtml(brand.trainingCamp, team)}
 ${decideHtml(brand, products, team)}
   <section class="closing" aria-labelledby="closing-h">
     <div class="wrap">
@@ -720,7 +929,7 @@ ${footerHtml(data)}`;
   return pageShell({
     meta,
     extraHead: `${forwarderBlock()}\n${GET_REDIRECT}\n${FONT_PRELOADS}`,
-    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}${team ? TEAM_CSS : ''}\n${sharedCssBlock()}`,
+    css: `${FONT_FACES}\n${TOKENS}\n${PAGE_CSS}${CAMP_CSS}${team ? TEAM_CSS : ''}\n${sharedCssBlock()}`,
     body,
   });
 }

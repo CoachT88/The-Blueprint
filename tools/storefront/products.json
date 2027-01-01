@@ -57,6 +57,90 @@
       "Whether you're struggling with premature ejaculation, erectile dysfunction, weak erections or you're already performing well and want to maintain it, I want to challenge how you see yourself.",
       "And just like the greats, you don't have to figure everything out on your own."
     ],
+    "trainingCamp": {
+      "heading": "The First 90: Bedroom Athlete Training Camp",
+      "opening": [
+        "Welcome to Day 1 of Training Camp.",
+        "You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.",
+        "Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose."
+      ],
+      "routeLabel": "The First 90 roadmap",
+      "marker": "YOU ARE HERE · DAY 1",
+      "skip": "Skip to the offers",
+      "explore": "Explore the detailed phases",
+      "phases": [
+        {
+          "days": "Days 1–30", "title": "Establish Your Foundation", "checkpoint": "Day 30",
+          "text": "Build the discipline to stay consistent, even on days you don't feel motivated.",
+          "lead": "The first 30 days may be the toughest. You're learning to manage your time, make training a priority and stay consistent, even on days when you don't feel motivated. You're not just developing your sexual abilities. You're developing the discipline to maintain them.",
+          "signs": [
+            { "tag": "body", "text": "Better hip mobility, and possibly more comfortable movement during sex." },
+            { "tag": "body", "text": "Noticing less unnecessary pelvic tension." },
+            { "tag": "both", "text": "Greater awareness of your breathing and arousal." },
+            { "tag": "body", "text": "An easier time relaxing your body and calming your mind." },
+            { "tag": "mind", "text": "Training gradually becoming a natural part of your day." }
+          ],
+          "close": "The goal of your first 30 days is progress, not perfection."
+        },
+        {
+          "days": "Days 31–60", "title": "Find Your Rhythm", "checkpoint": "Day 60",
+          "text": "Learn how your body responds to different habits.",
+          "lead": "Your preparation is becoming more familiar. You're learning how your body responds to different habits, how to manage physical tension and how to recognize rising arousal before it becomes difficult to control.",
+          "signs": [
+            { "tag": "body", "text": "Firmer or more consistent erections, for some men." },
+            { "tag": "body", "text": "Better breathing and more physical ease during sex." },
+            { "tag": "both", "text": "Greater awareness of when you're approaching the point of no return." },
+            { "tag": "both", "text": "An improved ability to slow down, relax and regain control." },
+            { "tag": "mind", "text": "More consistency in your daily training habits." }
+          ]
+        },
+        {
+          "days": "Days 61–90", "title": "Build Your Game", "checkpoint": "Day 90",
+          "text": "See how your preparation is carrying over into the bedroom.",
+          "lead": "Now it's time to evaluate how your mental and physical preparation is carrying over into the bedroom. You're developing a better understanding of your body, what works for you and how to prepare yourself with intention.",
+          "signs": [
+            { "tag": "body", "text": "Improved stamina and freedom of movement." },
+            { "tag": "both", "text": "Greater ejaculatory control, which may help some men last longer." },
+            { "tag": "mind", "text": "More confidence in your erections." },
+            { "tag": "mind", "text": "Less performance anxiety and a greater ability to stay present." },
+            { "tag": "body", "text": "A better understanding of when your body needs training, relaxation or recovery." }
+          ]
+        },
+        {
+          "days": "Beyond Day 90", "title": "Stay Game Ready",
+          "text": "Training Camp is the beginning, not the finish line.",
+          "lead": "Training Camp is the beginning, not the finish line. Continue practicing the principles, developing your sexual abilities and maintaining the habits that support your performance.",
+          "close": "The Bedroom Athlete mentality is a lifestyle."
+        }
+      ],
+      "detailLabel": "Inside each phase",
+      "detailIntro": "The first 90 days build a foundation for ongoing development and maintenance, not a deadline for achieving results. Signs of progress may appear earlier or later than the phase where they're listed.",
+      "signsLabel": "Possible signs of progress to look for",
+      "tags": {
+        "mind": "Mindset",
+        "body": "Physical",
+        "both": "Both"
+      },
+      "key": [
+        { "tag": "mind", "text": "Bedroom Athlete, your mindset coach." },
+        { "tag": "body", "text": "The Blueprint, your physical training coach." },
+        { "tag": "both", "text": "Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.", "textOff": "Mind and body together. Each coach covers their own side." }
+      ],
+      "note": {
+        "label": "A note on progress",
+        "text": "Individual progress varies. These are possible signs to look for, not promises or deadlines, and they can show up sooner, later or not at all. Persistent sexual-health concerns, such as ongoing erection or ejaculation difficulty, pain or pelvic symptoms, deserve evaluation by a healthcare professional."
+      },
+      "teamLabel": "Your coaching team",
+      "team": [
+        { "product": "bedroom-athlete", "role": "Your mindset coach" },
+        { "product": "blueprint", "role": "Your physical training coach" },
+        { "bundle": true, "role": "Both coaches working toward the same philosophy" }
+      ],
+      "evolve": [
+        "Your training doesn't stand still, and neither do we.",
+        "As your coach, I'm continually looking for ways to improve how you learn, train and understand your progress. Your one-time purchase includes future updates."
+      ]
+    },
     "teamHeading": "Meet your coaching team.",
     "decideHeading": "Which coach do you need first?",
     "decide": [

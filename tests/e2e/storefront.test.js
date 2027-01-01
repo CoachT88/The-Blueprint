@@ -238,6 +238,219 @@ describe('/ is a first conversation with Coach Tee that ends at Bedroom Athlete 
     }, 60_000);
 });
 
+describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', () => {
+    const rect = (sel) => (document.querySelector(sel) ? (({ x, y, width, height, right, bottom }) => ({ x, y, width, height, right, bottom }))(document.querySelector(sel).getBoundingClientRect()) : null);
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: no sideways scroll, nothing clipped, the route reads ${w >= 960 ? 'across' : 'down'}, the marker is visible and clear of every other label, the offers follow`, async () => {
+            const page = await open('/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const m = await page.evaluate(() => {
+                    const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + scrollX, y: b.y + scrollY, w: b.width, h: b.height, r: b.right + scrollX, b: b.bottom + scrollY }; };
+                    const field = r(document.querySelector('.field'));
+                    const stops = [...document.querySelectorAll('.stop')].map(r);
+                    const texts = [...document.querySelectorAll('.field .days, .field h3, .field .what, .field .ck-t, .field .mark-t')].filter((e) => e.getClientRects().length && getComputedStyle(e).clipPath === 'none').map((e) => ({ t: e.textContent.trim().slice(0, 24), ...r(e) }));
+                    const dot = r(document.querySelector('.mark-dot')), label = r(document.querySelector('.mark-t'));
+                    const nodes = [...document.querySelectorAll('.ck')].map((e) => { const b = getComputedStyle(e, '::before'); const q = r(e); return { x: q.x, y: q.y, left: b.left }; });
+                    const label2 = [...document.querySelectorAll('.ck-t')].filter((e) => getComputedStyle(e).clipPath === 'none' || true).map((e) => r(e));
+                    return {
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth, field, stops, texts, dot, label, nodes, label2,
+                        camp: r(document.querySelector('#training-camp')), lead: r(document.querySelector('#team .prose')), teamH: r(document.querySelector('#team-h')),
+                        strip: r(document.querySelector('.camp-team')), cols: r(document.querySelector('.cols')), explore: r(document.querySelector('.camp-explore')),
+                        links: [...document.querySelectorAll('.camp-team a, .camp-explore a, .camp-skip a')].map((a) => { const q = r(a); return { t: a.textContent.trim(), w: q.w, h: q.h }; }),
+                        markText: document.querySelector('.mark-t').textContent,
+                    };
+                });
+                expect(m.scrollW, 'sideways scroll').toBeLessThanOrEqual(m.innerW);
+                expect(m.markText).toBe('YOU ARE HERE · DAY 1');
+                /* order on the page: the lead-in, the roadmap, the team strip, the heading of the offers, the offers */
+                expect(m.lead.b).toBeLessThanOrEqual(m.camp.y + 1);
+                expect(m.camp.b).toBeLessThanOrEqual(m.teamH.y + 1);
+                expect(m.teamH.b).toBeLessThanOrEqual(m.cols.y + 1);
+                expect(m.strip.b).toBeLessThanOrEqual(m.teamH.y);
+                expect(m.field.b, 'the link to the detailed phases is right after the route').toBeLessThanOrEqual(m.explore.y + 1);
+                expect(m.explore.b).toBeLessThanOrEqual(m.strip.y);
+                /* every word inside the field sits inside it: nothing is cut off by the rounded edge or the overflow */
+                for (const t of m.texts) {
+                    expect(t.x, t.t).toBeGreaterThanOrEqual(m.field.x);
+                    expect(t.r, t.t).toBeLessThanOrEqual(m.field.r + 0.5);
+                    expect(t.y, t.t).toBeGreaterThanOrEqual(m.field.y);
+                    expect(t.b, t.t).toBeLessThanOrEqual(m.field.b + 0.5);
+                }
+                /* the marker's label never touches another label or a phase's words */
+                const hit = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+                for (const t of m.texts.filter((x) => x.t !== 'YOU ARE HERE · DAY 1')) expect(hit(m.label, t), `marker label over "${t.t}"`).toBe(false);
+                expect(m.dot.w).toBeGreaterThanOrEqual(20);
+                if (w >= 960) {
+                    expect(new Set(m.stops.map((s) => Math.round(s.y))).size, 'four phases in one row').toBe(1);
+                    expect(m.stops.map((s) => Math.round(s.w))).toEqual(Array(4).fill(Math.round(m.stops[0].w)));
+                    expect(m.stops.every((s, i) => i === 0 || s.x >= m.stops[i - 1].r - 1)).toBe(true);
+                    expect(m.dot.y, 'the marker is on the route line').toBeGreaterThan(m.stops[0].y + 40);
+                } else {
+                    expect(m.stops.every((s, i) => i === 0 || s.y >= m.stops[i - 1].b - 1), 'phases stacked in order').toBe(true);
+                    expect(new Set(m.stops.map((s) => Math.round(s.x))).size, 'one column').toBe(1);
+                    expect(m.label.x, 'label beside the dot, not over it').toBeGreaterThan(m.dot.r);
+                }
+                /* touch targets and, on a phone, the three roles one above the next */
+                for (const a of m.links) expect(a.h, a.t).toBeGreaterThanOrEqual(44);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    test('the marker stays on Day 1 whatever the date, and the page stores and sends nothing about the visitor', async () => {
+        const sent = [];
+        for (const day of ['2027-01-05T12:00:00Z', '2027-02-04T12:00:00Z', '2027-04-06T12:00:00Z']) {     // Day 1, a month on, three months on
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+            page.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
+            try {
+                await page.clock.setFixedTime(new Date(day));
+                await page.goto(`${srv.origin}/`, { waitUntil: 'load' });
+                await page.locator('#training-camp').scrollIntoViewIfNeeded();
+                expect(await page.evaluate(() => new Date().toISOString().slice(0, 10)), 'the clock is set').toBe(day.slice(0, 10));
+                expect(await page.locator('.mark-t').innerText(), day).toBe('YOU ARE HERE · DAY 1');
+                expect(await page.locator('.mark-dot').count()).toBe(1);
+                expect(await page.evaluate(() => ({ ls: localStorage.length, ss: sessionStorage.length, cookie: document.cookie }))).toEqual({ ls: 0, ss: 0, cookie: '' });
+            } finally { await page.close(); }
+        }
+        expect(sent).toEqual([]);
+    });
+
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: the four phase cards have room: ${w >= 1000 ? 'two by two' : 'one above the next'}, text never shrunk to fit, every sign beside or under its tag, nothing spills`, async () => {
+            const page = await open('/', w, h);
+            try {
+                await page.evaluate(() => document.fonts.ready);
+                const m = await page.evaluate(() => {
+                    const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + scrollX, y: b.y + scrollY, w: b.width, h: b.height, r: b.right + scrollX, b: b.bottom + scrollY }; };
+                    const cards = [...document.querySelectorAll('.phase')].map((c) => ({ ...r(c), spill: c.scrollWidth - c.clientWidth, kids: [...c.querySelectorAll('.p-days, h3, .p-lead, .p-signs, .s-t, .tag, .p-close')].map((e) => ({ t: e.textContent.trim().slice(0, 28), ...r(e) })) }));
+                    const signs = [...document.querySelectorAll('.signs li')].map((li) => ({ tag: r(li.querySelector('.tag')), text: r(li.querySelector('.s-t')), tagText: li.querySelector('.tag').textContent }));
+                    const px = (sel) => [...document.querySelectorAll(sel)].map((e) => parseFloat(getComputedStyle(e).fontSize));
+                    const run = document.querySelector('.p-run');
+                    const note = document.querySelector('.camp-note');
+                    return {
+                        scrollW: document.documentElement.scrollWidth, innerW: innerWidth, cards, signs,
+                        fonts: { lead: px('.p-lead'), sign: px('.s-t'), tag: px('.tag'), note: px('.camp-note p:last-child'), key: px('.camp-key li span:last-child'), intro: px('.camp-intro') },
+                        runShown: getComputedStyle(run).display !== 'none', note: { ...r(note), shown: note.getClientRects().length > 0 },
+                        key: [...document.querySelectorAll('.camp-key li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
+                        detail: r(document.querySelector('#training-camp-detail')), field: r(document.querySelector('.field')), strip: r(document.querySelector('.camp-team')),
+                        offersEnd: r(document.querySelector('#complete-team') || document.querySelector('#team')).b, which: r(document.querySelector('#which')),
+                        tags: [...document.querySelectorAll('.signs .tag')].map((t) => t.innerText.trim()),
+                    };
+                });
+                expect(m.scrollW, 'sideways scroll').toBeLessThanOrEqual(m.innerW);
+                expect(m.cards).toHaveLength(4);
+                /* layout: two by two from 1000px, otherwise stacked; equal widths, in reading order, and the cards follow the route and precede the roles */
+                if (w >= 1000) {
+                    expect(Math.round(m.cards[0].y)).toBe(Math.round(m.cards[1].y));
+                    expect(Math.round(m.cards[2].y)).toBe(Math.round(m.cards[3].y));
+                    expect(m.cards[2].y).toBeGreaterThan(m.cards[0].b);
+                    expect(Math.round(m.cards[0].w)).toBe(Math.round(m.cards[1].w));
+                    expect(m.cards[1].x).toBeGreaterThan(m.cards[0].r - 1);
+                    expect(m.cards[0].w, 'room for the words').toBeGreaterThanOrEqual(440);
+                } else {
+                    expect(new Set(m.cards.map((c) => Math.round(c.x))).size, 'one column').toBe(1);
+                    expect(m.cards.every((c, i) => i === 0 || c.y >= m.cards[i - 1].b - 1)).toBe(true);
+                }
+                /* the cards come after the roadmap AND after every offer; the note closes them, and the decision help follows */
+                expect(m.cards[0].y).toBeGreaterThan(m.field.b);
+                expect(m.cards[0].y, 'the detailed phases are below the offers').toBeGreaterThan(m.offersEnd);
+                expect(m.cards[3].b).toBeLessThanOrEqual(m.note.y + 1);
+                expect(m.note.b).toBeLessThanOrEqual(m.which.y);
+                /* nothing is cut off or spills out of its card */
+                for (const c of m.cards) {
+                    expect(c.spill, 'card overflows sideways').toBeLessThanOrEqual(1);
+                    for (const k of c.kids) {
+                        expect(k.x, k.t).toBeGreaterThanOrEqual(c.x - 0.5); expect(k.r, k.t).toBeLessThanOrEqual(c.r + 0.5);
+                        expect(k.y, k.t).toBeGreaterThanOrEqual(c.y - 0.5); expect(k.b, k.t).toBeLessThanOrEqual(c.b + 0.5);
+                    }
+                }
+                /* the owner asked for room, not smaller type: the body words stay at 16px or more, on a 320px phone too */
+                for (const f of [...m.fonts.lead, ...m.fonts.sign, ...m.fonts.note, ...m.fonts.key, ...m.fonts.intro]) expect(f).toBeGreaterThanOrEqual(15);
+                for (const f of m.fonts.intro) expect(f).toBeGreaterThanOrEqual(16.5);
+                for (const f of [...m.fonts.lead, ...m.fonts.sign]) expect(f).toBeGreaterThanOrEqual(16.5);
+                for (const f of m.fonts.tag) expect(f).toBeGreaterThanOrEqual(13.5);
+                /* each sign: its tag beside its words from 600px, above them on a narrower phone, never overlapping */
+                expect(m.signs).toHaveLength(15);
+                for (const sg of m.signs) {
+                    if (w >= 600) { expect(sg.text.x, sg.tagText).toBeGreaterThanOrEqual(sg.tag.r); expect(Math.abs(sg.text.y - sg.tag.y), `${sg.tagText} baseline-aligned`).toBeLessThan(12); }
+                    else expect(sg.text.y, sg.tagText).toBeGreaterThanOrEqual(sg.tag.b - 1);
+                }
+                expect(m.tags.filter((t) => /^(Mindset|Physical|Both)$/i.test(t))).toHaveLength(15);   // the coach is in words, not only in colour
+                expect(m.runShown, 'the route runs on down the fourth card on desktop only').toBe(w >= 1000);
+                expect(m.note.shown).toBe(true);
+                expect(m.note.r).toBeLessThanOrEqual(m.innerW);
+                expect(m.key).toHaveLength(3);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    for (const [w, h] of SIZES) {
+        test(`${w}x${h}: after the hero's jump Skip to the offers is on the first screen or the next and reaches the offers, Explore the detailed phases reaches the phases below them, and the first purchase button is not pushed far down`, async () => {
+            const page = await open('/', w, h);
+            try {
+                await page.click('a[href="#team"]');
+                await page.waitForFunction(() => { const b = document.getElementById('team').getBoundingClientRect(); return Math.abs(b.top) < 140; }, null, { timeout: 5000 });
+                const first = await page.evaluate(() => { const b = document.querySelector('.camp-skip a').getBoundingClientRect(); return { top: b.top, h: b.height, vh: innerHeight }; });
+                expect(first.h, 'a tap target').toBeGreaterThanOrEqual(44);
+                expect(first.top, 'the skip link is below the jump').toBeGreaterThan(0);
+                expect(first.top, 'the skip link is within about a screen of where the jump lands (a 320x640 phone is the tightest case, at 1.19)').toBeLessThanOrEqual(first.vh * 1.25);
+                expect(await page.$$eval('.camp-skip a', (as) => as.map((x) => x.getAttribute('href')))).toEqual(['#team-h']);
+                expect(await page.$$eval('.camp-explore a', (as) => as.map((x) => x.getAttribute('href')))).toEqual(['#camp-detail-h']);
+                /* one tap each */
+                await page.locator('.camp-skip a').click();
+                await page.waitForFunction(() => { const r = document.getElementById('team-h').getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, null, { timeout: 5000 });
+                expect(new URL(page.url()).hash).toBe('#team-h');
+                await page.evaluate(() => document.querySelector('#training-camp').scrollIntoView({ behavior: 'instant' }));
+                await page.locator('.camp-explore a').click();
+                await page.waitForFunction(() => { const r = document.getElementById('camp-detail-h').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight * 0.5; }, null, { timeout: 5000 });
+                expect(new URL(page.url()).hash).toBe('#camp-detail-h');
+                const o = await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top + scrollY; const vw = innerWidth; return { h2: y('#camp-h'), skip: y('.camp-skip'), open: y('.camp-open'), field: y('.field'), explore: y('.camp-explore'), kicker: y('.camp-kicker'), offers: y('#team-h'), firstBuy: y('#bedroom-athlete .pbtn'), camp: y('#training-camp'), detail: y('#camp-detail-h'), which: y('#which'), vw }; });
+                expect(o.h2).toBeLessThan(o.skip); expect(o.skip).toBeLessThan(o.open);
+                expect(o.field).toBeLessThan(o.explore); expect(o.explore).toBeLessThan(o.kicker); expect(o.kicker).toBeLessThan(o.offers);
+                expect(o.offers).toBeLessThan(o.firstBuy); expect(o.firstBuy).toBeLessThan(o.detail); expect(o.detail).toBeLessThan(o.which);
+                /* reach: from the top of the roadmap to the first purchase button. Measured 2,662px at 390 and 2,994px at 320; with the phase cards between them it was 6,224px. */
+                if (w <= 430) expect(o.firstBuy - o.camp, 'the first purchase button is this far below the top of the roadmap').toBeLessThanOrEqual(3300);
+                expect(await page.locator('.phase .s-t').count()).toBe(15);
+                expect(page.foreign, 'a third-party request').toEqual([]);
+            } finally { await page.close(); }
+        }, 60_000);
+    }
+
+    test('the offers are one tap from the roadmap: each role links to its own offer, and each offer is there', async () => {
+        const page = await open('/', 390, 844);
+        try {
+            const roles = await page.$$eval('.camp-team li', (lis) => lis.map((li) => ({ text: li.innerText.replace(/\s+/g, ' ').trim(), href: li.querySelector('a').getAttribute('href') })));
+            expect(roles.map((r) => r.href)).toEqual(TEAM_ON ? ['#bedroom-athlete', '#blueprint', '#complete-team'] : ['#bedroom-athlete', '#blueprint']);
+            expect(roles[0].text).toMatch(/^BEDROOM ATHLETE \$29 Your mindset coach/i);
+            expect(roles[1].text).toMatch(/^THE BLUEPRINT \$99 Your physical training coach/i);
+            if (TEAM_ON) expect(roles[2].text).toMatch(/^THE COMPLETE COACHING TEAM \$109 Both coaches working toward the same philosophy You save \$19/i);
+            for (const href of roles.map((r) => r.href)) {
+                await page.click(`.camp-team a[href="${href}"]`);
+                await page.waitForFunction((id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return b.top < innerHeight * 0.6 && b.bottom > 0; }, href.slice(1), { timeout: 5000 });
+                expect(new URL(page.url()).hash).toBe(href);
+                await page.evaluate(() => document.querySelector('#training-camp').scrollIntoView({ behavior: 'instant' }));
+            }
+            expect(page.foreign, 'a third-party request').toEqual([]);
+            expect(page.errors).toEqual([]);
+        } finally { await page.close(); }
+    });
+
+    test('reduced motion stops the marker\'s pulse, and keyboard focus reaches the three role links in order', async () => {
+        const quiet = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+        const lively = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'no-preference' });
+        try {
+            await quiet.goto(`${srv.origin}/`, { waitUntil: 'load' }); await lively.goto(`${srv.origin}/`, { waitUntil: 'load' });
+            expect(await quiet.locator('.mark-dot').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+            expect(await lively.locator('.mark-dot').evaluate((e) => getComputedStyle(e).animationName)).toBe('camp-ping');
+            await quiet.locator('.camp-kicker').scrollIntoViewIfNeeded();
+            await quiet.locator('.camp-team a').first().focus();
+            const seen = [];
+            for (let i = 0; i < (TEAM_ON ? 3 : 2); i++) { seen.push(await quiet.evaluate(() => document.activeElement.getAttribute('href'))); await quiet.keyboard.press('Tab'); }
+            expect(seen).toEqual(TEAM_ON ? ['#bedroom-athlete', '#blueprint', '#complete-team'] : ['#bedroom-athlete', '#blueprint']);
+        } finally { await quiet.close(); await lively.close(); }
+    });
+});
+
 describe('/blueprint/ in the same design, with its screenshots and checkout', () => {
     for (const [w, h] of SIZES) {
         test(`${w}x${h}: the hero button, its screenshot and all four gallery screenshots load, the checkout button is offered, no sideways scroll`, async () => {
