@@ -218,6 +218,70 @@ p{text-wrap:pretty}
   .card-buy{padding:22px 28px 26px}
   .prod-close .pbtn{max-width:none}
 }
+.camp{--marker:#F97316;--chalk:rgba(245,247,250,.62);--yard:rgba(245,247,250,.07);--hash:rgba(245,247,250,.16);margin:clamp(44px,7vw,80px) 0 0;padding:clamp(36px,6vw,64px) 0 clamp(36px,6vw,56px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.team .camp h2{margin:0;font-size:clamp(30px,4.6vw,52px);max-width:20em}
+.camp-open{max-width:62ch;margin-top:clamp(18px,3vw,26px)}
+.camp-open p{margin:14px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.65}
+.camp-open p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(25px,3.4vw,38px);line-height:1.1;color:var(--fg);text-wrap:balance}
+.camp-open p:last-child{font-weight:700}
+.field{list-style:none;margin:clamp(28px,4vw,40px) 0 0;padding:0;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-card);
+  background:linear-gradient(180deg,rgba(245,247,250,.2) 0 3px,transparent 3px),radial-gradient(90% 40% at 0 0,rgba(249,115,22,.10),transparent 70%),var(--surface)}
+.field::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(180deg,var(--yard) 0 2px,transparent 2px 56px),repeating-linear-gradient(180deg,rgba(245,247,250,.02) 0 56px,transparent 56px 112px),repeating-linear-gradient(180deg,var(--hash) 0 1px,transparent 1px 14px) left/12px 100% no-repeat,repeating-linear-gradient(180deg,var(--hash) 0 1px,transparent 1px 14px) right/12px 100% no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,#000 0,#000 72px,rgba(0,0,0,.3) 84px,rgba(0,0,0,.3) calc(100% - 26px),#000 calc(100% - 14px));mask-image:linear-gradient(90deg,#000 0,#000 72px,rgba(0,0,0,.3) 84px,rgba(0,0,0,.3) calc(100% - 26px),#000 calc(100% - 14px))}
+.stop{position:relative;z-index:1;padding:28px 18px 0 76px}
+.stop::before{content:"";position:absolute;left:37px;top:0;bottom:0;border-left:3px dashed var(--chalk)}
+.stop .days{margin:0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.stop h3{margin:6px 0 0;font-size:clamp(27px,3.2vw,34px);line-height:1.02}
+.stop .what{margin:10px 0 0;font-size:16px;line-height:1.5;color:var(--fg-2);max-width:40ch}
+.ck{position:relative;display:flex;align-items:center;min-height:62px;margin:0}
+.ck::before{content:"";position:absolute;left:-50px;top:50%;width:22px;height:22px;margin-top:-11px;box-sizing:border-box;border:3px solid var(--chalk);border-radius:50%;background:var(--bg)}
+.ck-w{display:inline}
+.ck-t{font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;color:var(--fg)}
+.s1{padding-top:88px}
+.s1::before{top:36px}
+.mark{margin:0}
+.mark-dot{position:absolute;left:26px;top:25px;width:22px;height:22px;border-radius:50%;background:var(--marker);border:3px solid #FFE1CC;box-sizing:border-box;box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,.10);animation:camp-ping 2.6s ease-out infinite}
+.mark-t{position:absolute;left:76px;top:22px;display:inline-block;padding:7px 12px 6px;border-radius:999px;background:var(--marker);color:var(--bg);font-family:var(--display);font-weight:800;font-size:15px;line-height:1.1;letter-spacing:.08em;white-space:nowrap}
+.s4{padding-bottom:78px}
+.s4::after{content:"";position:absolute;left:30px;bottom:30px;width:14px;height:14px;border-right:3px solid var(--chalk);border-bottom:3px solid var(--chalk);transform:rotate(45deg)}
+.s4 .days{color:var(--marker)}
+@keyframes camp-ping{0%{box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,.10)}70%{box-shadow:0 0 0 9px rgba(249,115,22,.14),0 0 0 20px rgba(249,115,22,0)}100%{box-shadow:0 0 0 6px rgba(249,115,22,.24),0 0 0 13px rgba(249,115,22,0)}}
+.camp-kicker{margin:clamp(34px,5vw,48px) 0 0;font-family:var(--display);font-weight:700;font-size:15px;line-height:1.2;letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
+.camp-team{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.camp-team>li{--accent:var(--training);--accent-text:var(--training-text);display:flex;flex-direction:column;gap:4px;padding:16px 18px 6px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:var(--r-card)}
+.camp-team>li.mindset{--accent:var(--mindset);--accent-text:var(--mindset-text)}
+.camp-team>li.both{--accent:var(--fg-2);--accent-text:var(--fg)}
+.camp-team .ct-name{margin:0;font-family:var(--display);font-weight:800;font-size:clamp(22px,2.4vw,27px);line-height:1.1;text-transform:uppercase;color:var(--fg)}
+.camp-team .ct-name span{color:var(--fg-2);font-weight:700}
+.camp-team .ct-role{margin:0;font-size:17px;line-height:1.4;color:var(--fg)}
+.camp-team .ct-save{margin:0;font-size:15px;line-height:1.4;color:var(--fg-2)}
+.camp-team a{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:auto;align-self:flex-start;color:var(--accent-text);font-weight:700;text-decoration:none}
+.camp-team a:hover{text-decoration:underline;text-underline-offset:4px}
+.camp-evolve{max-width:62ch;margin:clamp(28px,4vw,40px) 0 0;padding:4px 0 4px clamp(18px,3vw,26px);border-left:4px solid var(--marker)}
+.camp-evolve p{margin:10px 0 0;font-size:clamp(17px,1.6vw,19px);line-height:1.6;color:var(--fg-2)}
+.camp-evolve p:first-child{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(22px,2.6vw,28px);line-height:1.15;color:var(--fg)}
+@media (min-width:860px){.camp-team.n2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1080px){.camp-team.n3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:960px){
+  .field{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    background:linear-gradient(90deg,rgba(245,247,250,.2) 0 3px,transparent 3px),radial-gradient(40% 90% at 0 0,rgba(249,115,22,.10),transparent 70%),var(--surface)}
+  .field::before{background:repeating-linear-gradient(90deg,var(--yard) 0 2px,transparent 2px 12.5%),repeating-linear-gradient(90deg,rgba(245,247,250,.02) 0 12.5%,transparent 12.5% 25%),repeating-linear-gradient(90deg,var(--hash) 0 1px,transparent 1px 2.5%) top/100% 12px no-repeat,repeating-linear-gradient(90deg,var(--hash) 0 1px,transparent 1px 2.5%) bottom/100% 12px no-repeat;
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 112px,rgba(0,0,0,.3) 132px,rgba(0,0,0,.3) calc(100% - 22px),#000 calc(100% - 12px));mask-image:linear-gradient(180deg,#000 0,#000 112px,rgba(0,0,0,.3) 132px,rgba(0,0,0,.3) calc(100% - 22px),#000 calc(100% - 12px))}
+  .stop{padding:100px 24px 34px}
+  .stop::before{left:0;right:0;top:63px;bottom:auto;height:0;border-left:0;border-top:3px dashed var(--chalk)}
+  .s1{padding-top:100px}
+  .s1::before{left:39px;top:63px}
+  .ck{position:absolute;z-index:2;top:63px;right:0;width:0;height:0;min-height:0;display:block}
+  .ck::before{left:-11px;top:-11px;margin:0}
+  .ck-t{position:absolute;bottom:21px;left:0;transform:translateX(-50%);white-space:nowrap}
+  .ck-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .mark-dot{left:28px;top:52px}
+  .mark-t{left:22px;top:12px}
+  .mark-t::after{content:"";position:absolute;left:20px;top:100%;border:7px solid transparent;border-top-color:var(--marker);border-bottom:0}
+  .s4{padding-bottom:34px}
+  .s4::after{left:auto;right:18px;bottom:auto;top:56px;width:15px;height:15px;border-bottom:0;border-top:3px solid var(--chalk);border-right:3px solid var(--chalk)}
+}
 .bundle{overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
 .bundle::before{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--mindset) 50%,var(--training) 50%)}
 .bundle .card-label{color:var(--fg-2)}
@@ -392,6 +456,63 @@ p{text-wrap:pretty}
         <p>Whether you're struggling with premature ejaculation, erectile dysfunction, weak erections or you're already performing well and want to maintain it, I want to challenge how you see yourself.</p>
         <p>And just like the greats, you don't have to figure everything out on your own.</p>
       </div>
+      <section class="camp" id="training-camp" aria-labelledby="camp-h">
+        <h2 id="camp-h">The First 90: Bedroom Athlete Training Camp</h2>
+        <div class="camp-open">
+          <p>Welcome to Day 1 of Training Camp.</p>
+          <p>You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.</p>
+          <p>Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose.</p>
+        </div>
+        <ol class="field" aria-label="The First 90 roadmap">
+        <li class="stop s1">
+          <p class="mark"><span class="mark-dot" aria-hidden="true"></span><span class="mark-t">YOU ARE HERE · DAY 1</span></p>
+          <p class="days">Days 1–30</p>
+          <h3>Establish Your Foundation</h3>
+          <p class="what">Adjust to new habits, develop awareness and learn the fundamentals. This may be the most challenging phase.</p>
+          <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 30</span></p>
+        </li>
+        <li class="stop s2">
+          <p class="days">Days 31–60</p>
+          <h3>Find Your Rhythm</h3>
+          <p class="what">Become more consistent and comfortable with intentional preparation.</p>
+          <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 60</span></p>
+        </li>
+        <li class="stop s3">
+          <p class="days">Days 61–90</p>
+          <h3>Build Your Game</h3>
+          <p class="what">Recognize your personal progress, refine your habits and develop greater independence.</p>
+          <p class="ck"><span class="ck-t"><span class="ck-w">Checkpoint · </span>Day 90</span></p>
+        </li>
+        <li class="stop s4">
+          <p class="days">Beyond Day 90</p>
+          <h3>Stay Game Ready</h3>
+          <p class="what">Continue developing and maintaining what you've worked toward.</p>
+        </li>
+        </ol>
+        <p class="camp-kicker" id="camp-team-h">Your coaching team</p>
+        <ul class="camp-team n3" aria-labelledby="camp-team-h">
+          <li class="mindset">
+            <p class="ct-name">Bedroom Athlete <span>$29</span></p>
+            <p class="ct-role">Your mindset coach</p>
+            <a href="#bedroom-athlete"><span aria-hidden="true">→</span> See Bedroom Athlete</a>
+          </li>
+          <li class="training">
+            <p class="ct-name">The Blueprint <span>$99</span></p>
+            <p class="ct-role">Your physical training coach</p>
+            <a href="#blueprint"><span aria-hidden="true">→</span> See The Blueprint</a>
+          </li>
+          <li class="both">
+            <p class="ct-name">The Complete Coaching Team <span>$109</span></p>
+            <p class="ct-role">Both coaches working toward the same philosophy</p>
+            <p class="ct-save">You save $19 over buying them separately</p>
+            <a href="#complete-team"><span aria-hidden="true">→</span> See the Complete Coaching Team</a>
+          </li>
+        </ul>
+        <div class="camp-evolve">
+          <p>Your training doesn't stand still, and neither do we.</p>
+          <p>As your coach, I'm continually looking for ways to improve how you learn, train and understand your progress. Your one-time purchase includes future updates.</p>
+        </div>
+      </section>
       <h2 id="team-h">Meet your coaching team.</h2>
       <nav class="pnav" aria-label="Go to a product">
         <a class="mindset" href="#bedroom-athlete"><span>01 · Your mindset coach</span><b>Bedroom Athlete</b></a>

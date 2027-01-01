@@ -57,6 +57,32 @@
       "Whether you're struggling with premature ejaculation, erectile dysfunction, weak erections or you're already performing well and want to maintain it, I want to challenge how you see yourself.",
       "And just like the greats, you don't have to figure everything out on your own."
     ],
+    "trainingCamp": {
+      "heading": "The First 90: Bedroom Athlete Training Camp",
+      "opening": [
+        "Welcome to Day 1 of Training Camp.",
+        "You've spent enough time searching for ways to improve your performance in the bedroom. Now it's time to start applying what you've learned.",
+        "Give yourself 90 intentional days. Choose your coaching team and start preparing with purpose."
+      ],
+      "routeLabel": "The First 90 roadmap",
+      "marker": "YOU ARE HERE · DAY 1",
+      "phases": [
+        { "days": "Days 1–30", "title": "Establish Your Foundation", "text": "Adjust to new habits, develop awareness and learn the fundamentals. This may be the most challenging phase.", "checkpoint": "Day 30" },
+        { "days": "Days 31–60", "title": "Find Your Rhythm", "text": "Become more consistent and comfortable with intentional preparation.", "checkpoint": "Day 60" },
+        { "days": "Days 61–90", "title": "Build Your Game", "text": "Recognize your personal progress, refine your habits and develop greater independence.", "checkpoint": "Day 90" },
+        { "days": "Beyond Day 90", "title": "Stay Game Ready", "text": "Continue developing and maintaining what you've worked toward." }
+      ],
+      "teamLabel": "Your coaching team",
+      "team": [
+        { "product": "bedroom-athlete", "role": "Your mindset coach" },
+        { "product": "blueprint", "role": "Your physical training coach" },
+        { "bundle": true, "role": "Both coaches working toward the same philosophy" }
+      ],
+      "evolve": [
+        "Your training doesn't stand still, and neither do we.",
+        "As your coach, I'm continually looking for ways to improve how you learn, train and understand your progress. Your one-time purchase includes future updates."
+      ]
+    },
     "teamHeading": "Meet your coaching team.",
     "decideHeading": "Which coach do you need first?",
     "decide": [
