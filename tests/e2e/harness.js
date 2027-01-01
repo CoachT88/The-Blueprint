@@ -536,7 +536,8 @@ export const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCA
  */
 export async function openApp(opts = {}) {
     const { row = null, hangRead = false, rejectColumns = [], files = [], acceptDialogs = true,
-            clock = null, timezoneId = null, entry = '/app/index.html' } = opts;
+            clock = null, timezoneId = null, entry = '/app/index.html',
+            userAgent = null, initScripts = [] } = opts;
     const srv = await startServer();
     const browser = await chromium.launch(launchOptions());
     /* Phase 2B.3.5. `timezoneId` belongs to the context and `clock` has to be
@@ -545,7 +546,13 @@ export async function openApp(opts = {}) {
        the clock control in this suite: Playwright's own API, used by the few
        tests that genuinely need an hour or a timezone, not a general
        injection facility. */
-    const page = await browser.newPage(timezoneId ? { viewport: VIEWPORT, timezoneId } : { viewport: VIEWPORT });
+    /* `userAgent` makes the context a touch phone with that browser's UA, for the suites that
+       branch on the browser (Home Screen guidance). `initScripts` run before the first
+       navigation, which is the only moment a platform signal such as display-mode can be set. */
+    const ctx = timezoneId ? { viewport: VIEWPORT, timezoneId } : { viewport: VIEWPORT };
+    if (userAgent) Object.assign(ctx, { userAgent, hasTouch: true, isMobile: true });
+    const page = await browser.newPage(ctx);
+    for (const script of initScripts) await page.addInitScript(script);
     /* setFixedTime, deliberately, not install(). install() replaces the timer
        queue as well, so the app's own setTimeout work would never run and the
        page would come up half-wired. setFixedTime only pins what the clock

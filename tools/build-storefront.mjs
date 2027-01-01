@@ -30,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ORIGIN = 'https://theblueprint.site';
+/** Beside every purchase button, on the storefront, on /blueprint/ and (as the same words) in Bedroom Athlete. Both products open in the browser: nothing is downloaded. */
+export const ACCESS_NOTE = 'No downloads required. Access your products directly through your browser and add them to your Home Screen for one-tap access. Available on iPhone and Android.';
 /** An average is not shown until there are enough reviews for it to mean something. */
 export const AGGREGATE_MIN = 5;
 
@@ -348,6 +350,8 @@ p{text-wrap:pretty}
 .price-lines span{display:block}
 .pbtn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 20px;border-radius:var(--r-btn);background:var(--accent);color:var(--on-accent);font-weight:700;font-size:18px;line-height:1.2;text-align:center;text-decoration:none}
 .pbtn:hover{background:var(--accent-hover)}
+.access-note{margin:0;font-size:14px;line-height:1.45;color:var(--fg-2);text-align:center}
+.prod-close .access-note{max-width:420px}
 .prod-text{margin-top:clamp(10px,2vw,18px)}
 .prod-text p{font-size:clamp(17px,1.25vw,18px)}
 .prod-media{display:flex;justify-content:center;align-items:flex-start;gap:14px;height:clamp(250px,72vw,340px);overflow:hidden;margin:30px 0 0;padding:20px 16px 0;border:1px solid var(--line);border-radius:var(--r-card);background:radial-gradient(70% 90% at 50% 100%,var(--glow),transparent 72%),var(--surface)}
@@ -464,6 +468,7 @@ ${team.includes.map((i) => `              <li class="${escAttr(i.product.accent)
             <p class="bundle-price"><s><span class="sr">Bought separately: </span>${esc(team.separately)}</s> <b>${esc(team.price)}</b> <span>You save ${esc(team.saving)} over buying them separately</span></p>
             <p class="bundle-note">${esc(team.terms)}</p>
 ${buy}
+            <p class="bundle-note">${esc(ACCESS_NOTE)}</p>
             <ol class="bundle-steps" aria-label="How it unlocks">
 ${team.steps.map((s) => `              <li>${esc(s)}</li>`).join('\n')}
             </ol>
@@ -591,6 +596,7 @@ function productHtml(p) {
             <div class="card-buy">
               <p class="price"><b>${esc(p.price)}</b><span class="price-lines">${p.priceLines.map((l) => `<span>${esc(l)}</span>`).join(' ')}</span></p>
               ${button}
+              <p class="access-note">${esc(ACCESS_NOTE)}</p>
             </div>
           </div>
           <div class="prod-body">
@@ -604,6 +610,7 @@ ${media}
 ${paras(p.closingLines, '              ')}
               <p class="prod-price"><b>${esc(p.price)}</b>${esc(p.priceTerms)}</p>
               ${button}
+              <p class="access-note">${esc(ACCESS_NOTE)}</p>
             </div>
           </div>
         </article>`;
