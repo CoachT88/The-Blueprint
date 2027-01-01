@@ -327,7 +327,7 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                     const note = document.querySelector('.camp-note');
                     return {
                         scrollW: document.documentElement.scrollWidth, innerW: innerWidth, cards, signs,
-                        fonts: { lead: px('.p-lead'), sign: px('.s-t'), tag: px('.tag'), note: px('.camp-note p:last-child'), key: px('.camp-key li span:last-child') },
+                        fonts: { lead: px('.p-lead'), sign: px('.s-t'), tag: px('.tag'), note: px('.camp-note p:last-child'), key: px('.camp-key li span:last-child'), intro: px('.camp-intro') },
                         runShown: getComputedStyle(run).display !== 'none', note: { ...r(note), shown: note.getClientRects().length > 0 },
                         key: [...document.querySelectorAll('.camp-key li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
                         detail: r(document.querySelector('.camp-detail')), field: r(document.querySelector('.field')), strip: r(document.querySelector('.camp-team')),
@@ -360,7 +360,8 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                     }
                 }
                 /* the owner asked for room, not smaller type: the body words stay at 16px or more, on a 320px phone too */
-                for (const f of [...m.fonts.lead, ...m.fonts.sign, ...m.fonts.note, ...m.fonts.key]) expect(f).toBeGreaterThanOrEqual(15);
+                for (const f of [...m.fonts.lead, ...m.fonts.sign, ...m.fonts.note, ...m.fonts.key, ...m.fonts.intro]) expect(f).toBeGreaterThanOrEqual(15);
+                for (const f of m.fonts.intro) expect(f).toBeGreaterThanOrEqual(16.5);
                 for (const f of [...m.fonts.lead, ...m.fonts.sign]) expect(f).toBeGreaterThanOrEqual(16.5);
                 for (const f of m.fonts.tag) expect(f).toBeGreaterThanOrEqual(13.5);
                 /* each sign: its tag beside its words from 600px, above them on a narrower phone, never overlapping */

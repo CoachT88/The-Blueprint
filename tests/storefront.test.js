@@ -441,7 +441,7 @@ describe('the Complete Coaching Team: the switch, and the way back', () => {
         /* The sha256 of each file on main before the offer was built. A later change that means to alter one of these
            files (the storefront itself, say) updates its hash here, in the same commit, on purpose. */
         const main = {
-            'index.html': 'bbf3068912dd4b508a229fdb3dbd1eebb396bfe78c0d8145a75eb55f32bf7b70',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, with each phase's signs of progress, on the page whether or not the $109 offer is on
+            'index.html': 'b03c04099310a5ec5ef2c6d440338986dd3a2acc315908edf2614e3e263f01bc',   // moved on purpose again: The First 90 Training Camp roadmap (#training-camp) in the team section, with each phase's signs of progress, on the page whether or not the $109 offer is on
             'blueprint/index.html': '633d1e06e0f2a6f65878ce1424b4282d21a09d6c777e4a73a8dc17a53d8d3538',   // moved on purpose twice: the checkout script forgets a failed Stripe load (retry fix); then the same ACCESS_NOTE beside the buy button
             'sitemap.xml': 'b1265fba0792a0fc564abbc04738dfb9da042327dfb695e9ec47f8811764c4af',
         };
@@ -913,10 +913,10 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         ['Better hip mobility, and possibly more comfortable movement during sex.', 'body'],
         ['Noticing less unnecessary pelvic tension.', 'body'],
         ['Greater awareness of your breathing and arousal.', 'both'],
-        ['An easier time relaxing your body and calming your mind.', 'both'],
+        ['An easier time relaxing your body and calming your mind.', 'body'],
         ['Training gradually becoming a natural part of your day.', 'mind'],
         ['Firmer or more consistent erections, for some men.', 'body'],
-        ['Better breathing and physical coordination during sex.', 'body'],
+        ['Better breathing and more physical ease during sex.', 'body'],
         ["Greater awareness of when you're approaching the point of no return.", 'both'],
         ['An improved ability to slow down, relax and regain control.', 'both'],
         ['More consistency in your daily training habits.', 'mind'],
@@ -924,7 +924,7 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
         ['Greater ejaculatory control, which may help some men last longer.', 'both'],
         ['More confidence in your erections.', 'mind'],
         ['Less performance anxiety and a greater ability to stay present.', 'mind'],
-        ['A better understanding of when your body needs training, relaxation or recovery.', 'both'],
+        ['A better understanding of when your body needs training, relaxation or recovery.', 'body'],
     ];
     const cardOf = (n) => camp.match(new RegExp(`<li class="phase ph${n}">[\\s\\S]*?</li>\\s*(?=<li class="phase|</ol>)`))[0];
 
@@ -941,6 +941,7 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
             'Days 61–90', 'Build Your Game', 'See how your preparation is carrying over into the bedroom.', 'Day 90',
             'Beyond Day 90', 'Stay Game Ready', 'Training Camp is the beginning, not the finish line.',
             'Inside each phase',
+            "Signs of progress may appear earlier or later than the phase where they're listed.",
             'Mindset', 'Bedroom Athlete, your mindset coach.', 'Physical', 'The Blueprint, your physical training coach.',
             'Mind and body together. Each coach covers their own side; the Complete Coaching Team brings both together.',
             'Days 1–30', 'Establish Your Foundation',
@@ -1024,6 +1025,10 @@ describe('The First 90: Bedroom Athlete Training Camp, the public roadmap before
     });
     test('the signs are possible indicators, not outcomes or deadlines: hedged where the research is thin, with the note on variation and professional evaluation', () => {
         expect(campText.match(/Possible signs of progress to look for/g)).toHaveLength(3);
+        /* Said once, before the cards, in plain words: a sign can come before or after the phase it is listed under. */
+        expect(campText.match(/earlier or later than the phase/g)).toHaveLength(1);
+        expect(camp.indexOf('earlier or later than the phase')).toBeGreaterThan(camp.indexOf('id="camp-detail-h"'));
+        expect(camp.indexOf('earlier or later than the phase')).toBeLessThan(camp.indexOf('class="camp-key"'));
         /* Erections and ejaculation are the two claims with the thinnest, most mixed evidence: each carries its hedge at the point of the claim. */
         expect(campText).toContain('Firmer or more consistent erections, for some men.');
         expect(campText).toContain('Greater ejaculatory control, which may help some men last longer.');

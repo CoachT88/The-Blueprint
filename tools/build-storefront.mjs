@@ -458,7 +458,8 @@ const CAMP_CSS = `
 .camp-skip a:hover{color:var(--fg)}
 .camp-detail{margin:clamp(40px,6vw,60px) 0 0}
 .camp-sub{font-size:clamp(26px,3.4vw,36px);line-height:1.05}
-.camp-key{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.camp-intro{margin:12px 0 0;max-width:62ch;font-size:clamp(17px,1.6vw,19px);line-height:1.55;color:var(--fg)}
+.camp-key{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 .camp-key li{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:1.45;color:var(--fg-2)}
 .camp-key .tag{flex:none;min-width:84px}
 .phases{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -517,7 +518,7 @@ const CAMP_CSS = `
 
 /** The roadmap, the three offers' roles, and the word on updates. Its words are brand.trainingCamp. */
 export function trainingCampHtml(camp, products, team) {
-  for (const k of ['heading', 'opening', 'routeLabel', 'marker', 'skip', 'phases', 'detailLabel', 'signsLabel', 'tags', 'key', 'note', 'teamLabel', 'team', 'evolve']) if (!camp[k]) throw new Error(`brand.trainingCamp.${k} is missing`);
+  for (const k of ['heading', 'opening', 'routeLabel', 'marker', 'skip', 'phases', 'detailLabel', 'detailIntro', 'signsLabel', 'tags', 'key', 'note', 'teamLabel', 'team', 'evolve']) if (!camp[k]) throw new Error(`brand.trainingCamp.${k} is missing`);
   const last = camp.phases.length - 1;
   camp.phases.forEach((ph, i) => {
     for (const k of ['days', 'title', 'text', 'lead']) if (!ph[k]) throw new Error(`trainingCamp phase ${i + 1}: ${k} is missing`);
@@ -569,6 +570,7 @@ ${stops}
         </ol>
         <div class="camp-detail">
           <h3 class="camp-sub" id="camp-detail-h">${esc(camp.detailLabel)}</h3>
+          <p class="camp-intro">${esc(camp.detailIntro)}</p>
           <ul class="camp-key" aria-label="What the tags mean">
 ${key}
           </ul>

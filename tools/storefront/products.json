@@ -76,7 +76,7 @@
             { "tag": "body", "text": "Better hip mobility, and possibly more comfortable movement during sex." },
             { "tag": "body", "text": "Noticing less unnecessary pelvic tension." },
             { "tag": "both", "text": "Greater awareness of your breathing and arousal." },
-            { "tag": "both", "text": "An easier time relaxing your body and calming your mind." },
+            { "tag": "body", "text": "An easier time relaxing your body and calming your mind." },
             { "tag": "mind", "text": "Training gradually becoming a natural part of your day." }
           ],
           "close": "The goal of your first 30 days is progress, not perfection."
@@ -87,7 +87,7 @@
           "lead": "Your preparation is becoming more familiar. You're learning how your body responds to different habits, how to manage physical tension and how to recognize rising arousal before it becomes difficult to control.",
           "signs": [
             { "tag": "body", "text": "Firmer or more consistent erections, for some men." },
-            { "tag": "body", "text": "Better breathing and physical coordination during sex." },
+            { "tag": "body", "text": "Better breathing and more physical ease during sex." },
             { "tag": "both", "text": "Greater awareness of when you're approaching the point of no return." },
             { "tag": "both", "text": "An improved ability to slow down, relax and regain control." },
             { "tag": "mind", "text": "More consistency in your daily training habits." }
@@ -102,7 +102,7 @@
             { "tag": "both", "text": "Greater ejaculatory control, which may help some men last longer." },
             { "tag": "mind", "text": "More confidence in your erections." },
             { "tag": "mind", "text": "Less performance anxiety and a greater ability to stay present." },
-            { "tag": "both", "text": "A better understanding of when your body needs training, relaxation or recovery." }
+            { "tag": "body", "text": "A better understanding of when your body needs training, relaxation or recovery." }
           ]
         },
         {
@@ -113,6 +113,7 @@
         }
       ],
       "detailLabel": "Inside each phase",
+      "detailIntro": "Signs of progress may appear earlier or later than the phase where they're listed.",
       "signsLabel": "Possible signs of progress to look for",
       "tags": {
         "mind": "Mindset",
