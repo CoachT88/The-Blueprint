@@ -76,9 +76,13 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # The suite gets its own budget, so slow setup can never eat it and a
-      # genuinely hanging test is still cut promptly. It runs in about 630s on
-      # a runner, so 20 minutes is roughly double, which is a real ceiling
-      # rather than a number chosen to make a red run go green.
+      # genuinely hanging test is still cut promptly. It has grown with the
+      # test count (89 files, about 1,900 tests) and now runs in 1127s to 1203s
+      # on a runner, which is why a 20-minute cap cancelled a run whose every
+      # test had passed (PR #242, 1203s). 30 minutes is about 1.5 times the
+      # measured run: a real ceiling that still cuts a hanging test, and it
+      # fits inside the 35-minute job budget above. No test is removed,
+      # skipped or weakened by this change.
       - name: Run browser suites
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: npm run test:e2e
