@@ -256,8 +256,8 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                     return {
                         scrollW: document.documentElement.scrollWidth, innerW: innerWidth, field, stops, texts, dot, label, nodes, label2,
                         camp: r(document.querySelector('#training-camp')), lead: r(document.querySelector('#team .prose')), teamH: r(document.querySelector('#team-h')),
-                        strip: r(document.querySelector('.camp-team')), cols: r(document.querySelector('.cols')),
-                        links: [...document.querySelectorAll('.camp-team a')].map((a) => { const q = r(a); return { t: a.textContent.trim(), w: q.w, h: q.h }; }),
+                        strip: r(document.querySelector('.camp-team')), cols: r(document.querySelector('.cols')), explore: r(document.querySelector('.camp-explore')),
+                        links: [...document.querySelectorAll('.camp-team a, .camp-explore a, .camp-skip a')].map((a) => { const q = r(a); return { t: a.textContent.trim(), w: q.w, h: q.h }; }),
                         markText: document.querySelector('.mark-t').textContent,
                     };
                 });
@@ -268,6 +268,8 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                 expect(m.camp.b).toBeLessThanOrEqual(m.teamH.y + 1);
                 expect(m.teamH.b).toBeLessThanOrEqual(m.cols.y + 1);
                 expect(m.strip.b).toBeLessThanOrEqual(m.teamH.y);
+                expect(m.field.b, 'the link to the detailed phases is right after the route').toBeLessThanOrEqual(m.explore.y + 1);
+                expect(m.explore.b).toBeLessThanOrEqual(m.strip.y);
                 /* every word inside the field sits inside it: nothing is cut off by the rounded edge or the overflow */
                 for (const t of m.texts) {
                     expect(t.x, t.t).toBeGreaterThanOrEqual(m.field.x);
@@ -320,7 +322,7 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                 await page.evaluate(() => document.fonts.ready);
                 const m = await page.evaluate(() => {
                     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + scrollX, y: b.y + scrollY, w: b.width, h: b.height, r: b.right + scrollX, b: b.bottom + scrollY }; };
-                    const cards = [...document.querySelectorAll('.phase')].map((c) => ({ ...r(c), spill: c.scrollWidth - c.clientWidth, kids: [...c.querySelectorAll('.p-days, h4, .p-lead, .p-signs, .s-t, .tag, .p-close')].map((e) => ({ t: e.textContent.trim().slice(0, 28), ...r(e) })) }));
+                    const cards = [...document.querySelectorAll('.phase')].map((c) => ({ ...r(c), spill: c.scrollWidth - c.clientWidth, kids: [...c.querySelectorAll('.p-days, h3, .p-lead, .p-signs, .s-t, .tag, .p-close')].map((e) => ({ t: e.textContent.trim().slice(0, 28), ...r(e) })) }));
                     const signs = [...document.querySelectorAll('.signs li')].map((li) => ({ tag: r(li.querySelector('.tag')), text: r(li.querySelector('.s-t')), tagText: li.querySelector('.tag').textContent }));
                     const px = (sel) => [...document.querySelectorAll(sel)].map((e) => parseFloat(getComputedStyle(e).fontSize));
                     const run = document.querySelector('.p-run');
@@ -330,7 +332,8 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                         fonts: { lead: px('.p-lead'), sign: px('.s-t'), tag: px('.tag'), note: px('.camp-note p:last-child'), key: px('.camp-key li span:last-child'), intro: px('.camp-intro') },
                         runShown: getComputedStyle(run).display !== 'none', note: { ...r(note), shown: note.getClientRects().length > 0 },
                         key: [...document.querySelectorAll('.camp-key li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()),
-                        detail: r(document.querySelector('.camp-detail')), field: r(document.querySelector('.field')), strip: r(document.querySelector('.camp-team')),
+                        detail: r(document.querySelector('#training-camp-detail')), field: r(document.querySelector('.field')), strip: r(document.querySelector('.camp-team')),
+                        offersEnd: r(document.querySelector('#complete-team') || document.querySelector('#team')).b, which: r(document.querySelector('#which')),
                         tags: [...document.querySelectorAll('.signs .tag')].map((t) => t.innerText.trim()),
                     };
                 });
@@ -348,9 +351,11 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                     expect(new Set(m.cards.map((c) => Math.round(c.x))).size, 'one column').toBe(1);
                     expect(m.cards.every((c, i) => i === 0 || c.y >= m.cards[i - 1].b - 1)).toBe(true);
                 }
+                /* the cards come after the roadmap AND after every offer; the note closes them, and the decision help follows */
                 expect(m.cards[0].y).toBeGreaterThan(m.field.b);
+                expect(m.cards[0].y, 'the detailed phases are below the offers').toBeGreaterThan(m.offersEnd);
                 expect(m.cards[3].b).toBeLessThanOrEqual(m.note.y + 1);
-                expect(m.note.b).toBeLessThanOrEqual(m.strip.y);
+                expect(m.note.b).toBeLessThanOrEqual(m.which.y);
                 /* nothing is cut off or spills out of its card */
                 for (const c of m.cards) {
                     expect(c.spill, 'card overflows sideways').toBeLessThanOrEqual(1);
@@ -380,7 +385,7 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
     }
 
     for (const [w, h] of SIZES) {
-        test(`${w}x${h}: after the hero's jump the skip link is on the first screen or the next, one tap reaches the offers, and the phase cards have their own skip link`, async () => {
+        test(`${w}x${h}: after the hero's jump Skip to the offers is on the first screen or the next and reaches the offers, Explore the detailed phases reaches the phases below them, and the first purchase button is not pushed far down`, async () => {
             const page = await open('/', w, h);
             try {
                 await page.click('a[href="#team"]');
@@ -389,17 +394,22 @@ describe('The First 90 roadmap on /, from a 320px phone to a 1440px desktop', ()
                 expect(first.h, 'a tap target').toBeGreaterThanOrEqual(44);
                 expect(first.top, 'the skip link is below the jump').toBeGreaterThan(0);
                 expect(first.top, 'the skip link is within about a screen of where the jump lands (a 320x640 phone is the tightest case, at 1.19)').toBeLessThanOrEqual(first.vh * 1.25);
-                const [a, b] = await page.$$eval('.camp-skip a', (as) => as.map((x) => x.getAttribute('href')));
-                expect([a, b]).toEqual(['#team-h', '#team-h']);
-                for (const i of [0, 1]) {
-                    await page.evaluate(() => document.querySelector('#training-camp').scrollIntoView({ behavior: 'instant' }));
-                    await page.locator('.camp-skip a').nth(i).click();
-                    await page.waitForFunction(() => { const r = document.getElementById('team-h').getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, null, { timeout: 5000 });
-                    expect(new URL(page.url()).hash).toBe('#team-h');
-                }
-                const order = await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top + scrollY; const s2 = document.querySelectorAll('.camp-skip')[1].getBoundingClientRect().top + scrollY; return { h2: y('#camp-h'), s1: y('.camp-skip'), open: y('.camp-open'), intro: y('.camp-intro'), s2, key: y('.camp-key'), cards: y('.phases') }; });
-                expect(order.h2).toBeLessThan(order.s1); expect(order.s1).toBeLessThan(order.open);
-                expect(order.intro).toBeLessThan(order.s2); expect(order.s2).toBeLessThan(order.key);
+                expect(await page.$$eval('.camp-skip a', (as) => as.map((x) => x.getAttribute('href')))).toEqual(['#team-h']);
+                expect(await page.$$eval('.camp-explore a', (as) => as.map((x) => x.getAttribute('href')))).toEqual(['#camp-detail-h']);
+                /* one tap each */
+                await page.locator('.camp-skip a').click();
+                await page.waitForFunction(() => { const r = document.getElementById('team-h').getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, null, { timeout: 5000 });
+                expect(new URL(page.url()).hash).toBe('#team-h');
+                await page.evaluate(() => document.querySelector('#training-camp').scrollIntoView({ behavior: 'instant' }));
+                await page.locator('.camp-explore a').click();
+                await page.waitForFunction(() => { const r = document.getElementById('camp-detail-h').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight * 0.5; }, null, { timeout: 5000 });
+                expect(new URL(page.url()).hash).toBe('#camp-detail-h');
+                const o = await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top + scrollY; const vw = innerWidth; return { h2: y('#camp-h'), skip: y('.camp-skip'), open: y('.camp-open'), field: y('.field'), explore: y('.camp-explore'), kicker: y('.camp-kicker'), offers: y('#team-h'), firstBuy: y('#bedroom-athlete .pbtn'), camp: y('#training-camp'), detail: y('#camp-detail-h'), which: y('#which'), vw }; });
+                expect(o.h2).toBeLessThan(o.skip); expect(o.skip).toBeLessThan(o.open);
+                expect(o.field).toBeLessThan(o.explore); expect(o.explore).toBeLessThan(o.kicker); expect(o.kicker).toBeLessThan(o.offers);
+                expect(o.offers).toBeLessThan(o.firstBuy); expect(o.firstBuy).toBeLessThan(o.detail); expect(o.detail).toBeLessThan(o.which);
+                /* reach: from the top of the roadmap to the first purchase button. Measured 2,662px at 390 and 2,994px at 320; with the phase cards between them it was 6,224px. */
+                if (w <= 430) expect(o.firstBuy - o.camp, 'the first purchase button is this far below the top of the roadmap').toBeLessThanOrEqual(3300);
                 expect(await page.locator('.phase .s-t').count()).toBe(15);
                 expect(page.foreign, 'a third-party request').toEqual([]);
             } finally { await page.close(); }

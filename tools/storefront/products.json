@@ -67,6 +67,7 @@
       "routeLabel": "The First 90 roadmap",
       "marker": "YOU ARE HERE · DAY 1",
       "skip": "Skip to the offers",
+      "explore": "Explore the detailed phases",
       "phases": [
         {
           "days": "Days 1–30", "title": "Establish Your Foundation", "checkpoint": "Day 30",
