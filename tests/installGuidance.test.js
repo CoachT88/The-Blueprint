@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   classifyDevice, isInstalledLaunch, readInstallState, withShown, withDismissed, withInstalled,
-  shouldInvite, entryAvailable, guideFor, urlCarriesCredential, INVITE, REINVITE_AFTER_MS, MAX_INVITES, INSTALL_STATE_PREFIX,
+  shouldInvite, entryCopy, guideFor, urlCarriesCredential, INVITE, REINVITE_AFTER_MS, MAX_INVITES, INSTALL_STATE_PREFIX,
 } from '../src/installGuidance.js';
 
 /**
@@ -136,14 +136,41 @@ describe('who is invited, and when', () => {
       expect(urlCarriesCredential(q, h), `${q}${h}`).toBe(false);
     }
   });
-  test('the Settings entry is there for everyone outside the installed app', () => {
-    expect(entryAvailable({ installedLaunch: false })).toBe(true);
-    expect(entryAvailable({ installedLaunch: true })).toBe(false);
+  test('the Account entry stays for everyone; only its words change inside the installed app', () => {
+    expect(entryCopy({ installedLaunch: false })).toEqual({ note: 'Open The Blueprint in one tap', button: 'Add' });
+    expect(entryCopy({ installedLaunch: true })).toEqual({ note: 'Already added to your Home Screen', button: 'View steps' });
+  });
+  test('the installed app never gets the automatic invitation, whatever else is true', () => {
+    expect(shouldInvite({ ...base, installedLaunch: true })).toBe(false);
   });
 });
 
 describe('what the guide says', () => {
   const g = (name, extra) => guideFor({ device: dev(UA[name]), nativeAvailable: false, ...extra });
+
+  describe('opened from the Home Screen icon', () => {
+    // An iPhone Home Screen app carries no Safari/ token, so on its own it reads as "another app".
+    const iphoneIcon = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+    test('says it is already added, and still shows the steps for another device', () => {
+      for (const ua of [iphoneIcon, UA.iphoneSafari, UA.androidChrome]) {
+        const r = guideFor({ device: dev(ua), installed: true });
+        expect(r.installed, ua).toBe(true);
+        expect(r.title, ua).toBe('Already on your Home Screen');
+        expect(r.lead, ua).toMatch(/^You opened The Blueprint from your Home Screen\./);
+        expect(r.steps.length, ua).toBeGreaterThanOrEqual(3);
+        expect(r.native, ua).toBeUndefined();
+      }
+    });
+    test('an iPhone icon gets Apple\'s four Safari steps, not the "open it in another app" advice', () => {
+      const r = guideFor({ device: dev(iphoneIcon), installed: true });
+      expect(r.steps.map((s) => s.text)).toEqual(guideFor({ device: dev(UA.iphoneSafari) }).steps.map((s) => s.text));
+      expect(r.steps.map((s) => s.text).join(' ')).not.toMatch(/Open in Safari/);
+    });
+    test('a browser tab never gets the "already added" words', () => {
+      expect(guideFor({ device: dev(UA.iphoneSafari) }).installed).toBeUndefined();
+      expect(guideFor({ device: dev(UA.androidChrome), nativeAvailable: true }).installed).toBeUndefined();
+    });
+  });
 
   test('Android Chrome with the browser prompt gets a button, not instructions', () => {
     const r = guideFor({ device: dev(UA.androidChrome), nativeAvailable: true });

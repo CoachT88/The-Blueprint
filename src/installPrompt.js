@@ -16,7 +16,7 @@
  */
 import {
   INSTALL_STATE_PREFIX, INVITE, classifyDevice, isInstalledLaunch, readInstallState,
-  withShown, withDismissed, withInstalled, shouldInvite, entryAvailable, guideFor, urlCarriesCredential,
+  withShown, withDismissed, withInstalled, shouldInvite, entryCopy, guideFor, urlCarriesCredential,
 } from './installGuidance.js';
 
 const CSS = `
@@ -149,8 +149,8 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   }
 
   function renderSheet() {
-    const g = guideFor({ device: device(), nativeAvailable: !!deferred, nativeDeclined });
-    const panel = el('div', 'bpi-panel');
+    const g = guideFor({ device: device(), nativeAvailable: !!deferred, nativeDeclined, installed: installedLaunch() });
+    const panel = el('div', 'bpi-panel'); if (g.installed) panel.dataset.installed = 'true';
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-labelledby', 'bpi-h');
     const head = el('div', 'bpi-head');
     const h = el('h2', 'bpi-h', g.title); h.id = 'bpi-h';
@@ -181,7 +181,6 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   }
 
   function openGuide() {
-    if (installedLaunch()) return;
     lastFocus = doc.activeElement;
     nativeDeclined = false;
     renderSheet();
@@ -239,11 +238,15 @@ export function mountInstallPrompt({ win = window, doc = document, getUserId = (
   }
 
   function refreshEntry() {
+    // The Account sheet is only reachable by a signed-in member, so the row is for everyone with confirmed access, always.
+    // It stays hidden only if this module never loaded, so it can never be a dead button.
     const row = doc.getElementById('account-install-row');
     if (!row) return;
-    const uid = getUserId();
-    const installed = uid ? !!current(uid).installedAt : false;
-    row.classList.toggle('hidden', !entryAvailable({ installedLaunch: installedLaunch() }) || installed);
+    const copy = entryCopy({ installedLaunch: installedLaunch() });
+    const note = doc.getElementById('account-install-note'), button = doc.getElementById('account-install-open');
+    if (note) note.textContent = copy.note;
+    if (button) button.textContent = copy.button;
+    row.classList.remove('hidden');
   }
 
   win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; win.__bpInstallPrompt = e; nativeDeclined = false; refreshEntry(); });

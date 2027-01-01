@@ -104,9 +104,14 @@ export function shouldInvite({ device, installedLaunch, state, memberReady, now,
   return s.lastShownAt === null || now - s.lastShownAt >= REINVITE_AFTER_MS;
 }
 
-/** Whether the manual Settings entry should appear. Not inside the installed app. */
-export function entryAvailable({ installedLaunch }) {
-  return !installedLaunch;
+/**
+ * The Account entry is always there for a member with confirmed access, in a browser tab or inside the
+ * installed app (only the automatic invitation steps aside once it is on the Home Screen). Its words say which.
+ */
+export function entryCopy({ installedLaunch }) {
+  return installedLaunch
+    ? { note: 'Already added to your Home Screen', button: 'View steps' }
+    : { note: 'Open The Blueprint in one tap', button: 'Add' };
 }
 
 export const INVITE = Object.freeze({
@@ -130,7 +135,17 @@ const IOS_STEPS = Object.freeze([
  * The instructions to render for this device.
  * @param {{device:ReturnType<typeof classifyDevice>, nativeAvailable:boolean, nativeDeclined?:boolean}} p
  */
-export function guideFor({ device, nativeAvailable = false, nativeDeclined = false }) {
+export function guideFor({ device, nativeAvailable = false, nativeDeclined = false, installed = false }) {
+  if (installed) {
+    // Opened from the Home Screen icon. Say so, and still show the steps (for another phone or tablet). Inside an
+    // iPhone Home Screen app the user agent has no "Safari/", which would read as "another app": it is not.
+    const d = { ...device, inApp: false, browser: device.os === 'ios' ? 'safari' : device.browser };
+    const g = guideFor({ device: d, nativeAvailable: false, nativeDeclined: true });
+    return {
+      ...g, installed: true, title: 'Already on your Home Screen',
+      lead: 'You opened The Blueprint from your Home Screen. The steps are below if you want it on another phone or tablet.',
+    };
+  }
   const title = 'Add The Blueprint to your Home Screen';
   if (device.os !== 'ios' && nativeAvailable && !nativeDeclined) {
     return { mode: 'native', title, lead: 'One tap adds it to your Home Screen.', native: INVITE.add, steps: [] };
