@@ -3812,7 +3812,9 @@ const ROUTINES={
             cues:[
                 {time:120, text:'Slow strokes, 2 to 3 seconds per pass.'},
                 {time:90,  text:'Urge building? Hand off completely. Not slower. Off.'},
-                {time:60,  text:'Wait until the urge has gone, then start again.'},
+                /* Cue times are seconds REMAINING, so this is the first cue a 60 second set (Beginner) shows and the middle
+                   one of a longer set. It therefore has to be a whole instruction, not a reply to the one before it. */
+                {time:60,  text:'Stroke slowly. When the urge builds, hand off completely and wait until it has gone, then stroke again.'},
                 {time:30,  text:'Notice how early you can catch it. That is the skill.'},
                 {time:5,   text:'Stop. Let it settle fully before the next set.'}
             ]
