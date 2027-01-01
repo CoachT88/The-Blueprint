@@ -1495,6 +1495,15 @@
             <button id="personal-progress-nudge" class="hidden text-xs text-blue-300" style="min-height:44px">Your weekly check-in is ready</button>
         </div>
 
+        <!-- ── Training Camp ──────────────────────────────────────────────
+             The 90-day roadmap, compact. Below Today and the week, so it never
+             competes with what to do now. Empty and hidden until a start date
+             is known, and drawn by src/trainingCampUi.js, which the page loads
+             with a dynamic import: if that file did not load, this slot simply
+             stays empty and the app is exactly as it was. The marker counts
+             days elapsed and reads nothing about training. -->
+        <div id="hq-camp-slot" class="hidden mt-3 hq-anim"></div>
+
         <!-- ── Nudge band ──────────────────────────────────────────────────
              Below the decision and below the week, because none of these is
              urgent and none should compete with what to do today. Same
@@ -1824,7 +1833,7 @@
             <i class="fas fa-fire-flame-curved text-2xl text-purple-400 flex-shrink-0"></i>
             <div class="text-left">
                 <p class="text-xl font-black uppercase italic text-purple-300">Stamina &amp; Blood Flow</p>
-                <p class="text-[10px] u-text-2 font-semibold mt-0.5">Edging protocol — stamina training &amp; vascular conditioning</p>
+                <p class="text-[10px] u-text-2 font-semibold mt-0.5">Edging protocol: stamina and arousal-control practice</p>
             </div>
             <i class="fas fa-chevron-right u-text-3 text-xs ml-auto flex-shrink-0"></i>
         </button>
@@ -2328,7 +2337,7 @@
                     </div>
                     <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                         <p class="text-white font-bold text-xs mb-1"><i class="fas fa-droplet text-blue-400 mr-1.5"></i>Hydration Tracker</p>
-                        <p>Log your water intake throughout the day using the oz or L toggle. Tap the 1L, 2L, 3L milestone bubbles when you hit each one, or enter a custom amount. 3L a day is the minimum baseline. The app adjusts its hydration warning based on your difficulty level and time of day — a morning warning is encouragement, an evening warning at Advanced tier is serious.</p>
+                        <p>Log your water intake throughout the day using the oz or L toggle. Tap the 1L, 2L, 3L milestone bubbles when you hit each one, or enter a custom amount. The tracker uses 3L a day as its goal, a simple benchmark, and your own needs vary. The app adjusts its hydration warning based on your difficulty level and time of day — a morning warning is encouragement, an evening warning at Advanced tier is serious.</p>
                     </div>
                     <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                         <p class="text-white font-bold text-xs mb-1"><i class="fas fa-trophy text-yellow-400 mr-1.5"></i>Personal Records</p>
@@ -2379,7 +2388,7 @@
                     </div>
                     <div class="p-3 rounded-xl bg-purple-500/5 border border-purple-500/20">
                         <p class="text-purple-300 font-bold text-xs mb-1"><i class="fas fa-fire-flame-curved mr-1.5"></i>Stamina &amp; Blood Flow</p>
-                        <p class="mb-2">A separate protocol focused on arousal management and vascular conditioning. Runs as standard sets — not a circuit.</p>
+                        <p class="mb-2">A separate protocol focused on arousal management and stamina practice. Runs as standard sets, not a circuit.</p>
                         <div class="space-y-2 mt-2">
                             <p><strong class="text-slate-300">Edging — Controlled Hold</strong> — Slow strokes until you feel the urge building, then stop completely and let it fully settle before you restart. Repeat for the full duration. EQ: 70–80%. Trains stamina through disciplined repetition.</p>
                             <p><strong class="text-slate-300">Lateral Compression</strong> — Gentle coronal ridge squeeze using thumb and two fingers just below the head. 10–20 second holds. EQ: 60–70%.</p>
@@ -2478,7 +2487,7 @@
                 <div class="space-y-3">
                     <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                         <p class="text-white font-bold text-xs mb-2">Pelvic Floor Work (4 exercises)</p>
-                        <p class="mb-2"><strong class="text-slate-300">Kegel Contractions</strong> — Trains voluntary contraction. Pelvic floor muscle training has reasonable evidence behind it for erectile function and ejaculatory control, but only if your floor is not already too tight. A hypertonic floor gets worse with kegels, not better. Take the Pelvic Floor Check in this Manual first; if it flags you, the app removes these from your protocol automatically. One minute of short repetitions: up to 3 seconds lifting, followed by full release. Use only when strengthening is appropriate for you.</p>
+                        <p class="mb-2"><strong class="text-slate-300">Kegel Contractions</strong> — Trains voluntary contraction. Research on pelvic floor training is promising but mixed for erections and still limited for ejaculation control, so treat it as one useful part of your training. It only suits you if your floor is not already too tight, because strengthening a tight floor can leave it more tense. Take the Pelvic Floor Check in this Manual first; if it flags you, the app removes these from your protocol automatically. One minute of short repetitions: up to 3 seconds lifting, followed by full release. Use only when strengthening is appropriate for you.</p>
                         <p class="mb-2"><strong class="text-slate-300">Reverse Kegel Stretch</strong> — The opposite of the kegel. Trains the floor to let go rather than squeeze. 3 sets × 45s. Breathe into your lower belly. As you breathe in, give a very light outward push with the muscles between your penis and anus, just enough to feel them open, like the feeling of letting gas out. No straining or forcing.</p>
                         <p class="mb-2"><strong class="text-slate-300">Pelvic Floor Release</strong> — Deep passive decompression using breath and gravity. No active movement. 3 sets × 45s.</p>
                         <p><strong class="text-slate-300">Pelvic Floor Endurance Hold</strong> — Short, gentle lifts of up to 5 seconds with 5 seconds of full release. Stop sooner if control fades. The one-minute block is a series of repetitions, not a continuous hold.</p>
@@ -2626,7 +2635,7 @@
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                     <p class="text-white font-bold text-xs mb-1">Hydration is structural</p>
-                    <p>Water is a major component of connective tissue, and turning up well hydrated is part of turning up in good shape. Spread your intake across the day in sips rather than drinking a lot right before training. 3L a day is the minimum baseline this app tracks.</p>
+                    <p>Water is a major component of connective tissue, and turning up well hydrated is part of turning up in good shape. Spread your intake across the day in sips rather than drinking a lot right before training. The tracker uses 3L a day as its goal, a simple benchmark, and your own needs vary.</p>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                     <p class="text-white font-bold text-xs mb-1">Sleep is when you grow</p>
@@ -2747,6 +2756,7 @@
             <button id="tools-close" class="u-icon-btn" aria-label="Close tools"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </div>
         <div id="tools-list" class="flex flex-col gap-2">
+            <button id="camp-tools-btn" class="btn-outline hidden flex items-center gap-3 py-3.5 px-4 text-[13px]" style="border-color:rgba(249,115,22,.5);background:rgba(249,115,22,.07)"><i class="fas fa-flag text-sm w-5 text-center" style="color:#F97316" aria-hidden="true"></i><span style="text-align:left">Training Camp<span id="camp-tools-sub" style="display:block;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text-secondary);margin-top:2px"></span></span></button>
             <button id="weekly-report-btn" class="btn-outline flex items-center gap-3 py-3.5 px-4 text-[13px]"><i class="fas fa-calendar-week text-emerald-400 text-sm w-5 text-center" aria-hidden="true"></i> Week summary</button>
             <button id="photos-btn" class="btn-outline flex items-center gap-3 py-3.5 px-4 text-[13px]" style="border-color:rgba(168,85,247,.3);color:#c4b5fd"><i class="fas fa-images text-sm w-5 text-center" style="color:#a855f7" aria-hidden="true"></i> Progress photos</button>
             <button id="manual-btn" class="btn-outline flex items-center gap-3 py-3.5 px-4 text-[13px]" style="border-color:rgba(168,85,247,.45);color:#c4b5fd;background:rgba(168,85,247,.07)"><i class="fas fa-book-open text-sm w-5 text-center" style="color:#a855f7" aria-hidden="true"></i> Exercise manual</button>
@@ -3400,12 +3410,12 @@ const WARMUP_TIPS=[
 const HABIT_PROTOCOLS=[
     {id:'hydration', name:'Hydration', surface:'hydration-coaching',
         slot:'Daily, all day. Tracked on the HQ hydration card against the 3L bar (HYDRATION_GOAL_ML).',
-        payoff:"Supports stronger erections and steadier blood flow by keeping circulation volume up; 3L of water is the minimum baseline.",
-        signsOfProgress:"Clearer or lighter-yellow urine most of the day, fewer afternoon energy crashes, and steadier fullness during sessions."},
+        payoff:"Good hydration supports healthy circulation and steady energy. The HQ tracker uses 3L a day as its goal, and your own needs vary with size, weather and effort.",
+        signsOfProgress:"Pale yellow urine most of the day, steadier energy through the afternoon, and you feel comfortable through your sessions."},
     {id:'sleep', name:'Sleep', surface:'sleep-coaching',
         slot:'Daily. The optional Sleep tap in the pre-session check-in.',
         payoff:"Sleep is when you recover between sessions, so you show up ready and sharp for the next one.",
-        signsOfProgress:"You wake up rested, soreness and energy stay steady from session to session, and morning wood shows up more often."},
+        signsOfProgress:"You wake up rested, soreness and energy stay steady from session to session, and you feel ready for the next one."},
     {id:'warmup', name:'Warm shower warm-up', surface:null,
         slot:'Before every session. Step 2, ten minutes of warm water (the warm-up tips above).',
         payoff:"Ten minutes of warm water before you start gets the area warm and loose, so you ease into the first set comfortably.",
@@ -3440,7 +3450,7 @@ function renderCoaching(el,rec,amber){
     el.textContent='';
     el.classList.toggle('amber',!!amber);
     if(!f){el.classList.add('hidden');return false}
-    [['The payoff',f.payoff],['Signs of progress',f.signs]].forEach(([label,text])=>{
+    [['The payoff',f.payoff],['Possible signs of progress',f.signs]].forEach(([label,text])=>{
         const dt=document.createElement('dt');dt.textContent=label;
         const dd=document.createElement('dd');dd.textContent=text;
         el.append(dt,dd);
@@ -3455,9 +3465,9 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 else renderHabitCoaching();
 
 const COACH_TIPS = [
-    { title: 'Blood flow is the foundation.', body: 'Every gain you make comes down to blood. More blood in = more pressure, more stretch, more adaptation. Train your vascular system like it\'s part of the protocol, because it is.' },
+    { title: 'Look after your circulation.', body: 'Healthy circulation supports training and sexual health, and regular aerobic exercise is among the best-supported ways to look after it. Build it into your week alongside your sessions.' },
     { title: 'Your pelvic floor needs to relax.', body: 'A chronically tight pelvic floor is common in men dealing with stress, long hours sitting and pelvic pain, and squeezing it harder makes it worse. Learning to release is as much of the work as learning to contract.' },
-    { title: 'Hydration is basic upkeep.', body: 'Blood is mostly water, and being properly hydrated supports normal circulation. 3L a day is the minimum baseline this app tracks. Spread it across the day in sips.' },
+    { title: 'Hydration is basic upkeep.', body: 'Blood is mostly water, and staying hydrated supports normal circulation. The HQ tracker uses 3L a day as a simple goal, and your own needs vary with your size, the weather and how hard you train. Spread it across the day in sips.' },
     { title: 'Morning EQ is worth watching.', body: 'Nocturnal and morning erections are a rough read on vascular and nerve function, which is why clinicians ask about them. A clear change over weeks is worth raising with a doctor rather than training around.' },
     { title: 'Break up long spells of sitting.', body: 'Prolonged sitting loads the perineum and the pudendal nerve and artery that run through it. Getting up and walking for five minutes every hour is a cheap habit, and it is better evidenced than most supplements.' },
     { title: 'Slow breathing helps you down-regulate.', body: 'Diaphragmatic breathing is a dependable way to drop tension before a session, and there is emerging evidence for it as one part of combined rehabilitation for premature ejaculation. On its own, treat it as a relaxation tool rather than a treatment.' },
@@ -3473,10 +3483,10 @@ const COACH_TIPS = [
     { title: 'Zinc is worth getting from food.', body: 'Zinc is required for testosterone synthesis, and deficiency is associated with lower levels. Red meat, pumpkin seeds and shellfish are dense sources. Topping up when you are not deficient is not known to do anything.' },
     { title: 'Kegels alone are not enough.', body: 'A strong pelvic floor that can\'t release is worse than a weak one. The goal is strength AND flexibility. Contract hard, then relax fully. Both ends of the range matter.' },
     { title: 'Walking counts.', body: 'A daily walk is the lowest friction way to get regular aerobic activity, and regular aerobic exercise is one of the better supported habits for erectile function. It does not have to be hard to count.' },
-    { title: 'Drink before you feel thirsty.', body: 'Blood vessels work in a body that is not running dry, so hydration is worth staying on top of. Keeping your circulation volume up supports steady blood flow and stronger erections, and 3L a day is the minimum baseline. Sip through the day rather than waiting for thirst.' },
+    { title: 'Drink before you feel thirsty.', body: 'Blood vessels work in a body that is not running dry, so hydration is worth staying on top of. Staying hydrated supports steady circulation, and the HQ tracker uses 3L a day as a simple goal. Sip through the day rather than waiting for thirst.' },
     { title: 'You adapt while you sleep.', body: 'Growth hormone peaks in deep sleep, and tissue repair runs while you are out. Late nights and alcohol cut into that window. The link to how fast you progress is mechanistic rather than measured, but the sleep itself is not optional.' },
     { title: 'Magnesium is easy to get from food.', body: 'Magnesium is involved in smooth muscle relaxation, including in arterial walls. Intake below the recommended amount is common. Dark leafy greens, nuts and dark chocolate are good sources.' },
-    { title: 'Sexual confidence follows sexual health.', body: 'EQ anxiety, performance anxiety, and avoidance behaviors are often rooted in poor vascular or pelvic floor health. Fix the physical foundation and the mental side often resolves with it.' },
+    { title: 'Mind and body work together.', body: 'Physical health and confidence feed each other. Regular exercise and learning to relax both support sexual health, and steady preparation builds confidence. If worry or difficulty keeps getting in the way, a doctor can help.' },
     { title: 'Alcohol disrupts erectile function.', body: 'Alcohol is a vasodilator short-term but a vascular depressant long-term. Chronic drinking reduces testosterone, impairs nerve signaling, and causes erectile dysfunction. It works against everything you\'re building.' },
     { title: 'The reverse kegel is underrated.', body: 'Most men only know how to contract the pelvic floor. The reverse kegel practices letting the pelvic floor soften. Gentle breathing supports this awareness; no forceful downward pushing is needed.' },
     { title: 'Vascular health changes with age.', body: 'Nitric oxide availability tends to fall as men get older, which is part of why erections change. Regular exercise, decent sleep and a diet with plenty of leafy greens and beets all support vascular health, which is the system underneath all of this.' },
@@ -3606,8 +3616,8 @@ const ROUTINES={
             ],
             eq:'Soft — 0-3 EQ', feel:'A small lift inside the pelvis followed by a clear letting-go feeling. Your buttocks and thighs stay relaxed.',
             dontFeel:'Pain, pressure, growing tightness, holding your breath or squeezing your buttocks and thighs. Stop if these occur.',
-            payoff:"Helps you get harder erections and last longer by giving you cleaner control over the muscles that support blood flow and timing.",
-            signsOfProgress:"Your lift feels cleaner with less clenching in your buttocks and thighs, you let go fully after each one, and control carries into sex.",
+            payoff:"Builds cleaner control of the pelvic floor muscles involved in erections and ejaculation. One useful part of your training, best used alongside the rest.",
+            signsOfProgress:"Your lift feels cleaner with less clenching in your buttocks and thighs, and you let go fully after each one.",
             cues:[
                 {time:60, text:'Fully relax the pelvic floor. Breathe slow and deep.'},
                 {time:55, text:'Contract upward — squeeze as if stopping urine. Hold 3 seconds.'},
@@ -3678,8 +3688,8 @@ const ROUTINES={
             ],
             eq:'No EQ needed', feel:'A small, steady lift followed by a clear letting-go feeling between repetitions.',
             dontFeel:'Pain, pressure, growing tightness, holding your breath or squeezing your buttocks and thighs. Stop if these occur.',
-            payoff:"Builds staying power in the same muscles, so your control lasts longer in bed. Short lifts, full release every time.",
-            signsOfProgress:"Each lift feels steadier by the last rep, you let go completely between lifts, and your control lasts longer before you need a break.",
+            payoff:"Builds endurance in the same muscles, with short lifts and a full release every time. Smooth, steady practice is what counts.",
+            signsOfProgress:"Each lift feels steadier by the last rep, you let go completely between lifts, and you can keep the rhythm going longer before you need a break.",
             cues:[{time:60,text:'Only lift while comfortable. Breathe normally.'},
                 {time:30,text:'Release fully between each short hold. Stop if technique fades.'},
                 {time:5,text:'Finish with a complete release.'}]
@@ -3807,8 +3817,8 @@ const ROUTINES={
             eq:'7-8 EQ (70-80%) to start',
             feel:'The urge rising, then fully settling while your hand is off. You should recognise it earlier each time.',
             dontFeel:'Carrying on at the edge. Slowing down instead of stopping. Restarting while you can still feel the urge. Going past the point where you could stop.',
-            payoff:"Trains you to last longer and have better control over your arousal so you don't finish too fast.",
-            signsOfProgress:"Your arousal climbs slower, spikes don't sneak up on you as fast, and the urge settles fully when you stop so you can restart calm.",
+            payoff:"Practise catching your arousal early and stopping before the point of no return, a technique used to build ejaculatory control. Progress varies from man to man.",
+            signsOfProgress:"You notice the urge building earlier each time, and it settles fully when you stop so you can restart calm.",
             cues:[
                 {time:120, text:'Slow strokes, 2 to 3 seconds per pass.'},
                 {time:90,  text:'Urge building? Hand off completely. Not slower. Off.'},
@@ -3833,8 +3843,8 @@ const ROUTINES={
             eq:'6-7 EQ (60-70%)',
             feel:'A mild, superficial pinch restricted entirely to the area just below the head. A steady, controlled drop in erection fullness and a noticeable decrease in urge to ejaculate.',
             dontFeel:'Any sharp pain, throbbing, numbness, coldness at the tip, or a tingling/electric sensation. Release your grip immediately and do not resume the exercise.',
-            payoff:"Second step of your stamina session. Cuts a rising urge fast so you last longer, and helps prevent aching blue balls after a long session.",
-            signsOfProgress:"The urge drops faster after each squeeze, you finish with less heaviness or ache, and you feel back to normal sooner.",
+            payoff:"Second step of your stamina session. Practise settling a rising urge quickly, then let your body calm back down before you move on.",
+            signsOfProgress:"Each squeeze feels controlled and comfortable, the urge eases as you hold it, and you feel relaxed afterwards.",
             cues:[
                 {time:15, text:'60-70% EQ. Thumb on frenulum, two fingers opposite — gentle static squeeze.'},
                 {time:8,  text:'Hold light pressure only. Feel the urge backing off.'},
@@ -5253,18 +5263,18 @@ function getHydrationWarning(){
 
     if(isMorning){
         // Morning — encouraging, not alarming
-        if(ml<500) return `Good morning. Start hydrating now — aim for 3L throughout the day before training.`;
+        if(ml<500) return `Good morning. A good time to start sipping water. The tracker is set to 3L for the day.`;
         return null; // No warning if they have something logged in the morning
     }
 
     // Afternoon/evening — stricter
     if(diff.id==='advanced'||diff.id==='elite'){
-        if(ml<2000) return `Only ${liters}L logged today. ${diff.label} sessions put serious demand on your tissue. Hit 3L before training.`;
-        if(ml<HYDRATION_GOAL_ML) return `Almost at 3L — top off before an ${diff.label} session.`;
+        if(ml<2000) return `Only ${liters}L logged so far. ${diff.label} sessions ask a lot of your body, so top up on water before you start.`;
+        if(ml<HYDRATION_GOAL_ML) return `Almost at today's 3L goal. A few more sips before your ${diff.label} session.`;
     } else if(diff.id==='intermediate'){
-        if(ml<1500) return `Only ${liters}L today. Aim for at least 2L before training.`;
+        if(ml<1500) return `Only ${liters}L so far today. Top up with water before training.`;
     } else {
-        if(ml<1000) return `Only ${liters}L today. Even Beginner sessions need good hydration. Drink up before starting.`;
+        if(ml<1000) return `Only ${liters}L so far today. Have some water before you start.`;
     }
     return null;
 }
@@ -5462,7 +5472,7 @@ function renderDifficultySelector(){
             detail.innerHTML=`${d.label}: ${cfg.rounds} Rounds — ${_durLabel(jelq)} Wet Jelq / ${uli}s Uli`;
         } else if(session.routineType==='stamina'){
             const applied=shapeEx(applyDifficulty(ROUTINES.stamina[0]),shapes);
-            detail.innerHTML=`${d.label}: Edging Protocol — ${applied.sets} sets · vascular conditioning`;
+            detail.innerHTML=`${d.label}: Edging Protocol: ${applied.sets} sets · arousal-control practice`;
         } else {
             const sampleEx=currentRoutine()?.[0];
             if(sampleEx){
@@ -6806,7 +6816,7 @@ const RECOVERY_META = [
     {
         icon:'fa-arrows-up-down',    color:'text-blue-400',
         category:'Pelvic Strength',  tod:[],
-        benefit:'Builds voluntary pelvic floor control. Pelvic floor muscle training has reasonable evidence behind it for erectile function and ejaculatory control, provided the floor is not already holding too much tension.'
+        benefit:'Builds voluntary pelvic floor control. Research is promising but still limited for erections and ejaculation control, and it suits you when your floor is not already holding too much tension.'
     },
     {
         icon:'fa-wind',              color:'text-cyan-400',
@@ -9801,6 +9811,7 @@ function renderDashboard(){
     renderWeekStrip();
     renderProgressNudge();
     renderAttentionBand();
+    try{ if(window.BPCamp) window.BPCamp.refresh(); }catch(e){}   // Training Camp: repaint from today's date
     window._bpHqRendered=true;
     /* The weekly calendar was built here, from persisted.schedule, with its
        own substitution map and its own satisfied lookup. All three moved
@@ -11970,6 +11981,7 @@ function _closeMemberOverlays(){
     try{ stopJelqStrokePacer(); }catch(e){}
     try{ stopEqBreathGuide(); }catch(e){}
     closeProgressCheckin();
+    try{ if(window.BPCamp) window.BPCamp.closeSheet(); }catch(e){}
     stopGuideSpeech();_guideSpeech?.setEnabled(false);_guideAudioUser=null;
     // Hidden by the `hidden` class.
     ['account-modal','notif-modal','pass-info-modal','coach-modal','type-modal',
@@ -12008,6 +12020,7 @@ async function handleLogout(){
     // Clear state and show auth screen immediately — don't wait on the network.
     // Any in-flight onUserSignedIn will see currentUser cleared and abort.
     currentUser=null;persisted={...DEFAULT_PERSISTED};
+    try{ if(window.BPCamp) window.BPCamp.signedOut(); }catch(e){}
     /* A pending debounced write for the outgoing account is superseded by the
        captured flush below, so it must not also fire. */
     clearTimeout(_saveDebounce);
@@ -12137,6 +12150,8 @@ async function onUserSignedIn(user){
         _refreshPushTimezone();            // fire and forget; a member who travels keeps their reminder hour
         _ensureCurrentPushSubscription();  // and one whose key was rotated is repaired without noticing
         hideAuthScreen();
+        // Training Camp (src/trainingCampUi.js): read or create this member's start date. Never throws into sign-in.
+        try{ if(window.BPCamp) window.BPCamp.signedIn(user); }catch(e){}
         // Push permission is NOT requested here. Firing a native OS dialog 1.5s after
         // landing interrupts a member who has not seen the app yet and burns the one
         // chance to ask. It is now offered after their first completed session
@@ -12868,6 +12883,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
                reconciles by resending. */
             clearTimeout(_saveDebounce);
             currentUser=null;persisted={...DEFAULT_PERSISTED};_persistedLoaded=false;
+            try{ if(window.BPCamp) window.BPCamp.signedOut(); }catch(e){}
             // Also reached when the session ends somewhere else: another tab,
             // or an expired token. handleLogout() never ran, so the overlays
             // have to be closed here too.
@@ -13055,6 +13071,40 @@ import('../src/installPrompt.js').then(m=>{
     });
     window.BPInstall.maybeInvite();   // does nothing until a member is signed in
 }).catch(e=>console.warn('home screen guidance unavailable:',e&&e.message));
+/* Training Camp. A dynamic import for the same reason as the Home Screen guidance: if this
+   file ever failed to load, sign-in, membership, training and the service worker must not
+   notice. The start date is one key in auth user_metadata, written with updateUser and read
+   with getUser, exactly like the preferred name; nothing here touches user_data. */
+import('../src/trainingCampUi.js').then(m=>{
+    window.BPCamp=m.mountTrainingCamp({
+        getUser:()=>currentUser,
+        fetchUser:async()=>{
+            try{
+                const {data,error}=await sb.auth.getUser();
+                return {ok:!error&&!!(data&&data.user),user:(data&&data.user)||null};
+            }catch(e){ return {ok:false,user:null}; }
+        },
+        // One key, alone. updateUser merges top-level metadata keys, so nothing else a member has stored is sent.
+        writeStart:async(key)=>{
+            try{
+                const {data,error}=await sb.auth.updateUser({data:{training_camp_start:key}});
+                return error?{ok:false}:{ok:true,user:(data&&data.user)||null};
+            }catch(e){ return {ok:false}; }
+        },
+        hasHistory:()=>{ try{ return (persisted.allTimeSessionCount||0)>0||(persisted.sessionLog||[]).length>0; }catch(e){ return false; } },
+        // True once a confirmed member is in and their data has loaded: the mount then starts for them at once if they got in before this file arrived.
+        isReady:()=>!!currentUser&&_persistedLoaded&&document.getElementById('auth-screen').classList.contains('hidden'),
+        // The Home Screen invitation waits behind the welcome (it is a blocking sheet), so hand over when the welcome closes.
+        onWelcomeClosed:()=>{ try{ if(window.BPInstall) window.BPInstall.maybeInvite(); }catch(e){} },
+        isIdle:()=>{
+            const home=document.getElementById('step-0'),ob=document.getElementById('onboarding-overlay'),tour=document.getElementById('tour-layer');
+            return !!home&&home.classList.contains('active-step')
+                &&!(ob&&ob.classList.contains('show'))
+                &&!(tour&&tour.classList.contains('show'))
+                &&!(typeof _blockingModalOpen==='function'&&_blockingModalOpen());
+        },
+    });
+}).catch(e=>console.warn('Training Camp unavailable:',e&&e.message));
 </script>
 
 </body>

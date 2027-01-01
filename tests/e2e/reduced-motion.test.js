@@ -52,6 +52,9 @@ describe('reduced motion keeps the product usable', () => {
         const hidden = await app.page.evaluate((fn) => {
             const seen = new Function('el', `return (${fn})(el)`);
             return [...document.querySelectorAll('#step-0 .hq-anim')]
+                // The Training Camp slot is empty and hidden until a start date is known (this member signed in without
+                // the auth path, so none is). It is checked with a date in tests/e2e/training-camp.test.js.
+                .filter(el => !(el.id === 'hq-camp-slot' && el.classList.contains('hidden')))
                 .filter(el => !seen(el))
                 .map(el => el.id || el.className);
         }, SEEN.toString());

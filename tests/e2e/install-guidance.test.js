@@ -48,7 +48,12 @@ async function signInExisting(app, id = 'EX1', { updateNotice = false } = {}) {
     // The one-time "App Update" modal is shown to a member who has not seen it. Most scenarios have.
     if (!updateNotice) localStorage.setItem('bp_update_notice_v1_' + id, '1');
   }, { id, updateNotice });
-  await authSignIn(app.page, { id, email: `${id.toLowerCase()}@example.com`, row: null });
+  // These tests are about the Home Screen invitation. A member who already has a Training Camp start date is not shown
+  // the one-time Training Camp welcome, which would otherwise be the first thing on screen (see training-camp.test.js
+  // for the two of them together).
+  const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+  const training_camp_start = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  await authSignIn(app.page, { id, email: `${id.toLowerCase()}@example.com`, row: null, user_metadata: { training_camp_start } });
 }
 
 /** Chrome's install prompt, as the page receives it. */
@@ -163,6 +168,11 @@ describe('a new customer on iPhone Safari', () => {
     await app.page.waitForTimeout(4_500);
     expect(await cardShown(app.page)).toBe(false);          // still on the welcome step
     await app.page.evaluate(() => { selectGoal('size'); finishOnboarding(); });
+    // Setup is finished, and the one-time Training Camp welcome comes first. The invitation waits behind it, and follows it.
+    await app.page.waitForSelector('#camp-modal', { timeout: CARD_WAIT });
+    await app.page.waitForTimeout(3_500);
+    expect(await cardShown(app.page)).toBe(false);
+    await app.page.click('#camp-modal .tc-go');
     await app.page.waitForSelector('.bpi-card', { timeout: CARD_WAIT });
     expect(await app.page.locator('.bpi-primary').innerText()).toBe('Add to Home Screen');
   }, 60_000);

@@ -52,7 +52,7 @@ describe('payoff and signs of progress on the exercise screen',()=>{
     continue;
    }
    expect(r.hidden,r.title).toBe(false);
-   expect(r.labels,r.title).toEqual(['The payoff','Signs of progress']);
+   expect(r.labels,r.title).toEqual(['The payoff','Possible signs of progress']);
    expect(r.lines,r.title).toEqual([r.payoff,r.signs]);
    expect(r.amber,r.title).toBe(r.type==='recovery');
   }
@@ -126,7 +126,7 @@ describe('payoff and signs of progress on the exercise screen',()=>{
   await expect.poll(()=>app.page.locator('#ex-coaching').isVisible()).toBe(true);
   const text=await app.page.locator('#ex-coaching').innerText();
   expect(text).toMatch(/the payoff/i);expect(text).toMatch(/signs of progress/i);
-  expect(text).toContain('aching blue balls');
+  expect(text).toContain('Second step of your stamina session.');expect(text).not.toMatch(/blue balls|last longer/i);
  });
 
  test('every exercise wraps cleanly on a 320px screen with no clipped or overflowing text',async()=>{
@@ -148,15 +148,17 @@ describe('payoff and signs of progress on the exercise screen',()=>{
   }
  });
 
- test('hydration says 3L is the minimum baseline, inside the collapsed hydration card',async()=>{
+ test('hydration names 3L as the tracker goal, not a minimum, inside the collapsed hydration card',async()=>{
   await app.page.evaluate(()=>goToStep(0));
   expect(await app.page.locator('#hydration-body').isVisible()).toBe(false);
   expect(await app.page.locator('#hydration-coaching').isVisible()).toBe(false);
   await app.page.locator('#hydration-toggle').click();
   await expect.poll(()=>app.page.locator('#hydration-coaching').isVisible()).toBe(true);
   const text=await app.page.locator('#hydration-coaching').innerText();
-  expect(text).toMatch(/3L of water is the minimum baseline/);
-  expect(text).toMatch(/lighter-yellow urine/);
+  expect(text).toMatch(/The HQ tracker uses 3L a day as its goal/);
+  expect(text).toMatch(/your own needs vary/);
+  expect(text).not.toMatch(/minimum|baseline/i);
+  expect(text).toMatch(/Pale yellow urine/);
  });
 
  test('sleep shows its copy only once the optional Sleep row is opened',async()=>{

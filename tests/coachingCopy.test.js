@@ -116,8 +116,8 @@ function problems(rec, { floor = false } = {}) {
 }
 
 const GOOD = {
-    payoff: 'Trains you to last longer and gives you better control over your arousal.',
-    signsOfProgress: 'Your arousal climbs slower, spikes are easier to catch, and you settle faster.',
+    payoff: 'Practise catching your arousal early and stopping before the point of no return. Progress varies from man to man.',
+    signsOfProgress: 'You notice the urge building earlier each time, and it settles fully when you stop.',
 };
 
 describe('the schema check can actually fail', () => {
@@ -133,7 +133,7 @@ describe('the schema check can actually fail', () => {
         ['a blank payoff',        { ...GOOD, payoff: '' }],
         ['a whitespace payoff',   { ...GOOD, payoff: '   ' }],
         ['a non-string field',    { ...GOOD, signsOfProgress: 7 }],
-        ['an em dash',            { ...GOOD, payoff: 'Helps you last longer \u2014 every time.' }],
+        ['an em dash',            { ...GOOD, payoff: 'Helps you stay in control \u2014 every time.' }],
         ['an en dash',            { ...GOOD, signsOfProgress: 'Slower climb, calmer spikes \u2013 and a quick settle.' }],
         ['a promise',             { ...GOOD, payoff: 'Guaranteed to help you last longer.' }],
         ['a size outcome',        { ...GOOD, payoff: 'Adds inches over a few weeks.' }],
@@ -221,10 +221,12 @@ describe('habit and protocol records', () => {
         }
     });
 
-    test('hydration states that 3L is the minimum baseline', () => {
+    test('hydration names 3L as the tracker\'s goal, not as a minimum or a requirement for everyone', () => {
         const h = habits.find(x => x.id === 'hydration');
         expect(h.payoff).toMatch(/\b3L\b/);
-        expect(h.payoff).toMatch(/minimum baseline/i);
+        expect(h.payoff).toMatch(/tracker uses 3L a day as its goal/i);
+        expect(h.payoff).toMatch(/needs vary/i);
+        expect(h.payoff).not.toMatch(/minimum|baseline|must|need to|at least|required/i);
     });
 
     test('every surface a record names is an element in the page', () => {
@@ -328,10 +330,15 @@ describe('the Manual and the tips agree with the cards', () => {
         expect(m[1]).not.toMatch(/then hold|plateau/i);
     });
 
-    test('hydration is called a 3L minimum baseline in the Manual, in both tips and on the card', () => {
-        expect(html.split('3L a day is the minimum baseline').length - 1).toBe(4);
+    test('the Manual, both tips and the card all call 3L the tracker\'s goal, and none calls it a minimum', () => {
+        /* Phase 3 reversed the earlier wording. 3L is the figure the HQ tracker is set to, which is a fact about the
+           app, and it is a simple benchmark, not a requirement: needs vary with size, weather and effort. The tracker,
+           its bar and its logging are unchanged; only what the words claim changed. */
+        expect(html).not.toMatch(/minimum baseline|The minimum target is 3L/i);
+        expect(html.split('3L a day as a simple goal').length - 1).toBe(2);        // the two daily tips
+        expect(html.split('3L a day as its goal, a simple benchmark, and your own needs vary').length - 1).toBe(2);   // the two Manual paragraphs
         const card = habitRecords().find(h => h.id === 'hydration');
-        expect(card.payoff).toMatch(/3L of water is the minimum baseline/);
+        expect(card.payoff).toMatch(/3L a day as its goal/);
     });
 
     test.each([

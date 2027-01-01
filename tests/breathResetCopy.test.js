@@ -440,13 +440,14 @@ describe('C12: the warm-up slides make no claim they cannot back', () => {
     });
 });
 
-describe('C11: the sleep cues lead with practical markers', () => {
-    test('rested and steady soreness and energy come before morning wood, and morning wood is not alone', () => {
+describe('C11: the sleep cues are practical markers a member can simply notice', () => {
+    test('rested, then steady soreness and energy, then ready for the next session; no erection outcome is offered as a sign', () => {
         const signs = (html.match(/\{id:'sleep'[\s\S]*?signsOfProgress:"([^"]*)"/) || [])[1];
         expect(signs, 'sleep record not found').toBeTruthy();
         expect(signs.indexOf('rested')).toBeGreaterThan(-1);
         expect(signs.indexOf('soreness and energy')).toBeGreaterThan(signs.indexOf('rested'));
-        expect(signs.indexOf('morning wood')).toBeGreaterThan(signs.indexOf('soreness and energy'));
+        expect(signs.indexOf('ready for the next one')).toBeGreaterThan(signs.indexOf('soreness and energy'));
+        expect(signs).not.toMatch(/morning wood|erection/i);
         expect(signs.length).toBeLessThanOrEqual(200);
     });
 });

@@ -296,6 +296,21 @@ function installSupabaseStub(cfg) {
                     } } } };
                 },
                 getSession: () => Promise.resolve({ data: { session: window.__session } }),
+                /* The SERVER's view of the auth user, as opposed to getSession(),
+                   which is the session's copy and is as old as the session.
+                   Training Camp reads its start date through here before
+                   anyone is told "no date exists". __authUser is the stand-in
+                   for the server row. __getUserFails errors like a dead
+                   network, __hangGetUser never answers, __getUserCalls counts.
+                   __remoteGetUser, when a suite installs it, answers from a
+                   server shared between several pages (two devices). */
+                getUser: () => {
+                    window.__getUserCalls = (window.__getUserCalls || 0) + 1;
+                    if (window.__hangGetUser) return new Promise(() => {});
+                    if (window.__getUserFails) return Promise.resolve({ data: { user: null }, error: { message: 'stubbed network failure' } });
+                    if (window.__remoteGetUser) return window.__remoteGetUser();
+                    return Promise.resolve({ data: { user: window.__authUser ? JSON.parse(JSON.stringify(window.__authUser)) : null }, error: null });
+                },
                 /* A real sign-out drops the session and tells the app. Without
                    this the SIGNED_OUT branch had never once executed.
                    The event is deferred to a macrotask on purpose: the real
@@ -350,6 +365,8 @@ function installSupabaseStub(cfg) {
                     if (window.__updateUserFails) {
                         return Promise.resolve({ data: null, error: { message: 'stubbed failure' } });
                     }
+                    window.__updateUserPayloads = (window.__updateUserPayloads || []).concat([JSON.parse(JSON.stringify(data || {}))]);
+                    if (window.__remoteUpdateUser) return window.__remoteUpdateUser(data);
                     window.__authUser = window.__authUser || { id: 'stub', email: 'stub@example.com', user_metadata: {} };
                     window.__authUser.user_metadata = { ...(window.__authUser.user_metadata || {}), ...data };
                     /* The SESSION's user carries the same metadata in reality,
