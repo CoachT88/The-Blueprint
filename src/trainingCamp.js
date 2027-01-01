@@ -42,8 +42,11 @@ export const CAMP_CHECKPOINTS = Object.freeze([30, 60, 90]);
 /**
  * A stored date earlier than this is not a date this feature could have
  * written, so it reads as absent rather than putting a member on "Day 9000".
+ * It is 31 December 2026, not 1 January: on the first day this could go live it
+ * was already 1 January in UTC and still 31 December for every member west of
+ * it, and their "today" is a date this feature really did write.
  */
-export const CAMP_FLOOR = '2027-01-01';
+export const CAMP_FLOOR = '2026-12-31';
 
 /** How far ahead of the member's own today a stored start may be: a device in a timezone up to a day and a bit ahead wrote "tomorrow". */
 export const CAMP_FUTURE_SLACK_DAYS = 2;

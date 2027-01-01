@@ -327,6 +327,20 @@ describe('SIMULTANEOUS first access from two devices', () => {
     });
 });
 
+describe('launch day, west of UTC', () => {
+    test('a member whose today is 31 December starts on it, and it reads back as valid on every reopen (one write, ever)', async () => {
+        const srv = makeServer();
+        const a = makeDevice(srv, { today: '2026-12-31' });
+        await a.sync.reconcile('open');
+        expect(last(a)).toMatchObject({ start: '2026-12-31', created: true, pending: false });
+        await a.sync.reconcile('open');
+        const b = makeDevice(srv, { today: '2027-01-01', storage: a.store });
+        await b.sync.reconcile('open');
+        expect(last(b).start).toBe('2026-12-31');
+        expect(srv.log.length).toBe(1);
+    });
+});
+
 describe('offline and unreachable servers never reset a date', () => {
     test('a member with a known date who opens offline keeps it, and nothing is written', async () => {
         const srv = makeServer({ training_camp_start: '2027-01-05' });

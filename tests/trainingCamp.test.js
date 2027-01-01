@@ -41,8 +41,11 @@ describe('validating a stored start date', () => {
     });
 
     test('a date before Training Camp could have existed is refused', () => {
-        expect(CAMP_FLOOR).toBe('2027-01-01');
-        expect(validStart('2026-12-31', '2027-03-01')).toBeNull();
+        expect(CAMP_FLOOR).toBe('2026-12-31');
+        expect(validStart('2026-12-30', '2027-03-01')).toBeNull();
+        // Launch day, for a member west of UTC: it is still 31 December where they are, and that is a real start date.
+        expect(validStart('2026-12-31', '2026-12-31')).toBe('2026-12-31');
+        expect(validStart('2026-12-31', '2027-01-01')).toBe('2026-12-31');
         expect(validStart('1999-01-01', '2027-03-01')).toBeNull();
         expect(validStart('2027-01-01', '2027-03-01')).toBe('2027-01-01');
     });

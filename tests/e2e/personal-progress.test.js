@@ -1,5 +1,8 @@
 import {beforeAll,afterAll,beforeEach,describe,test,expect} from 'vitest';
 import {openApp,signIn,authSignIn,authSignOut} from './harness.js';
+/* These tests are about check-ins. A member with a Training Camp start date is not shown the one-time Training Camp
+   welcome, which would otherwise be the first thing on screen after sign-in (see training-camp.test.js). */
+const campToday=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return {training_camp_start:`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};};
 describe('personal progress uses the real UI and private save path',()=>{
  let app;
  beforeAll(async()=>{app=await openApp({clock:new Date('2026-10-13T12:00:00Z')});await signIn(app.page,{id:'progress-a'});},60000);
@@ -66,10 +69,10 @@ describe('check-ins stay isolated through the real auth lifecycle',()=>{
  beforeAll(async()=>{app=await openApp();await app.page.evaluate(()=>{for(const id of ['progress-owner','progress-other']){localStorage.setItem('bp_welcomed_'+id,'1');localStorage.setItem('bp_onboarded_'+id,'1');}});},60000);
  afterAll(async()=>{await app?.close();});
  test('the next member never sees the previous member’s record or open answers',async()=>{
-  await authSignIn(app.page,{id:'progress-owner',email:'owner@example.com',row:{primary_goal:'stamina',progress_checkins:[{v:1,date:'2026-10-01',goal:'stamina',control:5,confidence:5}],xp_migrated:true}});
+  await authSignIn(app.page,{id:'progress-owner',email:'owner@example.com',user_metadata:campToday(),row:{primary_goal:'stamina',progress_checkins:[{v:1,date:'2026-10-01',goal:'stamina',control:5,confidence:5}],xp_migrated:true}});
   await app.page.evaluate(()=>dismissUpdateNotice());
   await app.page.locator('#progress-btn').click();await app.page.locator('#personal-checkin-btn').click();await app.page.locator('#progress-rating-confidence').selectOption('5');
-  await authSignOut(app.page);await authSignIn(app.page,{id:'progress-other',email:'other@example.com',row:{primary_goal:'eq',progress_checkins:[],xp_migrated:true}});
+  await authSignOut(app.page);await authSignIn(app.page,{id:'progress-other',email:'other@example.com',user_metadata:campToday(),row:{primary_goal:'eq',progress_checkins:[],xp_migrated:true}});
   await app.page.evaluate(()=>dismissUpdateNotice());
   await app.page.locator('#progress-btn').click();expect(await app.page.locator('#personal-progress-summary').textContent()).not.toMatch(/5 \/ 5/);
   expect(await app.page.locator('#personal-checkin-editor').isVisible()).toBe(false);
@@ -81,7 +84,7 @@ describe('unread and first-time history are different',()=>{
  beforeAll(async()=>{app=await openApp();},60000);
  afterAll(async()=>{await app?.close();});
  test('a genuinely new member reaches goal-first setup and can save an optional starting point',async()=>{
-  await authSignIn(app.page,{id:'first-progress',email:'first-progress@example.com',row:null});
+  await authSignIn(app.page,{id:'first-progress',email:'first-progress@example.com',user_metadata:campToday(),row:null});
   await app.page.locator('#check-liability').check();await app.page.locator('#check-pain').check();await app.page.locator('#init-btn').click();
   await expect.poll(()=>app.page.locator('#ob-slide-4').getAttribute('class')).toContain('active');
   await app.page.locator('[data-goal="stamina"]').click();await app.page.locator('#ob-next-btn').click();

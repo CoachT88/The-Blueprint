@@ -381,8 +381,24 @@ describe('Day 1, and the one welcome', () => {
     expect(await dayOf(app.page)).toBe(1);
   });
 
+  test('launch day for a member west of UTC: it is still 31 December where they are, and that is their Day 1, kept on every reopen', async () => {
+    await app.close();
+    // 03:00 UTC on 1 January is 19:00 on 31 December in Los Angeles.
+    app = await openApp({ row: null, clock: new Date('2027-01-01T03:00:00Z'), timezoneId: 'America/Los_Angeles' });
+    await join(app, { id: 'LA1', row: null });
+    await ready(app.page);
+    expect((await camp(app.page)).state.start).toBe('2026-12-31');
+    expect(await dayOf(app.page)).toBe(1);
+    expect(await payloads(app.page)).toEqual([{ [KEY]: '2026-12-31' }]);
+    // Reopened: the same date is read back as valid, and nothing is written again.
+    await app.page.evaluate(() => { window.BPCamp.signedOut(); window.BPCamp.signedIn(currentUser); });
+    await ready(app.page);
+    expect((await camp(app.page)).state.start).toBe('2026-12-31');
+    expect((await payloads(app.page)).length).toBe(1);
+  });
+
   test('a date in the account that cannot be right (far future, wrong shape, before launch) is ignored, not shown', async () => {
-    for (const [i, bad] of ['2099-01-01', '2026-12-31', 'not a date', '2027-13-45', 20270105].entries()) {
+    for (const [i, bad] of ['2099-01-01', '2026-12-30', 'not a date', '2027-13-45', 20270105].entries()) {
       if (i) { await app.close(); app = await openApp({ row: null, clock: NOON('2027-01-22') }); }
       await join(app, { id: 'BAD' + i, meta: { [KEY]: bad }, row: null });
       await ready(app.page);
